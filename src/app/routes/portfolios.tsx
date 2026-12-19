@@ -654,7 +654,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
         const target = !!picked && picked.caseId === c.caseId && sameKind(picked.place, place) && !on;
         const go = () => onPick(c.caseId, place, filled);
         return (
-        <div key={k} className={`pv-cell${filled ? ' movable' : ' empty'}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
+        <div key={k} className={`pv-cell${filled ? ' movable' : ' vacant'}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
           role="button" tabIndex={filled || target ? 0 : -1} aria-pressed={on} aria-label={filled ? `${captionOf(cell)} photo` : 'Empty place'}
           title={on ? 'Now click or drop on another place of this case' : filled ? 'Drag, or click, to move this photo. Double-click to edit it' : 'Empty place: move a photo here'}
           draggable={filled}

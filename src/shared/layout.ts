@@ -115,9 +115,9 @@ function balance(rows: Item[][], k: number, fits: (rs: Item[][]) => boolean): It
   return out;
 }
 
-function place(rows: Item[][], cap = 0.6): Cell[] {
+function place(rows: Item[][], cap = 0.6, room = BOX.h): Cell[] {
   const natural = stackHeight(rows, 1, cap);
-  const scale = Math.min(1, (BOX.h - PAGE.gap * (rows.length - 1)) / (natural - PAGE.gap * (rows.length - 1)));
+  const scale = Math.min(1, (room - PAGE.gap * (rows.length - 1)) / (natural - PAGE.gap * (rows.length - 1)));
   const total = stackHeight(rows, scale, cap);
   let y = BOX.y + (BOX.h - total) / 2;
   const cells: Cell[] = [];
@@ -164,12 +164,18 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0, po
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
 
-  if (t.beforeAfter && first && last && first !== last) {
-    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap));
+  // Room the photos of the first spread get once the case text sits beside them: rows are chosen for that room.
+  const fields = mode === 'text' ? CASE_TEXT.filter(k => c.text[k]?.trim()) : [];
+  const paired = !!(t.beforeAfter && first && last && first !== last);
+  const want = paired ? [fields.filter(k => k === 'summary' || k === 'diagnosis' || k === 'treatment'), fields.filter(k => k === 'duration' || k === 'outcome')] : [fields];
+  const textH = Math.max(0, ...want.map(w => w.length ? textHeight(c.text, w, BOX.w).h + M.gap : 0));
+  const room = textH ? Math.max(BOX.h * (1 - 0.45), BOX.h - M.headClear - textH) : BOX.h;
+  if (paired && first && last) {
+    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap, room));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
     for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex, cap));
   } else {
-    for (const s of stages) pages.push(...stagePages(t, s, caseIndex, cap));
+    stages.forEach((s, i) => pages.push(...stagePages(t, s, caseIndex, cap, i ? BOX.h : room)));
   }
   // The case title heads its first photo page (both pages of a Before/After pair, so they stay alike).
   const firstPhotos = pages[0];
@@ -370,10 +376,14 @@ function slotKeys(ps: ResolvedPhoto[]): Map<string, ResolvedPhoto> {
 /** Most places that still fit one page: a case's Before/After comparison stays on one spread. */
 const ONE_SPREAD = 20;
 
-function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number, cap = 0.6): Page[] {
-  // Each place takes the Before photo's shape, else the After photo's. The place number rides in assetId.
-  const slots: Item[] = rows.map(([a, b], i) => ({ ...items([(a ?? b)!])[0]!, assetId: String(i) }));
-  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots, cap)];
+function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number, cap = 0.6, room = BOX.h): Page[] {
+  // Each place takes a shape between its Before and After photos (so neither shrinks much). The place number rides in assetId.
+  const slots: Item[] = rows.map(([a, b], i) => {
+    const it = items([(a ?? b)!])[0]!;
+    const aspect = a && b ? Math.sqrt(aspectOf(a) * aspectOf(b)) : it.aspect;
+    return { ...it, aspect, assetId: String(i) };
+  });
+  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots, cap, room)];
   const out: Page[] = [];
   geometry.forEach((cells, i) => {
     const side = (stage: Stage, s: 0 | 1, pair: 'before' | 'after'): Page => ({
@@ -388,19 +398,66 @@ function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], ca
   return out;
 }
 
-/** All places on one page: try a few row widths and keep the one that gives the photos the most room. */
-function onePage(t: Template, slots: Item[], cap = 0.6): Cell[] {
-  let best: Cell[] = [], area = -1;
-  for (let m = 1; m <= Math.max(4, t.maxPerRow); m++) {
-    const cells = place(toRows({ ...t, maxPerRow: m }, slots), cap);
-    const a = cells.reduce((s, c) => s + c.w * c.h, 0);
-    if (a > area * 1.08) { best = cells; area = a; }   // a wider row must clearly win
+/**
+ * All places on one page, set like a magazine spread. The template's rows (extra-oral, buccal, occlusal,
+ * x-rays...) are the starting point; neighbouring rows may be joined (at most 4 photos a row) when that gives
+ * the photos more room, so no lone photo forces the page into a narrow column. Each row is justified to the
+ * full width. Order is kept. Joining photos of different kinds costs a little, so kinds stay together when
+ * the room is about the same.
+ */
+function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h): Cell[] {
+  const segs = toRows({ ...t, maxPerRow: Math.min(t.maxPerRow, 4) }, slots);
+  // Each template row may also be cut into shorter rows of even height.
+  const splits = segs.map(seg => Array.from({ length: seg.length }, (_, k) => splitEven(seg, k + 1)));
+  let best: Item[][] = [], bestCells: Cell[] = [], score = -1, tries = 0;
+  const walk = (i: number, rows: Item[][], penalty: number) => {
+    if (tries > 50000) return;
+    if (i === segs.length) {
+      tries++;
+      const cells = place(rows, cap, room), s = cells.reduce((n, c) => n + Math.sqrt(c.w * c.h), 0) ** 2 * fill(cells) ** 3 * penalty;
+      if (s > score * 1.02 || (s > score * 0.98 && rows.length < best.length)) { best = rows; bestCells = cells; score = Math.max(s, score); }
+      return;
+    }
+    const last = rows[rows.length - 1];
+    for (const parts of splits[i]!) {
+      walk(i + 1, [...rows, ...parts], penalty);
+      const head = parts[0]!;
+      if (last && last.length + head.length <= 4) {
+        const mixed = last.some(x => x.group !== head[0]!.group) || head.some(x => x.group !== last[0]!.group);
+        walk(i + 1, [...rows.slice(0, -1), [...last, ...head], ...parts.slice(1)], penalty * (mixed ? 0.8 : 1));
+      }
+    }
+  };
+  walk(0, [], 1);
+  return room < BOX.h ? place(best, cap) : bestCells;
+}
+/** How far the widest row reaches across the page (below 1 when the whole stack had to shrink into a column). */
+const fill = (cells: Cell[]) => {
+  const rows = new Map<number, number>();
+  for (const c of cells) rows.set(c.y, (rows.get(c.y) ?? 0) + c.w + PAGE.gap);
+  return Math.min(1, (Math.max(0, ...rows.values()) - PAGE.gap) / BOX.w);
+};
+
+/** Cut items into k consecutive rows whose summed aspect ratios (so justified heights) are as even as possible. */
+function splitEven(items: Item[], k: number): Item[][] {
+  const n = items.length, pre = [0];
+  for (const it of items) pre.push(pre[pre.length - 1]! + it.aspect);
+  const target = pre[n]! / k;
+  const best = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(Infinity));
+  const cut = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(0));
+  best[0]![0] = 0;
+  for (let r = 1; r <= k; r++) for (let j = 1; j <= n; j++) for (let i = r - 1; i < j; i++) {
+    if (j - i > 4) continue;
+    const v = best[r - 1]![i]! + (pre[j]! - pre[i]! - target) ** 2;
+    if (v < best[r]![j]!) { best[r]![j] = v; cut[r]![j] = i; }
   }
-  return best;
+  const out: Item[][] = [];
+  for (let r = k, j = n; r > 0; r--) { const i = cut[r]![j]!; out.unshift(items.slice(i, j)); j = i; }
+  return out.length === k && out.every(x => x.length) ? out : [items];
 }
 
-function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number, cap = 0.6): Page[] {
+function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number, cap = 0.6, room = BOX.h): Page[] {
   let cells = paginate(t, toRows(t, items(s.photos)));
-  if (cells.length === 1) cells = [onePage(t, items(s.photos), cap)];   // one page: the roomiest arrangement
+  if (cells.length === 1) cells = [onePage(t, items(s.photos), cap, room)];   // one page: the roomiest arrangement
   return cells.map((c, i) => ({ kind: 'photos', caseIndex, stageId: s.id, title: s.name, part: i + 1, parts: cells.length, cells: c }));
 }

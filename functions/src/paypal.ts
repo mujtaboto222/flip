@@ -13,9 +13,12 @@ import { caller, obj } from './limits.js';
 import { PLAN_IDS, type PlanId } from './plans.js';
 import { INTERVALS, SUBSCRIPTION_EVENTS, mapSubscription, planIndex, subscriptionIdOf, type Interval, type PayPalSubscription } from './paypal-core.js';
 
-const SECRET = defineSecret('PAYPAL_CLIENT_SECRET');
+// Declared only once payments are switched on: declaring it makes a deploy require Secret Manager.
+export const PAYPAL_ENABLED = process.env.PAYPAL_ENABLED === 'true';
+const SECRET = PAYPAL_ENABLED ? defineSecret('PAYPAL_CLIENT_SECRET') : null;
+const SECRETS = SECRET ? [SECRET] : [];
 const EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
-const callOpts = { region: REGION, enforceAppCheck: !EMULATOR, cors: true, secrets: [SECRET] };
+const callOpts = { region: REGION, enforceAppCheck: !EMULATOR, cors: true, secrets: SECRETS };
 
 interface Config { env: 'sandbox' | 'live'; clientId: string; webhookId: string; appOrigin: string }
 
@@ -41,7 +44,7 @@ async function paypal<T>(cfg: Config, method: 'GET' | 'POST', path: string, body
   const base = apiBase(cfg.env);
   const key = `${base}|${cfg.clientId}`;
   if (!token || token.key !== key || token.until < Date.now()) {
-    const secret = SECRET.value() || (EMULATOR ? process.env.PAYPAL_CLIENT_SECRET ?? '' : '');
+    const secret = SECRET?.value() || (EMULATOR ? process.env.PAYPAL_CLIENT_SECRET ?? '' : '');
     const r = await fetch(`${base}/v1/oauth2/token`, {
       method: 'POST',
       headers: { Authorization: `Basic ${Buffer.from(`${cfg.clientId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -156,7 +159,7 @@ export const cancelSubscription = onCall(callOpts, async req => {
 });
 
 /** PayPal webhook. Accepted only when PayPal confirms the signature for our webhook id. */
-export const paypalWebhook = onRequest({ region: REGION, secrets: [SECRET], maxInstances: 5 }, async (req, res) => {
+export const paypalWebhook = onRequest({ region: REGION, secrets: SECRETS, maxInstances: 5 }, async (req, res) => {
   if (req.method !== 'POST') { res.status(405).end(); return; }
   const event = req.body as { id?: unknown; event_type?: unknown; resource?: unknown };
   if (!event || typeof event.id !== 'string' || !/^WH-[A-Za-z0-9-]{6,80}$/.test(event.id)) { res.status(400).end(); return; }

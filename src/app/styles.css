@@ -186,13 +186,13 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .pv-head { position: absolute; margin: 0; }
 .pv-head .pv-eyebrow { margin: 0 0 1px; }
 .pv-head h5 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 10px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pv-cell { position: absolute; background: var(--surface); border-radius: 2.5px; overflow: hidden; }
-.pv-cell.empty { background: none; outline: 1px dashed var(--line); outline-offset: -1px; }
+.pv-cell { position: absolute; box-sizing: border-box; background: var(--surface); border-radius: 2.5px; overflow: hidden; }
+.pv-cell.vacant { background: none; outline: 1px dashed var(--line); outline-offset: -1px; }
 .pv-cell.movable { cursor: grab; transition: box-shadow .12s, transform .12s, opacity .12s; }
 .pv-cell.movable:hover { box-shadow: 0 0 0 1.5px var(--accent, #1f3b2d); }
 .pv-cell.picked { box-shadow: 0 0 0 2px var(--accent, #1f3b2d), 0 4px 12px rgba(0,0,0,.18); transform: scale(1.03); z-index: 2; }
 .pv-cell.target { cursor: pointer; }
-.pv-cell.target:hover, .pv-cell.empty.target { outline: 1.5px dashed var(--accent, #1f3b2d); outline-offset: 1px; }
+.pv-cell.target:hover, .pv-cell.vacant.target { outline: 1.5px dashed var(--accent, #1f3b2d); outline-offset: 1px; }
 .pv-cell:focus-visible { outline: 2px solid var(--accent, #1f3b2d); outline-offset: 1px; }
 .pv-cell .thumb { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; object-fit: contain; background: transparent; }
 .pv-case-text { position: absolute; overflow: hidden; color: var(--ink-2); overflow-wrap: anywhere; font-size: 5.75px; line-height: 1.5; }

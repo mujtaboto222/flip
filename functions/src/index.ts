@@ -14,11 +14,12 @@ export { deleteMyAccount } from './account.js';
 export { onCaseWritten, onPortfolioWritten, sweepAssets } from './gc.js';
 export { adminOverview, adminUsers, adminPortfolios, adminSuspend, adminTakeDown, adminReports, adminCloseReport, adminAudit, reportPortfolio } from './admin.js';
 export { publish, unpublish, openPortfolio, photoUrls, claimSlug, myPlan } from './publish.js';
-// Payments are switched on last (owner, 2026-12-19). Until then they load only where PAYPAL_ENABLED=true:
-// the emulator (functions/.env.local). The module is imported only then, so a normal deploy never declares
-// the PAYPAL_CLIENT_SECRET param (declaring it makes the CLI require Secret Manager).
-const paypal = process.env.PAYPAL_ENABLED === 'true' ? await import('./paypal.js') : null;
-export const startSubscription = paypal?.startSubscription;
-export const confirmSubscription = paypal?.confirmSubscription;
-export const cancelSubscription = paypal?.cancelSubscription;
-export const paypalWebhook = paypal?.paypalWebhook;
+// Payments are switched on last (owner, 2026-12-19). Until then they are exported only where PAYPAL_ENABLED=true
+// (the emulator, functions/.env.local), and paypal.ts declares its PAYPAL_CLIENT_SECRET param only then, so a
+// normal deploy never asks for Secret Manager. (No top-level await here: the emulator loads this file with require.)
+import * as paypal from './paypal.js';
+const on = paypal.PAYPAL_ENABLED;
+export const startSubscription = on ? paypal.startSubscription : undefined;
+export const confirmSubscription = on ? paypal.confirmSubscription : undefined;
+export const cancelSubscription = on ? paypal.cancelSubscription : undefined;
+export const paypalWebhook = on ? paypal.paypalWebhook : undefined;
