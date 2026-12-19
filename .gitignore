@@ -5,3 +5,9 @@ functions/lib/
 .env.*.local
 *.log
 .firebase/
+functions/node_modules/
+.env
+.env*
+!.env.example
+*.bundle
+git-history.bundle
