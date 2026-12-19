@@ -7,6 +7,8 @@ import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { lockVault } from '../lib/vault';
 import { authMessage } from '../lib/validate';
 import { ProfileEditor } from './profile';
+import { CaseBuilder, CaseLibrary } from './cases';
+import { createCase } from '../lib/cases';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const NAV: [string, string][] = [
@@ -16,12 +18,14 @@ const NAV: [string, string][] = [
 
 function Link({ to, children }: { to: string; children: ReactNode }) {
   const path = usePath();
-  return <a href={to} aria-current={path === to ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{children}</a>;
+  const current = path === to || (to !== '/app' && path.startsWith(to + '/'));
+  return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{children}</a>;
 }
 
 export function Shell({ session }: { session: SignedIn }) {
   const path = usePath();
-  const page = NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
+  const caseId = path.match(/^\/app\/cases\/([A-Za-z0-9]{20})$/)?.[1];
+  const page = caseId ? 'Case Library' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
     <div className="shell">
       <aside className="side">
@@ -34,6 +38,8 @@ export function Shell({ session }: { session: SignedIn }) {
         {page === 'Overview' ? <Overview session={session} />
           : page === 'Settings' ? <Settings session={session} />
           : page === 'Professional Profile' ? <ProfileEditor uid={session.user.uid} />
+          : caseId ? <CaseBuilder key={caseId} session={session} caseId={caseId} />
+          : page === 'Case Library' ? <CaseLibrary session={session} />
           : <NotBuilt title={page} />}
       </main>
     </div>
@@ -41,7 +47,7 @@ export function Shell({ session }: { session: SignedIn }) {
 }
 
 const PHASE: Record<string, string> = {
-  'My Portfolios': 'Portfolio creation arrives in Phase 4.', 'Case Library': 'The encrypted Case Library arrives in Phase 3.',
+  'My Portfolios': 'Portfolio creation arrives in Phase 4.',
 Analytics: 'Analytics arrive in Phase 6.',
   Templates: 'Specialty templates arrive in Phase 4.', Subscription: 'Plans and PayPal billing arrive in Phase 6.',
 };
@@ -56,6 +62,7 @@ function Overview({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
   const [stats, setStats] = useState<{ portfolios: number; cases: number; plan: string; storage: number } | null>(null);
   const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false), [addError, setAddError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     (async () => {
@@ -75,7 +82,11 @@ function Overview({ session }: { session: SignedIn }) {
     <header className="page-head">
       <div><p className="eyebrow">Overview</p><h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1></div>
       <div className="spacer" />
-      <button className="btn" disabled title="Arrives in Phase 3">Add case</button>
+      <button className="btn" disabled={adding} onClick={async () => {
+        setAdding(true); setAddError(null);
+        try { const { caseId } = await createCase(); navigate(`/app/cases/${caseId}`); }
+        catch (e) { const err = e as { code?: string; message?: string }; setAddError(err.code === 'functions/resource-exhausted' ? err.message ?? 'Plan limit reached.' : 'Could not create a case.'); setAdding(false); }
+      }}>{adding ? 'Creating…' : 'Add case'}</button>
       <button className="btn primary" disabled title="Arrives in Phase 4">Create portfolio</button>
     </header>
     <div className="grid-4">
@@ -84,10 +95,11 @@ function Overview({ session }: { session: SignedIn }) {
       <div className="card stat"><p className="eyebrow">Storage used</p><p className="n">{stats ? (stats.storage / 1048576).toFixed(1) : '–'}<span className="small muted"> MB</span></p></div>
       <div className="card stat"><p className="eyebrow">Plan</p><p className="n">{plan}</p></div>
     </div>
-    <div className="empty" style={{ marginTop: 32 }}>
+    {addError && <p className="notice error" role="alert" style={{ marginTop: 16 }}>{addError}</p>}
+    {stats && stats.cases === 0 && <div className="empty" style={{ marginTop: 32 }}>
       <h3>Start with your first case</h3>
-      <p className="small" style={{ marginTop: 8 }}>Paste before and after photographs, and they are sorted and laid out for you. Case creation arrives in Phase 3.</p>
-    </div>
+      <p className="small" style={{ marginTop: 8 }}>Add a case, then drop or paste its photographs. They are encrypted on this computer and sorted by view.</p>
+    </div>}
   </>);
 }
 

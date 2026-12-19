@@ -1,0 +1,347 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { db } from '../../shared/firebase';
+import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
+import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
+import { LABEL_GROUP, LABEL_NAMES, OTHER, classifyPhoto } from '../../organizer';
+import { addPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
+import { navigate } from '../lib/router';
+import type { Session } from '../lib/auth';
+
+type SignedIn = Extract<Session, { status: 'signed-in' }>;
+const LABEL_ORDER = [...Object.keys(LABEL_GROUP), OTHER];
+const fnMessage = (e: unknown, fallback: string) => {
+  const err = e as { code?: string; message?: string };
+  // Messages from our own Functions are written for users; anything else gets the fallback.
+  return err.code?.startsWith('functions/') && err.code !== 'functions/internal' && err.message ? err.message : fallback;
+};
+
+export function Thumb({ uid, assetId, alt }: { uid: string; assetId: string; alt: string }) {
+  const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    imageUrl(uid, assetId).then(u => live && setSrc(u), () => live && setFailed(true));
+    return () => { live = false; };
+  }, [uid, assetId]);
+  if (failed) return <div className="thumb missing" title="This photo could not be opened">!</div>;
+  return src ? <img className="thumb" src={src} alt={alt} draggable={false} /> : <div className="thumb loading" />;
+}
+
+// ───────────────────────────── Case Library ─────────────────────────────
+
+export function CaseLibrary({ session }: { session: SignedIn }) {
+  const uid = session.user.uid;
+  const [items, setItems] = useState<{ row: CaseRow; content: CaseContent | null }[] | null>(null);
+  const [q, setQ] = useState(''), [spec, setSpec] = useState(''), [sort, setSort] = useState<'new' | 'old' | 'title'>('new');
+  const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const reload = useCallback(() => listCases(uid).then(setItems, () => setError('Could not load your cases. Check your connection.')), [uid]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (items ?? [])
+      .filter(({ row, content }) => (!spec || row.specialty === spec)
+        && (!needle || [content?.title, row.specialty, ...(content?.tags ?? [])].some(t => t?.toLowerCase().includes(needle))))
+      .sort((a, b) => sort === 'title' ? (a.content?.title || '').localeCompare(b.content?.title || '')
+        : ((b.row.updatedAt?.getTime() ?? 0) - (a.row.updatedAt?.getTime() ?? 0)) * (sort === 'new' ? 1 : -1));
+  }, [items, q, spec, sort]);
+
+  const add = async () => {
+    setBusy(true); setError(null);
+    try { const { caseId } = await createCase(); navigate(`/app/cases/${caseId}`); }
+    catch (e) { setError(fnMessage(e, 'Could not create a case. Try again.')); setBusy(false); }
+  };
+  const remove = async (id: string) => {
+    setError(null);
+    try { await deleteCase(id); setConfirmDelete(null); await reload(); }
+    catch (e) { setError(fnMessage(e, 'Could not delete this case.')); setConfirmDelete(null); }
+  };
+
+  return (<>
+    <header className="page-head">
+      <div><p className="eyebrow">Encrypted on this device</p><h1>Case Library</h1></div>
+      <div className="spacer" />
+      <button className="btn primary" onClick={add} disabled={busy}>{busy ? 'Creating…' : 'New case'}</button>
+    </header>
+    {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
+    {items === null ? <p className="muted">Decrypting your cases…</p> : items.length === 0 ? (
+      <div className="empty"><h3>No cases yet</h3><p className="small" style={{ marginTop: 8 }}>Create a case, then drop or paste its photographs. They are encrypted before upload.</p></div>
+    ) : (<>
+      <div className="row" style={{ marginBottom: 20 }}>
+        <input className="input" style={{ maxWidth: 320 }} placeholder="Search title, tag or specialty" value={q} onChange={e => setQ(e.target.value)} aria-label="Search cases" />
+        <select className="input" style={{ maxWidth: 240 }} value={spec} onChange={e => setSpec(e.target.value)} aria-label="Specialty">
+          <option value="">All specialties</option>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}
+        </select>
+        <select className="input" style={{ maxWidth: 200 }} value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort">
+          <option value="new">Recently updated</option><option value="old">Oldest first</option><option value="title">Title A–Z</option>
+        </select>
+        <span className="small faint">{shown.length} of {items.length}</span>
+      </div>
+      <div className="case-grid">
+        {shown.map(({ row, content }) => {
+          const first = content?.stages.flatMap(s => s.photos)[0];
+          const photos = content?.stages.reduce((n, s) => n + s.photos.length, 0) ?? 0;
+          return (
+            <article key={row.id} className="case-card">
+              <a href={`/app/cases/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${row.id}`); }}>
+                <div className="cover">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" /> : <span className="faint small">No photos</span>}</div>
+                <h3>{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h3>
+                <p className="small muted">{[row.specialty, `${photos} photo${photos === 1 ? '' : 's'}`, row.updatedAt?.toLocaleDateString()].filter(Boolean).join(' · ')}</p>
+                {content && content.tags.length > 0 && <p className="tags">{content.tags.map(t => <span key={t}>{t}</span>)}</p>}
+              </a>
+              <div className="row small">
+                {confirmDelete === row.id
+                  ? <><span className="muted">Delete this case?</span><button className="btn danger" onClick={() => remove(row.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></>
+                  : <button className="btn ghost" onClick={() => setConfirmDelete(row.id)}>Delete…</button>}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </>)}
+  </>);
+}
+
+// ───────────────────────────── Case Builder ─────────────────────────────
+
+interface Upload { key: number; name: string; stageId: string; progress: number; error?: string }
+
+export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: string }) {
+  const uid = session.user.uid;
+  const [loaded, setLoaded] = useState<{ row: CaseRow; ck: CryptoKey } | null>(null);
+  const [c, setC] = useState<CaseContent | null>(null);
+  const [specialty, setSpecialty] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'consent'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [organizerNote, setOrganizerNote] = useState<string | null>(null);
+  const [consentTicked, setConsentTicked] = useState(false);
+  const activeStage = useRef<string | null>(null);
+  const queue = useRef(Promise.resolve());
+  const uploadSeq = useRef(0);
+
+  useEffect(() => {
+    let live = true;
+    loadCase(caseId).then(r => {
+      if (!live) return;
+      setLoaded({ row: r.row, ck: r.ck }); setC(r.content); setSpecialty(r.row.specialty);
+      activeStage.current = r.content.stages[0]?.id ?? null;
+    }, e => live && setLoadError((e as Error).message === 'not-found' ? 'This case does not exist or was deleted.' : 'This case could not be opened.'));
+    return () => { live = false; };
+  }, [caseId]);
+
+  useEffect(() => {
+    if (!dirty && !uploads.some(u => u.progress < 1 && !u.error)) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h);
+  }, [dirty, uploads]);
+
+  const edit = (f: (x: CaseContent) => CaseContent) => { setC(x => x && f(x)); setDirty(true); setState('idle'); };
+  const editStage = (id: string, f: (s: CaseContent['stages'][number]) => CaseContent['stages'][number]) =>
+    edit(x => ({ ...x, stages: x.stages.map(s => s.id === id ? f(s) : s) }));
+
+  // Photos: process → encrypt → upload → sort, one at a time, into the chosen stage.
+  const addFiles = useCallback((files: File[], stageId: string) => {
+    const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    for (const file of images) {
+      const key = ++uploadSeq.current;
+      setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0 }]);
+      const set = (p: Partial<Upload>) => setUploads(u => u.map(x => x.key === key ? { ...x, ...p } : x));
+      queue.current = queue.current.then(async () => {
+        try {
+          const { assetId, photo } = await addPhoto(uid, file, f => set({ progress: Math.min(0.99, f) }));
+          let label = OTHER, sortedBy: CasePhoto['sortedBy'] = 'none';
+          try {
+            const d = await classifyPhoto(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+            label = d.label; sortedBy = 'model';
+          } catch (e) { setOrganizerNote(`${(e as Error).message} Label photos by hand for now.`); }
+          const entry: CasePhoto = { assetId, label, group: LABEL_GROUP[label] ?? 'other', sortedBy, w: photo.view.w, h: photo.view.h };
+          editStage(stageId, s => ({ ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) }));
+          setUploads(u => u.filter(x => x.key !== key));
+        } catch (e) {
+          set({ error: fnMessage(e, (e as Error).message || 'Upload failed.') });
+        }
+      });
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'));
+      if (!files.length || !activeStage.current) return;
+      e.preventDefault(); addFiles(files, activeStage.current);
+    };
+    addEventListener('paste', onPaste); return () => removeEventListener('paste', onPaste);
+  }, [addFiles]);
+
+  if (loadError) return (<><header className="page-head"><h1>Case</h1></header><p className="notice error">{loadError}</p><p style={{ marginTop: 16 }}><BackLink /></p></>);
+  if (!c || !loaded) return <p className="muted">Decrypting case…</p>;
+
+  const busyUploading = uploads.some(u => u.progress < 1 && !u.error);
+  const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id));
+  const needsConsent = addedSinceSave.length > 0 || (!loaded.row.consentId && caseAssetIds(c).length > 0);
+
+  const save = async (withConsent: boolean) => {
+    setError(null);
+    if (needsConsent && !withConsent) { setConsentTicked(false); return setState('consent'); }
+    setState('saving');
+    try {
+      const assetIds = caseAssetIds(c);
+      let { contentVersion, consentId } = loaded.row;
+      if (needsConsent) {
+        contentVersion += 1;
+        const ref = await addDoc(collection(db, 'consents'), { uid, caseId, declarationVersion: CONSENT_DECLARATION.version, contentVersion, accepted: true, acceptedAt: serverTimestamp() });
+        consentId = ref.id;
+      }
+      const enc = await sealCase(loaded.ck, caseId, c);
+      await updateDoc(doc(db, 'cases', caseId), { enc, specialty, assetIds, contentVersion, consentId, updatedAt: serverTimestamp() });
+      setLoaded({ ...loaded, row: { ...loaded.row, assetIds, contentVersion, consentId } });
+      setDirty(false); setState('saved');
+    } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
+  };
+
+  const movePhoto = (stageId: string, i: number, dir: -1 | 1) => editStage(stageId, s => {
+    const p = [...s.photos], j = i + dir;
+    if (j < 0 || j >= p.length) return s;
+    [p[i], p[j]] = [p[j]!, p[i]!]; return { ...s, photos: p };
+  });
+  const toStage = (from: string, i: number, to: string) => edit(x => {
+    const photo = x.stages.find(s => s.id === from)!.photos[i]!;
+    return { ...x, stages: x.stages.map(s => s.id === from ? { ...s, photos: s.photos.filter((_, k) => k !== i) } : s.id === to ? { ...s, photos: [...s.photos, photo] } : s) };
+  });
+  const arrange = (stageId: string) => editStage(stageId, s => ({ ...s, photos: [...s.photos].sort((a, b) => LABEL_ORDER.indexOf(a.label) - LABEL_ORDER.indexOf(b.label)) }));
+  const moveStage = (i: number, dir: -1 | 1) => edit(x => {
+    const st = [...x.stages], j = i + dir;
+    if (j < 0 || j >= st.length) return x;
+    [st[i], st[j]] = [st[j]!, st[i]!]; return { ...x, stages: st };
+  });
+  const text = (k: 'summary' | 'diagnosis' | 'treatment' | 'outcome' | 'notes', label: string, hint?: string) => (
+    <label className="field"><span>{label}{hint && <em className="faint"> · {hint}</em>}</span>
+      <textarea className="input" rows={k === 'notes' ? 4 : 3} maxLength={L[k]} value={c[k]} onChange={e => edit(x => ({ ...x, [k]: e.target.value }))} /></label>
+  );
+
+  return (<>
+    <header className="page-head">
+      <div style={{ flex: 1 }}>
+        <p className="eyebrow"><BackLink /></p>
+        <input className="title-input" placeholder="Untitled case" maxLength={L.title} value={c.title} onChange={e => edit(x => ({ ...x, title: e.target.value }))} aria-label="Case title" />
+      </div>
+      <span className="small muted" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' && !dirty ? 'Saved' : dirty ? 'Unsaved changes' : ''}</span>
+      <button className="btn primary" disabled={!dirty || state === 'saving' || busyUploading} onClick={() => save(false)} title={busyUploading ? 'Wait for uploads to finish' : undefined}>Save case</button>
+    </header>
+
+    {state === 'consent' && (
+      <div className="card stack consent" role="dialog" aria-label="Patient consent">
+        <h3>Confirm patient consent</h3>
+        <p className="small muted">{addedSinceSave.length} new photo{addedSinceSave.length === 1 ? '' : 's'} in this case. Your confirmation is recorded with this version of the case.</p>
+        <label className="check"><input type="checkbox" checked={consentTicked} onChange={e => setConsentTicked(e.target.checked)} /><span>{CONSENT_DECLARATION.text}</span></label>
+        <div className="row"><button className="btn primary" disabled={!consentTicked} onClick={() => save(true)}>Confirm and save</button><button className="btn ghost" onClick={() => setState('idle')}>Cancel</button></div>
+      </div>
+    )}
+    {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
+    {organizerNote && <p className="notice" style={{ marginBottom: 16 }}>{organizerNote}</p>}
+
+    <div className="builder">
+      <section className="stack">
+        {c.stages.map((s, si) => (
+          <StageCard key={s.id} uid={uid} stage={s} index={si} count={c.stages.length} stages={c.stages}
+            uploads={uploads.filter(u => u.stageId === s.id)}
+            onFocus={() => { activeStage.current = s.id; }}
+            onFiles={files => addFiles(files, s.id)}
+            onRename={name => editStage(s.id, x => ({ ...x, name }))}
+            onMoveStage={dir => moveStage(si, dir)}
+            onRemoveStage={() => edit(x => ({ ...x, stages: x.stages.filter(y => y.id !== s.id) }))}
+            onLabel={(i, label) => editStage(s.id, x => ({ ...x, photos: x.photos.map((p, k) => k === i ? { ...p, label, group: LABEL_GROUP[label] ?? 'other', sortedBy: 'manual' } : p) }))}
+            onMovePhoto={(i, dir) => movePhoto(s.id, i, dir)}
+            onToStage={(i, to) => toStage(s.id, i, to)}
+            onRemovePhoto={i => editStage(s.id, x => ({ ...x, photos: x.photos.filter((_, k) => k !== i) }))}
+            onArrange={() => arrange(s.id)} />
+        ))}
+        {c.stages.length < L.stages && <div><button className="btn" onClick={() => edit(x => ({ ...x, stages: [...x.stages, { id: newStageId(), name: x.stages.length === 1 ? 'After' : 'Progress', photos: [] }] }))}>Add stage</button></div>}
+      </section>
+
+      <aside className="stack details">
+        <label className="field"><span>Specialty</span>
+          <select className="input" value={specialty} onChange={e => { setSpecialty(e.target.value); setDirty(true); setState('idle'); }}>
+            <option value="">Choose…</option>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}
+          </select></label>
+        {text('summary', 'Case overview', 'chief concern, findings')}
+        {text('diagnosis', 'Diagnosis')}
+        {text('treatment', 'Treatment')}
+        <label className="field"><span>Treatment duration</span><input className="input" maxLength={L.duration} value={c.duration} onChange={e => edit(x => ({ ...x, duration: e.target.value }))} placeholder="e.g. 18 months" /></label>
+        {text('outcome', 'Outcome')}
+        <label className="field"><span>Tags<em className="faint"> · comma separated</em></span>
+          <input className="input" defaultValue={c.tags.join(', ')} onBlur={e => edit(x => ({ ...x, tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean).slice(0, L.tags) }))} /></label>
+        {text('notes', 'Private notes', 'never published')}
+        <p className="small faint">Do not enter patient names or other identifiers. Text and photos are encrypted on this device before saving.</p>
+      </aside>
+    </div>
+  </>);
+}
+
+function BackLink() {
+  return <a href="/app/cases" onClick={e => { e.preventDefault(); navigate('/app/cases'); }}>← Case Library</a>;
+}
+
+interface StageProps {
+  uid: string; stage: CaseContent['stages'][number]; index: number; count: number; stages: CaseContent['stages']; uploads: Upload[];
+  onFocus: () => void; onFiles: (f: File[]) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
+  onLabel: (i: number, l: string) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
+  onRemovePhoto: (i: number) => void; onArrange: () => void;
+}
+
+function StageCard(p: StageProps) {
+  const [over, setOver] = useState(false), [confirmRemove, setConfirmRemove] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); p.onFocus(); p.onFiles(Array.from(e.dataTransfer.files)); };
+  return (
+    <div className={`card stage${over ? ' over' : ''}`} onFocusCapture={p.onFocus} onMouseDown={p.onFocus}
+      onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
+      <div className="row">
+        <input className="stage-name" value={p.stage.name} maxLength={L.stageName} onChange={e => p.onRename(e.target.value)} aria-label="Stage name" />
+        <span className="small faint">{p.stage.photos.length} photo{p.stage.photos.length === 1 ? '' : 's'}</span>
+        <div className="spacer" />
+        {p.stage.photos.length > 1 && <button className="btn ghost" onClick={p.onArrange} title="Order photos by view (extra-oral, intra-oral, X-ray)">Arrange by view</button>}
+        <button className="btn ghost" disabled={p.index === 0} onClick={() => p.onMoveStage(-1)} aria-label="Move stage up">↑</button>
+        <button className="btn ghost" disabled={p.index === p.count - 1} onClick={() => p.onMoveStage(1)} aria-label="Move stage down">↓</button>
+        {p.count > 1 && (confirmRemove
+          ? <><button className="btn danger" onClick={p.onRemoveStage}>Remove stage</button><button className="btn ghost" onClick={() => setConfirmRemove(false)}>Keep</button></>
+          : <button className="btn ghost" onClick={() => p.stage.photos.length ? setConfirmRemove(true) : p.onRemoveStage()}>Remove</button>)}
+      </div>
+      <div className="photo-grid">
+        {p.stage.photos.map((ph, i) => (
+          <figure key={ph.assetId + i} className="photo">
+            <Thumb uid={p.uid} assetId={ph.assetId} alt={LABEL_NAMES[ph.label] ?? 'Photo'} />
+            <select className={`label ${ph.sortedBy}`} value={ph.label} onChange={e => p.onLabel(i, e.target.value)} aria-label="Photo view"
+              title={ph.sortedBy === 'model' ? 'Sorted automatically; change if wrong' : ph.sortedBy === 'manual' ? 'Set by you' : 'Not sorted'}>
+              {Object.entries(LABEL_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <div className="photo-actions">
+              <button className="btn ghost" disabled={i === 0} onClick={() => p.onMovePhoto(i, -1)} aria-label="Move left">←</button>
+              <button className="btn ghost" disabled={i === p.stage.photos.length - 1} onClick={() => p.onMovePhoto(i, 1)} aria-label="Move right">→</button>
+              {p.count > 1 && <select className="move" value="" onChange={e => e.target.value && p.onToStage(i, e.target.value)} aria-label="Move to stage">
+                <option value="">Move…</option>{p.stages.filter(s => s.id !== p.stage.id).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>}
+              <button className="btn ghost" onClick={() => p.onRemovePhoto(i)} aria-label="Remove photo">✕</button>
+            </div>
+          </figure>
+        ))}
+        {p.uploads.map(u => (
+          <figure key={u.key} className="photo pending">
+            <div className={`thumb ${u.error ? 'missing' : 'loading'}`}>{u.error ? '!' : `${Math.round(u.progress * 100)}%`}</div>
+            <figcaption className={`small ${u.error ? 'error-text' : 'faint'}`}>{u.error ?? u.name}</figcaption>
+          </figure>
+        ))}
+        <button className="drop" onClick={() => input.current?.click()}>
+          <span>Drop, paste or choose photos</span>
+          <span className="faint small">JPEG, PNG, WebP or HEIC</span>
+        </button>
+        <input ref={input} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={e => { p.onFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+      </div>
+    </div>
+  );
+}

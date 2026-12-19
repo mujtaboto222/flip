@@ -40,10 +40,14 @@ function asRecord(d: Record<string, unknown> | undefined): VaultRecord | null {
   return r;
 }
 
+/** Callbacks run on lock and on user change (e.g. drop decrypted image URLs). */
+export const onLock = new Set<() => void>();
+
 /** Called when the signed-in user changes. Reads the wrapped vault and tries this device's key. */
 export async function loadVault(uid: string | null): Promise<void> {
   if (uid === forUid && state.status !== 'error') return;
   forUid = uid;
+  onLock.forEach(f => f());
   if (!uid) return set({ status: 'checking' });
   set({ status: 'checking' });
   try {
@@ -82,5 +86,6 @@ export async function unlock(uid: string, method: 'passphrase' | 'recovery', sec
 /** Lock now; with forget, also remove this device's remembered key (sign-out, shared computers). */
 export async function lockVault(uid: string, forget: boolean) {
   if (forget) await forgetDevice(uid).catch(() => undefined);
+  onLock.forEach(f => f());
   if (state.status === 'unlocked') set({ status: 'locked', record: state.record });
 }

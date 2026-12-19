@@ -12,7 +12,7 @@ export const opts = { region: REGION, enforceAppCheck, cors: true };
 
 const SPECIALTY_MAX = 60, TITLE_MAX = 120;
 const ENC_MAX = 600_000, WRAPPED_MAX = 512; // base64 characters
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/;   // base64 or base64url
 const PORTFOLIO_TYPES = ['clinical', 'professional', 'flexible'] as const;
 
 export function caller(req: CallableRequest): string {
@@ -46,6 +46,18 @@ function id(v: unknown): string {
   return v;
 }
 
+/** New ids come from the client (keys are bound to them before upload); 20 random alphanumerics. */
+function newId(v: unknown): string {
+  if (typeof v !== 'string' || !/^[A-Za-z0-9]{20}$/.test(v)) throw new HttpsError('invalid-argument', 'Bad id.');
+  return v;
+}
+
+/** tx.create on an existing id fails with ALREADY_EXISTS (gRPC 6). */
+function taken(e: unknown): never {
+  if ((e as { code?: number }).code === 6) throw new HttpsError('already-exists', 'This id is taken.');
+  throw e;
+}
+
 export async function planFor(tx: Transaction, uid: string): Promise<Plan> {
   const db = getFirestore();
   const [sub, susp] = await Promise.all([tx.get(db.doc(`subscriptions/${uid}`)), tx.get(db.doc(`suspensions/${uid}`))]);
@@ -67,7 +79,7 @@ export const createCase = onCall(opts, async req => {
   const wrappedCK = b64(d.wrappedCK, WRAPPED_MAX, 'Case key');
   const specialty = text(d.specialty, SPECIALTY_MAX);
   const db = getFirestore();
-  const ref = db.collection('cases').doc();
+  const ref = db.doc(`cases/${newId(d.caseId)}`);
   await db.runTransaction(async tx => {
     const usageRef = db.doc(`usage/${uid}`);
     const usage = (await tx.get(usageRef)).data();
@@ -78,7 +90,7 @@ export const createCase = onCall(opts, async req => {
     const now = FieldValue.serverTimestamp();
     tx.create(ref, { ownerId: uid, specialty, enc, wrappedCK, assetIds: [], contentVersion: 1, consentId: null, createdAt: now, updatedAt: now });
     tx.set(usageRef, { cases: FieldValue.increment(1), updatedAt: now }, { merge: true });
-  });
+  }).catch(e => { if (e instanceof HttpsError) throw e; taken(e); });
   return { caseId: ref.id };
 });
 
@@ -110,7 +122,7 @@ export const createPortfolio = onCall(opts, async req => {
   const encDraft = b64(d.encDraft, ENC_MAX, 'Draft');
   const wrappedPDK = b64(d.wrappedPDK, WRAPPED_MAX, 'Draft key');
   const db = getFirestore();
-  const ref = db.collection('portfolios').doc();
+  const ref = db.doc(`portfolios/${newId(d.portfolioId)}`);
   await db.runTransaction(async tx => {
     const usageRef = db.doc(`usage/${uid}`);
     const usage = (await tx.get(usageRef)).data();
@@ -125,7 +137,7 @@ export const createPortfolio = onCall(opts, async req => {
       createdAt: now, updatedAt: now,
     });
     tx.set(usageRef, { portfolios: FieldValue.increment(1), updatedAt: now }, { merge: true });
-  });
+  }).catch(e => { if (e instanceof HttpsError) throw e; taken(e); });
   return { portfolioId: ref.id };
 });
 

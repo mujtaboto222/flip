@@ -1,7 +1,7 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19)
-Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock, image pipeline, encrypted upload; next: Photo Organizer, Case Builder, Case Library).
+Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock, image pipeline, encrypted upload; next: real photo model (B6), privacy tools 3.8, overrides 3.9; then Phase 4 portfolios).
 Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio. The PC copy is behind (last synced at the crypto commit); newer commits are in project files `portfolio-platform/dental-portfolio.bundle`.
 Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
 Rules: firestore.rules (incl. profile field allow-list) and storage.rules are live on dental-portfolio-dev (published via console 2026-12-19). Functions and indexes are not deployed yet.
@@ -12,6 +12,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 - `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
 
 ## Known issues
+- The ONNX Runtime wasm is 14.8 MB (3.9 MB gzipped). It loads only in the sorting worker, the first time a photo is sorted, and is cached as immutable. Revisit (smaller runtime build) in Phase 7.
 - Fixed 2026-12-19: Functions were registering in us-central1 because ES imports run before `setGlobalOptions` in index.ts. Region now set in `functions/src/options.ts` (imported first) and on each function; the emulator test confirms europe-west1.
 - Fixed 2026-12-19: Storage `create` rules did not block overwriting an existing object; added `resource == null`. Covered by the immutability test.
 - The Storage rules live on dev already include this fix.
@@ -34,6 +35,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 3.6 Case Builder + 3.7 Case Library. Browser walkthrough (create, upload 2 photos, relabel, move stage, consent save, text-only save, reload/decrypt, library search, delete) passes; also with a stand-in model in /models. Tests: 46 unit + 29 emulator.
 - 2026-12-19: 3.5 Photo Organizer plumbing with a stand-in model; real model pending (B6).
 - 2026-12-19: 3.4 encrypted upload + storage quota. Tests: 38 unit + 29 emulator. Rules republished to dev (asset create moved server-side; Storage size binding).
 - 2026-12-19: 3.3 image pipeline. Note: phone JPEGs can carry Motion Photo video or extra pictures after the image end; the stripper cuts everything after EOI.
