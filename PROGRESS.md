@@ -23,7 +23,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 - Flipbook source: `Desktop/My Apps/smile-preview/smile-preview/` (read-only). Reuse plan in ARCHITECTURE §1.2. Also found reusable vault crypto (`board-vault.js`) and eye blur (`eye-blur.js`).
 
 ## Blockers (owner)
-- B6: the real Photo Organizer model (`OrthoBoard app\public\models\photo-type.onnx` + `photo-types.json`, plus how OrthoBoard resizes before inference) must be copied from the PC. This thread has no PC access right now. Until then the Case Builder sorts manually; nothing is guessed.
+- B6 (partly resolved 2026-12-19): model + flipbook files copied on the PC into Dental portfolio\public\models and vendor-import\flipbook; manifest committed here. Still needed: a two-way sync between this repo and the PC. Was: the real Photo Organizer model (`OrthoBoard app\public\models\photo-type.onnx` + `photo-types.json`, plus how OrthoBoard resizes before inference) must be copied from the PC. This thread has no PC access right now. Until then the Case Builder sorts manually; nothing is guessed.
 - ~~B1: flipbook source~~ answered: smile-preview folder.
 - ~~B2: code location~~ decided: new folder `Desktop\My Apps\Dental Portfolio` on the owner's PC with local git; optional private GitHub later.
 - B3: Firebase dev project created 2026-12-19: id `dental-portfolio-dev` (Google Analytics off, Gemini off). Waiting on owner to upgrade it to Blaze (billing). Prod project created later.

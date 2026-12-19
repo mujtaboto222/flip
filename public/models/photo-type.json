@@ -1,0 +1,13 @@
+{
+  "version": "orthoboard-2026",
+  "file": "photo-type.onnx",
+  "sha256": "fbe66f3bcb88245c0592b50c5a4e00e73a62a60662ab6dc337fa58eec3008f2e",
+  "input": "image",
+  "output": "logits",
+  "size": 224,
+  "resize": "stretch",
+  "mean": [0.485, 0.456, 0.406],
+  "std": [0.229, 0.224, 0.225],
+  "labels": ["frontal-smile", "frontal-rest", "profile", "upper-occlusal", "lower-occlusal", "lateral-right", "lateral-left", "frontal", "lateral-ceph", "opg"],
+  "threshold": 0.5
+}
