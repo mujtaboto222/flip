@@ -4,7 +4,8 @@
 Phase 1 done. Phase 2 started: scaffold builds (Vite React builder + viewer entry, Functions TS, emulators), Firestore/Storage rules with 19 emulator tests (18 pass).
 Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio.
 Dev project services: Firestore (default, europe-west1, production-mode deny-all), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (config in .env.development), $10/month budget alert (50/90/100%).
-Next: deploy our rules (needs `firebase login` on the owner's PC); resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 design system.
+Our firestore.rules and storage.rules are live on dental-portfolio-dev (published 2026-12-19 via console; Storage granted the cross-service Firestore read role). Firestore indexes not yet deployed (only needed once list queries exist): run `npx firebase deploy --only firestore:indexes` from the PC folder (firebase CLI is signed in there).
+Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 design system.
 
 ## How to run
 - `npm install` then `cd functions && npm install`.
