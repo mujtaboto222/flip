@@ -185,3 +185,10 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .cover-linen { background: #efe9dc; color: #1f3b2d; } .cover-linen .pv-eyebrow { color: #1f3b2d; }
 .cover-noir { background: #141414; color: #e8c4b0; } .cover-noir .pv-eyebrow { color: #d9a58c; }
 .cover-plain { background: #fff; color: var(--accent); border-top: 6px solid var(--accent); }
+
+/* Publish panel */
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; background: #fff; }
+.choice.on { border-color: var(--ink); }
+.choice input { margin-top: 4px; }
+.choice > span { display: flex; flex-direction: column; gap: 2px; }
+.pf-panel .row .input { flex: 1; min-width: 0; }

@@ -1,18 +1,22 @@
 // App-side portfolio helpers bound to this app's Firebase instances and the unlocked master key.
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '../../shared/firebase';
+import { db, functions, storage } from '../../shared/firebase';
+import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
 import { createPortfolio as createShared, openDraft, sealDraft, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
 import { masterKey } from './vault';
 
 export interface PortfolioRow {
   id: string; type: PortfolioType; title: string; caseIds: string[]; status: string; activeVersion: string | null;
   hasUnpublishedChanges: boolean; updatedAt: Date | null; encDraft: string; wrappedPDK: string;
+  slug: string | null; sharingMode: string | null; encShare: string | null;
 }
 const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
   id, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
   status: String(d.status ?? 'draft'), activeVersion: (d.activeVersion as string | null) ?? null, hasUnpublishedChanges: d.hasUnpublishedChanges === true,
   updatedAt: (d.updatedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null, encDraft: String(d.encDraft ?? ''), wrappedPDK: String(d.wrappedPDK ?? ''),
+  slug: typeof d.slug === 'string' ? d.slug : null, sharingMode: typeof d.sharingMode === 'string' ? d.sharingMode : null,
+  encShare: typeof d.encShare === 'string' ? d.encShare : null,
 });
 
 export async function listPortfolios(uid: string) {
@@ -37,3 +41,22 @@ export async function saveDraft(pid: string, pdk: CryptoKey, type: PortfolioType
     encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
   });
 }
+
+/** The owner's sharing state (link secret, derived share key), if this portfolio was ever shared. */
+export const loadShare = (row: PortfolioRow, pdk: CryptoKey) => row.encShare ? openShare(pdk, row.id, row.encShare) : Promise.resolve(null);
+
+/**
+ * Publish the given manifest. The sharing state is saved first (sealed with the draft key) so the owner
+ * can always show the link again; the live version switches only when the server accepts the new one.
+ */
+export async function publish(uid: string, pid: string, pdk: CryptoKey, share: ShareState, saveShare: boolean, body: ManifestBody, assetIds: string[]) {
+  if (saveShare) await updateDoc(doc(db, 'portfolios', pid), { encShare: await sealShare(pdk, pid, share), updatedAt: serverTimestamp() });
+  const wrappedDEKs = new Map<string, string>();
+  await Promise.all(assetIds.map(async id => {
+    const a = await getDoc(doc(db, 'assets', id));
+    if (a.exists()) wrappedDEKs.set(id, String(a.get('wrappedDEK')));
+  }));
+  return publishVersion({ functions, storage }, { uid, pid, masterKey: masterKey(), share, body, assetIds, wrappedDEKs });
+}
+
+export const unpublish = (portfolioId: string) => httpsCallable(functions, 'unpublish')({ portfolioId });

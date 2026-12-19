@@ -9,7 +9,8 @@ import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type Portfo
 import type { CaseContent } from '../../shared/cases';
 import { LABEL_NAMES } from '../../organizer';
 import { listCases, type CaseRow } from '../lib/cases';
-import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, saveDraft, type PortfolioRow } from '../lib/portfolios';
+import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, publish, saveDraft, unpublish, type PortfolioRow } from '../lib/portfolios';
+import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
@@ -91,7 +92,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   const [draft, setDraft] = useState<PortfolioDraft | null>(null);
   const [library, setLibrary] = useState<Library | null>(null);
   const [profile, setProfile] = useState<Profile>(emptyProfile());
-  const [tab, setTab] = useState<'content' | 'cases' | 'design'>('content');
+  const [tab, setTab] = useState<'content' | 'cases' | 'design' | 'publish'>('content');
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [loadError, setLoadError] = useState<string | null>(null);
   const pending = useRef<PortfolioDraft | null>(null), timer = useRef<number | null>(null), saving = useRef(Promise.resolve());
@@ -146,20 +147,24 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         <input className="title-input" maxLength={L.title} value={draft.title} placeholder="Untitled portfolio" onChange={e => change(d => ({ ...d, title: e.target.value }))} aria-label="Portfolio title" />
       </div>
       <span className="small muted" role="status">{saveState === 'saved' ? 'Saved, encrypted' : saveState === 'saving' ? 'Saving…' : saveState === 'pending' ? 'Editing…' : 'Not saved: check your connection'}</span>
-      <button className="btn" disabled title="Publishing arrives in Phase 5">Publish</button>
+      <button className={`btn${base.row.activeVersion && !base.row.hasUnpublishedChanges ? '' : ' primary'}`} onClick={() => setTab('publish')}>{base.row.activeVersion ? 'Share' : 'Publish'}</button>
     </header>
     {missing > 0 && <p className="notice" style={{ marginBottom: 16 }}>{missing} case{missing === 1 ? ' was' : 's were'} deleted from your library and no longer appear here.</p>}
     <div className="pf-builder">
       <aside className="pf-panel">
         <div className="tabs" role="tablist">
-          {(['content', 'cases', 'design'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : 'Design'}</button>)}
+          {(['content', 'cases', 'design', 'publish'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : t === 'design' ? 'Design' : 'Publish'}</button>)}
         </div>
         {tab === 'content' && <ContentPanel draft={draft} change={change} />}
         {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
         {tab === 'design' && <DesignPanel draft={draft} change={change} />}
+        {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
+          beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
+          build={() => buildManifest(draft, profile, bookCases, pages)}
+          onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. The page-turning viewer arrives with publishing.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Publish to see it as a page-turning book.</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library} />
       </section>
     </div>
@@ -167,6 +172,96 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 }
 
 type Change = (f: (d: PortfolioDraft) => PortfolioDraft) => void;
+
+function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }: {
+  uid: string; row: PortfolioRow; pdk: CryptoKey; unsaved: boolean;
+  beforePublish: () => Promise<void>; build: () => ReturnType<typeof buildManifest>; onChange: (r: Partial<PortfolioRow>) => void;
+}) {
+  const [share, setShare] = useState<ShareState | null | undefined>(undefined);
+  const [mode, setMode] = useState<ShareMode>('unlisted'), [password, setPassword] = useState('');
+  const [editing, setEditing] = useState(false), [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null), [copied, setCopied] = useState(false), [confirmOff, setConfirmOff] = useState(false);
+  useEffect(() => { loadShare(row, pdk).then(s => { setShare(s); if (s) setMode(s.mode); }, () => setShare(null)); }, [row.id, row.encShare]);
+  const live = !!row.activeVersion;
+  const link = live && row.slug && share ? shareLink(location.origin, row.slug, share) : '';
+  const reuse = !!share && share.mode === mode && !(mode === 'password' && password);
+
+  const run = async (label: string, next: ShareState | null) => {
+    setBusy(label); setError(null);
+    try {
+      await beforePublish();
+      const s = next ?? share!;
+      const { body, assetIds } = build();
+      const r = await publish(uid, row.id, pdk, s, next !== null, body, assetIds);
+      setShare(s); setEditing(false); setPassword('');
+      onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false });
+    } catch (e) { setError(fnMessage(e, (e as Error).message || 'Could not publish. Your previous version is still live.')); }
+    finally { setBusy(null); }
+  };
+  const fresh = async () => {
+    try { return await newShareState(mode, mode === 'password' ? password : undefined); } catch (e) { setError((e as Error).message); return null; }
+  };
+  const off = async () => {
+    setBusy('off'); setError(null);
+    try { await unpublish(row.id); onChange({ activeVersion: null, status: 'draft' }); setConfirmOff(false); } catch (e) { setError(fnMessage(e, 'Could not unpublish.')); }
+    finally { setBusy(null); }
+  };
+  if (share === undefined) return <p className="small muted">Loading…</p>;
+
+  const chooser = (
+    <div className="stack">
+      <div className="stack" role="radiogroup" aria-label="Who can open it">
+        {SHARE_MODES.map(m => (
+          <label key={m.id} className={`choice${mode === m.id ? ' on' : ''}`}>
+            <input type="radio" name="share-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
+            <span><strong>{m.name}</strong><span className="small muted">{m.about}</span></span>
+          </label>
+        ))}
+      </div>
+      {mode === 'password' && <label className="field"><span>{reuse && !editing ? 'New password (optional)' : 'Password (at least 8 characters)'}</span>
+        <input className="input" type="text" autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} />
+        <span className="small faint">We cannot show or recover this password later. Share it separately from the link.</span></label>}
+      {mode === 'public' && <p className="notice small">Public portfolios are not confidential. Anyone with the address can view them, and they are not protected from the platform. Use only content your patients agreed to make public.</p>}
+    </div>
+  );
+
+  return (
+    <div className="stack">
+      {error && <p className="notice error small" role="alert">{error}</p>}
+      {!live ? (<>
+        <p className="small muted">Publishing makes an encrypted copy of this portfolio as it is now. Later edits stay private until you publish them.</p>
+        {chooser}
+        <div><button className="btn primary" disabled={!!busy} onClick={async () => {
+          if (reuse) return run('publish', null);
+          const s = await fresh(); if (s) await run('publish', s);
+        }}>{busy ? 'Publishing…' : 'Publish'}</button></div>
+        {reuse && <p className="small faint">Your earlier link{mode === 'password' ? ' and password' : ''} for this portfolio will work again. {mode === 'password' ? 'Type a new password to change it.' : ''}</p>}
+      </>) : (<>
+        <p className="small"><strong>Published</strong> · {SHARE_MODES.find(m => m.id === share?.mode)?.name ?? row.sharingMode}</p>
+        {link && <div className="stack">
+          <div className="row"><input className="input" readOnly value={link} onFocus={e => e.target.select()} aria-label="Portfolio link" />
+            <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy'}</button>
+            <a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer">Open</a></div>
+          {share?.mode !== 'public' && <p className="small faint">The key is the part after “#”. It never reaches our servers, so we cannot resend it: keep this page or your own copy of the link.</p>}
+        </div>}
+        {(row.hasUnpublishedChanges || unsaved) && <div className="notice small">You have changes that are not published yet.
+          <div style={{ marginTop: 8 }}><button className="btn primary" disabled={!!busy || !share} onClick={() => run('update', null)}>{busy === 'update' ? 'Publishing…' : 'Publish changes'}</button></div></div>}
+        {!editing ? <div className="row">
+          <button className="btn ghost" onClick={() => { setEditing(true); setMode(share?.mode ?? 'unlisted'); }}>Change sharing or replace link…</button>
+          {confirmOff ? <><span className="small muted">Unpublish?</span><button className="btn danger" disabled={!!busy} onClick={off}>Unpublish</button><button className="btn ghost" onClick={() => setConfirmOff(false)}>Keep</button></>
+            : <button className="btn ghost" onClick={() => setConfirmOff(true)}>Unpublish…</button>}
+        </div> : (
+          <div className="card stack">
+            {chooser}
+            <p className="small muted">This makes a new link. The current link stops working for new visits. People who already saved what they opened keep what they saved.</p>
+            <div className="row"><button className="btn primary" disabled={!!busy} onClick={async () => { const s = await fresh(); if (s) await run('replace', s); }}>{busy === 'replace' ? 'Publishing…' : 'Publish with new link'}</button>
+              <button className="btn ghost" onClick={() => setEditing(false)}>Cancel</button></div>
+          </div>
+        )}
+      </>)}
+    </div>
+  );
+}
 
 function ContentPanel({ draft, change }: { draft: PortfolioDraft; change: Change }) {
   const setSection = (id: string, f: (s: Section) => Section) => change(d => ({ ...d, sections: d.sections.map(s => s.id === id ? f(s) : s) }));

@@ -1,0 +1,149 @@
+// Task 5.1/5.2 acceptance: atomic publish, gated retrieval, password links, revocation.
+// Runs the app's own publish and viewer code against the emulators, with synthetic bytes only.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { deleteApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, signOut } from 'firebase/auth';
+import { doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
+import { getFunctions } from 'firebase/functions';
+import { getStorage, ref, uploadBytes } from 'firebase/storage';
+import { callFn, code, emulatorApp, newDentist } from './helpers';
+import { uploadEncrypted, type AssetRecord } from '../../src/shared/assets';
+import { createPortfolio } from '../../src/shared/portfolio';
+import { manifestPath, newShareState, openManifest, openPhoto, photoKey, publishVersion, type ManifestBody, type ShareState } from '../../src/shared/publish';
+import { deriveShareKeys, newMasterKey } from '../../src/crypto';
+import type { BookPage } from '../../src/shared/book';
+
+let owner: FirebaseApp, viewer: FirebaseApp;
+beforeAll(() => { owner = emulatorApp('pub-owner'); viewer = emulatorApp('pub-viewer'); });
+afterAll(async () => { await deleteApp(owner); await deleteApp(viewer); });
+const deps = (a: FirebaseApp) => ({ functions: getFunctions(a, 'europe-west1'), storage: getStorage(a) });
+
+const bytes = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) & 255);
+const photo = (seed: number) => ({ thumb: { bytes: bytes(50, seed), w: 4, h: 3 }, view: { bytes: bytes(400, seed), w: 40, h: 30 }, original: { bytes: bytes(800, seed), w: 80, h: 60 } });
+
+function body(assetIds: string[]): ManifestBody {
+  const pages: BookPage[] = [{ kind: 'cover' }, { kind: 'photos', caseIndex: 0, stageId: 's', title: 'Before', part: 1, parts: 1,
+    cells: assetIds.map((a, i) => ({ assetId: a, label: 'frontal', x: 70, y: 120 + i * 300, w: 400, h: 300 })) }, { kind: 'blank' }, { kind: 'back' }];
+  return { v: 1, title: 'Synthetic cases', subtitle: '', design: { cover: 'linen', accent: '#1f3b2d', captions: true },
+    profile: { fullName: 'Dr Demo', title: '', specialty: '', bio: '', email: '', phone: '', website: '', linkedin: '', lists: {} },
+    cases: [{ title: 'Demo', summary: '', diagnosis: '', treatment: '', duration: '', outcome: '' }], pages };
+}
+
+async function setup() {
+  const user = await newDentist(owner);
+  const mk = await newMasterKey();
+  const shown = await uploadEncrypted(deps(owner), user.uid, mk, photo(1));
+  const unshown = await uploadEncrypted(deps(owner), user.uid, mk, photo(2));
+  const wrapped = new Map<string, string>();
+  for (const a of [shown, unshown]) wrapped.set(a, ((await getDoc(doc(getFirestore(owner), 'assets', a))).data() as AssetRecord).wrappedDEK);
+  const { portfolioId: pid } = await createPortfolio(deps(owner), mk, 'clinical', 'Synthetic cases');
+  const pub = (share: ShareState, assetIds = [shown]) =>
+    publishVersion(deps(owner), { uid: user.uid, pid, masterKey: mk, share, body: body(assetIds), assetIds, wrappedDEKs: wrapped });
+  return { user, mk, shown, unshown, pid, pub };
+}
+
+/** Everything a visitor does, signed out: open, fetch and decrypt the manifest, then one photo. */
+async function visit(slug: string, linkSecret: string, password?: string) {
+  const first = await callFn<{ needsPassword?: boolean; pwSalt?: string }>(viewer, 'openPortfolio', { slug });
+  const keys = await deriveShareKeys(linkSecret, first.needsPassword ? { value: password ?? '', salt: first.pwSalt! } : undefined);
+  const o = await callFn<{ pid: string; vid: string; wrappedVK: string; manifestUrl: string; watermark: boolean }>(viewer, 'openPortfolio', { slug, proof: keys.accessProof });
+  const m = await openManifest(new Uint8Array(await (await fetch(o.manifestUrl)).arrayBuffer()), o.wrappedVK, keys.psk, o.pid, o.vid);
+  const assetId = Object.keys(m.assets)[0]!;
+  const { urls } = await callFn<{ urls: Record<string, string> }>(viewer, 'photoUrls', { slug, proof: keys.accessProof, versionId: o.vid, assetIds: [assetId] });
+  const sealed = new Uint8Array(await (await fetch(urls[assetId]!)).arrayBuffer());
+  return { m, o, keys, assetId, plain: await openPhoto(await photoKey(m, keys.psk, assetId), assetId, sealed) };
+}
+
+describe('publishing and opening', () => {
+  it('a visitor with the link sees exactly the published photos; nothing else is released', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const { slug, versionId } = await s.pub(share);
+    expect(slug).toMatch(/^[a-z2-9]{10}$/);
+    const p = (await getDoc(doc(getFirestore(owner), 'portfolios', s.pid))).data()!;
+    expect(p).toMatchObject({ status: 'published', activeVersion: versionId, slug, sharingMode: 'unlisted', hasUnpublishedChanges: false });
+
+    const v = await visit(slug, share.linkSecret);
+    expect(v.m.title).toBe('Synthetic cases');
+    expect(v.o.watermark).toBe(true);                    // free plan
+    expect(v.plain).toEqual(photo(1).view.bytes);
+
+    // Without the right proof the server releases nothing.
+    expect(await callFn(viewer, 'openPortfolio', { slug })).toEqual({ mode: 'unlisted', needsPassword: false });
+    const wrong = await deriveShareKeys((await newShareState('unlisted')).linkSecret);
+    expect(await code(callFn(viewer, 'openPortfolio', { slug, proof: wrong.accessProof }))).toBe('functions/permission-denied');
+    expect(await code(callFn(viewer, 'photoUrls', { slug, proof: wrong.accessProof, versionId, assetIds: [s.shown] }))).toBe('functions/permission-denied');
+    // A photo that is not in the published version is refused even with the right proof.
+    expect(await code(callFn(viewer, 'photoUrls', { slug, proof: v.keys.accessProof, versionId, assetIds: [s.unshown] }))).toBe('functions/permission-denied');
+    expect(await code(callFn(viewer, 'openPortfolio', { slug: 'nosuchslug1' }))).toBe('functions/not-found');
+  }, 60000);
+
+  it('a failed publish keeps the live version; versions are immutable', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const first = await s.pub(share);
+    // A version whose manifest never finished uploading is refused, and the old one stays live.
+    const missing = 'MissingVersion000001';
+    expect(await code(callFn(owner, 'publish', { portfolioId: s.pid, versionId: missing, wrappedVK: 'A'.repeat(86), assetIds: [s.shown], mode: 'unlisted', proofHash: 'A'.repeat(43) }))).toBe('functions/failed-precondition');
+    expect((await visit(first.slug, share.linkSecret)).o.vid).toBe(first.versionId);
+    // The same version id cannot be published twice (its manifest object already exists).
+    expect(await code(callFn(owner, 'publish', { portfolioId: s.pid, versionId: first.versionId, wrappedVK: 'A'.repeat(86), assetIds: [s.shown], mode: 'unlisted', proofHash: 'A'.repeat(43) }))).toBe('functions/already-exists');
+    // Republishing keeps the address and switches the version.
+    const second = await s.pub(share);
+    expect(second.slug).toBe(first.slug);
+    expect((await visit(first.slug, share.linkSecret)).o.vid).toBe(second.versionId);
+  }, 60000);
+
+  it('password links need the link and the password; changing the link revokes the old one', async () => {
+    const s = await setup();
+    const oldShare = await newShareState('unlisted');
+    const { slug } = await s.pub(oldShare);
+    const pw = await newShareState('password', 'synthetic-pass-1');
+    await s.pub(pw);
+    const first = await callFn<{ needsPassword: boolean; pwSalt: string; manifestUrl?: string }>(viewer, 'openPortfolio', { slug });
+    expect(first).toMatchObject({ needsPassword: true, pwSalt: pw.pwSalt });
+    expect(first.manifestUrl).toBeUndefined();
+    expect((await visit(slug, pw.linkSecret, 'synthetic-pass-1')).plain).toEqual(photo(1).view.bytes);
+    expect(await code(visit(slug, pw.linkSecret, 'wrong-password'))).toBe('functions/permission-denied');
+    // The password alone (with the old link secret) is not enough, and the old link no longer works.
+    expect(await code(visit(slug, oldShare.linkSecret, 'synthetic-pass-1'))).toBe('functions/permission-denied');
+  }, 90000);
+
+  it('repeated wrong attempts are slowed down', async () => {
+    const s = await setup();
+    const { slug } = await s.pub(await newShareState('unlisted'));
+    const bad = (await deriveShareKeys((await newShareState('unlisted')).linkSecret)).accessProof;
+    for (let i = 0; i < 10; i++) expect(await code(callFn(viewer, 'openPortfolio', { slug, proof: bad }))).toBe('functions/permission-denied');
+    expect(await code(callFn(viewer, 'openPortfolio', { slug, proof: bad }))).toBe('functions/resource-exhausted');
+  }, 60000);
+
+  it('public portfolios open from the address alone; unpublishing closes them', async () => {
+    const s = await setup();
+    const share = await newShareState('public');
+    const { slug } = await s.pub(share);
+    const o = await callFn<{ publicSecret: string }>(viewer, 'openPortfolio', { slug });
+    expect(o.publicSecret).toBe(share.linkSecret);
+    expect((await visit(slug, o.publicSecret)).plain).toEqual(photo(1).view.bytes);
+    await callFn(owner, 'unpublish', { portfolioId: s.pid });
+    expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');
+    expect((await getDoc(doc(getFirestore(owner), 'portfolios', s.pid))).data()).toMatchObject({ status: 'draft', activeVersion: null });
+    // Once unpublished it can be deleted.
+    expect(await code(callFn(owner, 'deletePortfolio', { portfolioId: s.pid }))).toBe('ok');
+  }, 60000);
+
+  it('owners cannot publish others’ photos or portfolios, or set publish fields directly', async () => {
+    const a = await setup();
+    const share = await newShareState('unlisted');
+    await signOut(getAuth(owner));
+    const b = await setup();
+    // b tries to show a's photo in b's portfolio.
+    const vid = 'OtherOwnersPhoto0001';
+    await uploadBytes(ref(getStorage(owner), manifestPath(b.user.uid, b.pid, vid)), new Uint8Array(100), { contentType: 'application/octet-stream' });
+    expect(await code(callFn(owner, 'publish', { portfolioId: b.pid, versionId: vid, wrappedVK: 'A'.repeat(86), assetIds: [a.shown], mode: 'unlisted', proofHash: 'A'.repeat(43) }))).toBe('functions/permission-denied');
+    // b tries to publish a's portfolio.
+    expect(await code(b.pub(share).then(() => callFn(owner, 'publish', { portfolioId: a.pid, versionId: vid, wrappedVK: 'A'.repeat(86), assetIds: [], mode: 'unlisted', proofHash: 'A'.repeat(43) })))).toBe('functions/failed-precondition');
+    // Publish fields are server-only.
+    expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', b.pid), { status: 'published' }))).not.toBe('ok');
+    expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', b.pid), { activeVersion: 'x' }))).not.toBe('ok');
+  }, 90000);
+});

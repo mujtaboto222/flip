@@ -1,0 +1,89 @@
+// Book pages as plain HTML strings (StPageFlip moves and styles page elements itself, so no React here).
+// Every value from the manifest is escaped; links are re-checked; photos start empty and are filled
+// with decrypted blob: URLs only when their page comes near.
+// Positions use container query units: a page is 1000 layout units wide = 100cqw.
+import { LABEL_NAMES } from '../organizer/model';
+import type { BookPage } from '../shared/book';
+import { LIST_SECTIONS } from '../shared/profile';
+import { safeUrl } from '../shared/profile';
+import { SECTION_NAMES } from '../shared/portfolio';
+import type { Manifest } from '../shared/publish';
+import { PAGE } from '../shared/layout';
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const u = (n: number) => `${(n / 10).toFixed(3)}cqw`;            // layout units → page-relative length
+const para = (s: string) => esc(s).split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+const TEXT_NAMES = { summary: 'Case overview', diagnosis: 'Diagnosis', treatment: 'Treatment', duration: 'Duration', outcome: 'Outcome' } as const;
+const LIST_NAMES = Object.fromEntries(LIST_SECTIONS) as Record<string, string>;
+
+function link(href: string, text: string) {
+  return href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : '';
+}
+
+function contact(m: Manifest) {
+  const p = m.profile;
+  const web = safeUrl(p.website), li = safeUrl(p.linkedin);
+  const email = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(p.email) ? p.email : '';
+  const phone = /^\+?\d{6,15}$/.test(p.phone) ? p.phone : '';
+  return [
+    email && `<li>${link(`mailto:${email}`, email)}</li>`,
+    phone && `<li>${link(`tel:${phone}`, phone)}</li>`,
+    web && `<li>${link(web, web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</li>`,
+    li && `<li>${link(li, 'LinkedIn')}</li>`,
+  ].filter(Boolean).join('');
+}
+
+export interface RenderContext { m: Manifest; caseStarts: number[]; watermark: string | null }
+
+/** Index of each case's first page, for the contents page and the TOC. */
+export const caseStarts = (pages: BookPage[]) => {
+  const starts: number[] = [];
+  pages.forEach((p, i) => { if (p.kind === 'case-intro') starts[p.caseIndex] = i; });
+  return starts;
+};
+
+export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { html: string; hard: boolean } {
+  const { m } = ctx;
+  const foot = (index > 0 && page.kind !== 'back' && page.kind !== 'blank')
+    ? `<footer class="pg-foot"><span>${esc(m.title)}</span><span>${index}</span></footer>` : '';
+  if (page.kind === 'cover' || page.kind === 'back') {
+    const p = m.profile;
+    const inner = page.kind === 'cover'
+      ? `<div class="cv"><p class="eyebrow">${esc(p.title || p.specialty)}</p><h1>${esc(m.title || 'Portfolio')}</h1>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ''}<p class="name">${esc(p.fullName)}</p></div>`
+      : `<div class="cv back"><p class="name">${esc(p.fullName)}</p><ul class="contact">${contact(m)}</ul>${ctx.watermark ? `<p class="wm">${esc(ctx.watermark)}</p>` : ''}</div>`;
+    return { html: `<div class="pg cover cover-${esc(m.design.cover)}">${inner}</div>`, hard: true };
+  }
+  if (page.kind === 'blank') return { html: `<div class="pg"></div>`, hard: false };
+  if (page.kind === 'contents') {
+    const items = m.cases.map((c, i) => `<li><a href="#" data-goto="${ctx.caseStarts[i] ?? 0}"><span>${esc(c.title || 'Untitled case')}</span><span class="pn">${ctx.caseStarts[i] ?? ''}</span></a></li>`).join('');
+    return { html: `<div class="pg text"><h2>Contents</h2><ol class="toc">${items}</ol>${foot}</div>`, hard: false };
+  }
+  if (page.kind === 'section') {
+    const s = page.section, title = s.title || SECTION_NAMES[s.kind];
+    let body = '';
+    if (s.kind === 'about') body = para(m.profile.bio);
+    else if (s.kind === 'contact') body = `<ul class="contact">${contact(m)}</ul>`;
+    else if (s.kind === 'text') body = para(s.body ?? '');
+    else {
+      const list = m.profile.lists[s.kind as keyof Manifest['profile']['lists']] ?? [];
+      body = `<ul class="entries">${list.map(e => `<li><strong>${esc(e.title)}</strong>${e.org ? ` <span class="org">${esc(e.org)}</span>` : ''}${e.start || e.end ? ` <span class="when">${esc([e.start, e.end].filter(Boolean).join(' – '))}</span>` : ''}${e.detail ? `<p>${esc(e.detail)}</p>` : ''}</li>`).join('')}</ul>`;
+    }
+    return { html: `<div class="pg text"><p class="eyebrow">${esc(LIST_NAMES[s.kind] ?? '')}</p><h2>${esc(title)}</h2>${body}${foot}</div>`, hard: false };
+  }
+  if (page.kind === 'case-intro') {
+    const c = m.cases[page.caseIndex];
+    const fields = c ? (Object.keys(TEXT_NAMES) as (keyof typeof TEXT_NAMES)[]).filter(k => c[k]).map(k => `<h3>${TEXT_NAMES[k]}</h3>${para(c[k])}`).join('') : '';
+    return { html: `<div class="pg text"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>${fields}${foot}</div>`, hard: false };
+  }
+  // Photo page: cells keep the layout engine's geometry exactly.
+  const cells = page.cells.map(c => {
+    const box = `left:${u(c.x)};top:${u(c.y)};width:${u(c.w)};height:${u(c.h)}`;
+    const name = LABEL_NAMES[c.label] ?? '';
+    const crop = c.crop ? ` data-crop="${[c.crop.x, c.crop.y, c.crop.w, c.crop.h].map(n => +n.toFixed(4)).join(',')}"` : '';
+    const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop} alt="${esc(name)}" draggable="false">` : '';
+    const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
+    return `<figure class="cell" style="${box}">${img}${cap}</figure>`;
+  }).join('');
+  const title = `${esc(page.title)}${page.parts > 1 ? ` <span class="part">${page.part}/${page.parts}</span>` : ''}`;
+  return { html: `<div class="pg photos"><p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>${cells}${foot}</div>`, hard: false };
+}

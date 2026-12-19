@@ -1,0 +1,91 @@
+/* Public viewer. All book styles sit under .book so the page HTML looks the same everywhere it is shown. */
+:root {
+  --ink: #1c1b19; --ink-2: #57534e; --ink-3: #8a847d; --line: #e7e5e2; --bg: #f4f2ee; --accent: #1f3b2d;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+#viewer { height: 100%; }
+button { font: inherit; }
+
+/* Messages, password form */
+.state { display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+.msg { max-width: 420px; text-align: center; }
+.msg h1 { font: 400 26px/1.2 var(--serif); margin: 0 0 8px; }
+.msg p { color: var(--ink-2); margin: 0 0 12px; }
+.pw input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d6d3cf; border-radius: 6px; font-size: 16px; background: #fff; }
+.pw .err { color: #9f1d1d; min-height: 1.4em; margin: 6px 0; font-size: 14px; }
+.pw button { padding: 10px 22px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; cursor: pointer; }
+.pw button:disabled { opacity: .6; cursor: default; }
+
+/* Reader chrome */
+.reader { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100%; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
+.bar .t { font: 400 16px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .spacer { flex: 1; }
+.bar button, .nav button { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 6px 10px; color: var(--ink-2); cursor: pointer; }
+.bar button:hover, .nav button:hover { border-color: var(--line); background: #fff; }
+.stage { display: grid; place-items: center; min-height: 0; min-width: 0; overflow: hidden; }
+@media (max-width: 600px) {
+  .bar { padding: 8px 10px; gap: 4px; }
+  .bar .t { font-size: 15px; }
+  .badge { font-size: 11px; padding: 4px; }
+  .bar .fs { display: none; }
+}
+.nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 0 14px; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nav button { font-size: 22px; line-height: 1; padding: 4px 14px; }
+.badge { font-size: 12px; color: var(--ink-3); white-space: nowrap; text-decoration: none; padding: 4px 8px; }
+.zoom { position: fixed; inset: 0; background: rgba(20,20,20,.92); display: grid; place-items: center; z-index: 10; cursor: zoom-out; }
+.zoom[hidden] { display: none; }
+.zoom img { max-width: 96vw; max-height: 92vh; object-fit: contain; }
+.zoom button { position: absolute; top: 10px; right: 14px; background: transparent; border: 0; color: #fff; font-size: 30px; cursor: pointer; }
+:fullscreen.reader { background: var(--bg); }
+
+/* Book pages: 1000 layout units = 100cqw of the page */
+.book { margin: 0 auto; }
+.book .page { background: #fff; overflow: hidden; container-type: inline-size; }   /* the page is the size container, so .pg's own sizes scale too */
+.book .pg { position: absolute; inset: 0; overflow: hidden; color: var(--ink-2); font-family: var(--sans); }
+.book .page.--left .pg { box-shadow: inset -2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); border-radius: 14px 0 0 14px; }
+.book .page.--right .pg { box-shadow: inset 2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); border-radius: 0 14px 14px 0; }
+.book .eyebrow { margin: 0 0 1.2cqw; font-size: 1.9cqw; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.book .text { padding: 12cqw 7cqw 9cqw; box-sizing: border-box; font-size: 2.5cqw; line-height: 1.5; }
+.book .text h2 { font: 400 5.2cqw/1.15 var(--serif); color: var(--accent); margin: 0 0 3.2cqw; }
+.book .text h3 { font: 600 2.1cqw/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 3cqw 0 .8cqw; }
+.book .text p { margin: 0 0 1.6cqw; }
+.book .text ul, .book .text ol { margin: 0; padding: 0; list-style: none; }
+.book .entries li { padding: 1.6cqw 0; border-top: 1px solid var(--line); }
+.book .entries strong { color: var(--ink); font-weight: 600; }
+.book .entries .org, .book .entries .when { color: var(--ink-3); }
+.book .entries p { margin: .6cqw 0 0; }
+.book .toc li a { display: flex; justify-content: space-between; gap: 2cqw; padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.book .toc li a:hover span:first-child { color: var(--accent); }
+.book .toc .pn { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.book .contact li { padding: .8cqw 0; }
+.book a { color: var(--accent); }
+.book .pg-foot { position: absolute; left: 7cqw; right: 7cqw; bottom: 3.4cqw; display: flex; justify-content: space-between; font-size: 1.7cqw; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 1.2cqw; }
+.book .stage { position: absolute; margin: 0; font: 400 3.4cqw/1 var(--serif); color: var(--accent); }
+.book .stage .part { font: 400 2cqw var(--sans); color: var(--ink-3); }
+.book .cell { position: absolute; margin: 0; overflow: hidden; background: #f6f5f3; }
+.book .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; user-select: none; -webkit-user-drag: none; cursor: zoom-in; }
+.book .cell img.cropped { inset: auto; object-fit: fill; }
+.book .cell img[src] { opacity: 1; }
+.book .cell.failed::after { content: "Photo unavailable"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.8cqw; color: var(--ink-3); }
+.book .cap { position: absolute; left: 1cqw; bottom: .8cqw; font-size: 1.6cqw; color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.6); }
+@media (prefers-reduced-motion: reduce) { .book .cell img { transition: none; } }
+
+/* Covers (OrthoBoard presets: linen, noir) */
+.book .cover { display: flex; }
+.book .cover-linen { background: #efe9dc; color: #1f3b2d; }
+.book .cover-noir { background: #141414; color: #e8c4b0; }
+.book .cover-plain { background: #fff; color: var(--ink); }
+.book .cv { display: flex; flex-direction: column; justify-content: center; gap: 1.6cqw; padding: 10cqw; width: 100%; box-sizing: border-box; }
+.book .cv.back { justify-content: flex-end; }
+.book .cv h1 { font: 400 8cqw/1.1 var(--serif); margin: 0; color: inherit; }
+.book .cv .eyebrow { color: inherit; opacity: .75; }
+.book .cover-noir .eyebrow { color: #d9a58c; opacity: 1; }
+.book .cv .sub { margin: 0; font-size: 2.8cqw; opacity: .85; }
+.book .cv .name { margin: 6cqw 0 0; font-size: 2.4cqw; letter-spacing: .12em; text-transform: uppercase; }
+.book .cv.back .name { margin: 0; }
+.book .cv .contact { list-style: none; padding: 0; margin: 0; font-size: 2.2cqw; }
+.book .cv a { color: inherit; }
+.book .cv .wm { margin: 4cqw 0 0; font-size: 1.8cqw; opacity: .7; }

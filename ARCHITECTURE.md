@@ -84,8 +84,10 @@ Link: `https://<domain>/p/<slug>#k=<linkSecret>` (fragment never sent over HTTP)
 - **Password:** link still has `linkSecret`; `pwKey = PBKDF2(password, salt, 600k)`; `PSK = HKDF(linkSecret‖pwKey,"psk")`, `accessProof = HKDF(linkSecret‖pwKey,"access")`. Neither the link alone nor the password alone works, and the server will not release ciphertext without the proof, so direct asset requests cannot bypass it; offline guessing needs the link secret too. Failed attempts are rate-limited per portfolio + IP bucket.
 - **Public:** the published manifest stores PSK in clear and the slug URL alone opens it. UI says plainly: anyone can view, not confidential, not protected from the platform.
 
+Built (Phase 5): the owner keeps a sealed `encShare` on the portfolio (PDK, AAD `portfolio|<pid>|share`) holding the mode, link secret, password salt and the derived PSK, so the link can be shown again and republishing never needs the password. Public mode stores the link secret in `shares/{pid}.publicSecret`, returned by `openPortfolio`, so all modes use one code path. Labels: `vk|<pid>|<vid>`, `manifest|<pid>|<vid>`, `share|<pid>|<vid>|<assetId>`.
+
 ### 3.4 Gated retrieval and revocation
-Storage objects are never publicly readable and we never issue Firebase download tokens. The viewer calls `openPortfolio(slug, accessProof)` (App Check enforced) which checks: published, not suspended, owner entitlement, proof hash, then returns the encrypted manifest and V4 signed URLs (10-minute life) for the next batch of assets. Further batches via `moreAssets`.
+Storage objects are never publicly readable and we never issue Firebase download tokens. The viewer calls `openPortfolio(slug)` first (returns only the mode, and the salt for password links), then `openPortfolio(slug, accessProof)` (App Check enforced), which checks: published, not suspended, owner not suspended, proof hash (constant-time; 10 wrong proofs per 15 minutes per portfolio and hashed address), then returns a V4 signed URL (10-minute life) for the sealed manifest and the wrapped VK. Photos come in batches of up to 24 from `photoUrls`, view size only, and only ids listed in the live version.
 - **Revoke / regenerate:** new `linkSecret` → new PSK → re-wrap included DEKs into a new manifest version, replace the proof hash. Old links get nothing new from the server. Asset ciphertext is not re-encrypted (cost), so a recipient who already saved DEKs and ciphertext keeps what they saved; we say so and never claim otherwise.
 - **Unpublish:** active pointer cleared; `openPortfolio` refuses.
 
@@ -128,7 +130,7 @@ Storage: `u/{uid}/a/{assetId}/{variant}.bin` (ciphertext only, `application/octe
 
 ### 4.2 Publishing (atomic)
 1. Client builds the published manifest from the draft (resolved layout, text, assetRefs + DEKs wrapped by PSK), encrypts with a new VK, uploads to `m/{pid}/{vid}.bin`.
-2. Function `publish(pid, vid)` verifies upload, entitlement and that every asset belongs to the owner, then in one transaction: creates the immutable version doc, increments refCounts, sets `shares/{pid}.activeVersion` and `portfolios/{pid}.activeVersion`, clears `hasUnpublishedChanges`.
+2. Function `publish(pid, vid)` verifies upload, entitlement and that every asset belongs to the owner, then in one transaction: creates the immutable version doc (with its `assetIds`), reserves a random slug on first publish, sets `shares/{pid}.activeVersion` and `portfolios/{pid}.activeVersion`, clears `hasUnpublishedChanges`. (Built: refCounts are not incremented; GC reads the asset lists of the versions it keeps instead, which avoids thousands of writes per publish.)
 3. Any failure leaves the old pointer in place. The link never changes.
 4. GC: a scheduled daily function deletes asset blobs with refCount 0 and no case reference after a 7-day grace, and old versions beyond the last 3.
 

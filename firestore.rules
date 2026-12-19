@@ -56,7 +56,7 @@ service cloud.firestore {
     match /portfolios/{pid} {
       allow read: if ownsDoc();
       allow update: if ownsDoc() && verified() && notSuspended()
-        && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'encDraft', 'wrappedPDK', 'hasUnpublishedChanges', 'updatedAt'])
+        && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'encDraft', 'wrappedPDK', 'encShare', 'hasUnpublishedChanges', 'updatedAt'])
         && request.resource.data.updatedAt == request.time;
 
       match /versions/{vid} {

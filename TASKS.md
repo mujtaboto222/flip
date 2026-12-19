@@ -41,9 +41,9 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [x] 4.4 Draft encryption + autosave. P0. Draft sealed with a per-portfolio key bound to its id; autosave 1.2 s after edits, one save at a time, unload warning while unsaved.
 
 ## Phase 5: Publication
-- [ ] 5.1 Publish function + immutable versions + atomic pointer. P0. **Opus** review. AC: failed publish keeps old version.
-- [ ] 5.2 Sharing modes, `openPortfolio` with proof + signed URLs, revoke/regenerate. P0. **Opus**. AC: password bypass + revoked-link tests.
-- [ ] 5.3 Viewer with StPageFlip (reused), lazy decrypt, reduced motion, TOC, fullscreen. P0. Dep 1.5.
+- [x] 5.1 Publish function + immutable versions + atomic pointer. P0. **Opus** review. AC: failed publish keeps old version. Done: `publish`/`unpublish` Functions, tests/integration/publish.test.ts.
+- [x] 5.2 Sharing modes, `openPortfolio` with proof + signed URLs, revoke/regenerate. P0. **Opus**. AC: password bypass + revoked-link tests. Done: `openPortfolio`, `photoUrls` (view size only), throttle of wrong attempts; Publish tab in the builder.
+- [x] 5.3 Viewer with StPageFlip (reused), lazy decrypt, reduced motion, TOC, fullscreen. P0. Dep 1.5. Done: src/viewer/. Text pagination left for Phase 7 (see PROGRESS known issues).
 - [ ] 5.4 Before/After slider, zoom, side-by-side. P1.
 - [ ] 5.5 Custom slugs. P1. 5.6 QR (PNG/SVG). P1. 5.7 Embed. P2. 5.8 PDF export (owner only). P1.
 
