@@ -149,7 +149,8 @@ async function start() {
   document.title = m.title || 'Portfolio';
   startVisit(opened.viewToken, viewEndUrl);
   renderReader(root, m, photoSource(m, keys.psk, opened.mode === 'public' ? undefined : keys.accessProof), opened.watermark ? BRAND.watermark : null,
-    { embedded, fullHref: location.pathname + (linkSecret ? `#k=${linkSecret}` : ''), onPages: seePages });
+    { embedded, fullHref: location.pathname + (linkSecret ? `#k=${linkSecret}` : ''), onPages: seePages,
+      report: (reason, detail) => httpsCallable(functions, 'reportPortfolio')({ slug, reason, detail }).then(() => undefined) });
 }
 
 void start();

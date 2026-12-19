@@ -6,7 +6,7 @@ import { attachZoom } from './zoom';
 import { bookZoom } from './book-zoom';
 
 export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource, watermark: string | null,
-  o: { embedded?: boolean; fullHref?: string; badgeHref?: string; onPages?: (pages: number[], nearEnd: boolean) => void } = {}) {
+  o: { embedded?: boolean; fullHref?: string; badgeHref?: string; onPages?: (pages: number[], nearEnd: boolean) => void; report?: (reason: string, detail: string) => Promise<void> } = {}) {
   const embedded = !!o.embedded;
   root.className = 'reader';
   root.innerHTML = `
@@ -14,7 +14,7 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
       ${watermark ? `<a class="badge" href="/" target="_blank" rel="noopener noreferrer"></a>` : ''}
       ${m.cases.length > 1 ? '<button class="toc-btn" type="button">Contents</button>' : ''}
       ${embedded ? '<a class="full" target="_blank" rel="noopener noreferrer">Open</a>' : ''}
-      <button class="fs" type="button" aria-label="Full screen">Full screen</button></header>
+      <button class="fs" type="button" aria-label="Full screen">Full screen</button>${o.report ? '<button class="rep" type="button" title="Report this portfolio">Report</button>' : ''}</header>
     <div class="stage"><div class="book-wrap"><div class="book"></div></div></div>
     <nav class="nav"><button class="prev" type="button" aria-label="Previous page">‹</button><span class="count" aria-live="polite"></span><button class="next" type="button" aria-label="Next page">›</button></nav>`;
   root.querySelector('.t')!.textContent = m.title;
@@ -55,6 +55,38 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
   fsBtn.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen());
 
   attachZoom(holder, root);
+  const rep = root.querySelector<HTMLButtonElement>('.rep');
+  if (rep && o.report) rep.addEventListener('click', () => reportForm(root, o.report!));
   return b;
 }
 
+
+const REASONS: [string, string][] = [['patient-privacy', 'It shows a patient who can be identified'], ['no-consent', 'I am the patient and did not agree to this'], ['copyright', 'It uses my work without permission'], ['misleading', 'It is false or misleading'], ['other', 'Something else']];
+
+/** A reader's report goes to the administrators with the portfolio's address only, never its key. */
+function reportForm(root: HTMLElement, send: (reason: string, detail: string) => Promise<void>) {
+  if (root.querySelector('.report')) return;
+  const box = document.createElement('div');
+  box.className = 'report'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Report this portfolio');
+  box.innerHTML = `<form><h2>Report this portfolio</h2><p>Reports go to the service's administrators. They see the address of this portfolio, not its contents or your link.</p>
+    ${REASONS.map(([v, t], i) => `<label><input type="radio" name="r" value="${v}"${i ? '' : ' checked'}> ${t}</label>`).join('')}
+    <textarea name="d" rows="3" maxlength="500" placeholder="Anything that helps us check (optional). Do not include the link."></textarea>
+    <p class="out" aria-live="polite"></p><div class="row"><button type="button" class="cancel">Cancel</button><button class="send">Send report</button></div></form>`;
+  root.append(box);
+  const form = box.querySelector('form')!, out = box.querySelector<HTMLElement>('.out')!, btn = box.querySelector<HTMLButtonElement>('.send')!;
+  box.querySelector('.cancel')!.addEventListener('click', () => box.remove());
+  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    btn.disabled = true; out.textContent = 'Sending…';
+    try {
+      await send(String(fd.get('r')), String(fd.get('d') ?? '').replace(/https?:\/\/\S+/g, '[link removed]'));
+      form.innerHTML = '<h2>Thank you</h2><p>Your report was sent. We review every report.</p><div class="row"><button type="button" class="cancel">Close</button></div>';
+      form.querySelector('.cancel')!.addEventListener('click', () => box.remove());
+    } catch (err) {
+      btn.disabled = false;
+      out.textContent = String((err as { message?: string }).message ?? 'Could not send. Try again.').replace(/\s*\[\d+\]$/, '');
+    }
+  });
+}

@@ -13,6 +13,7 @@ import { CaseBuilder, CaseLibrary } from './cases';
 import { PortfolioBuilder, PortfolioList } from './portfolios';
 import { createCase } from '../lib/cases';
 import { Analytics, totalOpens } from './analytics';
+import { Admin } from './admin';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const NAV: [string, string][] = [
@@ -28,14 +29,16 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 
 export function Shell({ session }: { session: SignedIn }) {
   const path = usePath();
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => { session.user.getIdTokenResult().then(t => setIsAdmin(t.claims.admin === true), () => undefined); }, [session.user]);
   const caseId = path.match(/^\/app\/cases\/([A-Za-z0-9]{20})$/)?.[1];
   const portfolioId = path.match(/^\/app\/portfolios\/([A-Za-z0-9]{20})$/)?.[1];
-  const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
+  const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
     <div className="shell">
       <aside className="side">
         <div className="brand">{BRAND.name}</div>
-        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}</nav>
+        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}{isAdmin && <Link to="/app/admin">Admin</Link>}</nav>
         <div className="spacer" />
         <div className="small faint" style={{ padding: '0 10px' }}>{session.user.email}</div>
       </aside>
@@ -48,6 +51,7 @@ export function Shell({ session }: { session: SignedIn }) {
           : portfolioId ? <PortfolioBuilder key={portfolioId} session={session} portfolioId={portfolioId} />
           : page === 'My Portfolios' ? <PortfolioList session={session} />
           : page === 'Analytics' ? <Analytics uid={session.user.uid} />
+          : page === 'Admin' ? <Admin />
           : <NotBuilt title={page} />}
       </main>
       <LegalUpdate uid={session.user.uid} />

@@ -108,7 +108,7 @@ export const unpublish = onCall(opts, async req => {
 
 // ---------- viewer side (no sign-in) ----------
 
-interface Share { ownerId: string; mode: Mode; activeVersion: string | null; manifestPath: string; wrappedVK: string; proofHash: string; pwSalt: string | null; publicSecret: string | null; suspended: boolean }
+interface Share { ownerId: string; mode: Mode; activeVersion: string | null; manifestPath: string; wrappedVK: string; proofHash: string; pwSalt: string | null; publicSecret: string | null; suspended: boolean; takenDown?: string }
 const unavailable = () => new HttpsError('not-found', 'This portfolio is not available.');
 
 async function findShare(slugIn: unknown) {
@@ -119,7 +119,7 @@ async function findShare(slugIn: unknown) {
   if (!pid) throw unavailable();
   const s = await db.doc(`shares/${pid}`).get();
   const share = s.data() as Share | undefined;
-  if (!share || !share.activeVersion || share.suspended) throw unavailable();
+  if (!share || !share.activeVersion || share.suspended || share.takenDown) throw unavailable();
   const [susp, sub, ] = await Promise.all([db.doc(`suspensions/${share.ownerId}`).get(), db.doc(`subscriptions/${share.ownerId}`).get()]);
   if (susp.exists) throw unavailable();
   const planId = effectivePlanId(sub.data(), Date.now());
