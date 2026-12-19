@@ -4,6 +4,14 @@ export const BRAND = {
   name: 'Folio Studio',            // temporary name until the final brand is chosen
   watermark: 'Made with Folio Studio',
   supportEmail: '',
+  operator: '',                    // legal name of the company that runs the service (legal pages); set before launch
+  governingLaw: '',                // e.g. 'the Kingdom of Saudi Arabia'; set with the lawyer before launch
+} as const;
+
+/** Legal texts (src/site/legal.ts). Raise a version when its text changes in substance: users accept it again. */
+export const LEGAL = {
+  terms: { version: 1, updated: '19 December 2026' },
+  privacy: { version: 1, updated: '19 December 2026' },
 } as const;
 
 export const CONSENT_DECLARATION = {

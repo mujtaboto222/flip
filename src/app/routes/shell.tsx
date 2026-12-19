@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { collection, doc, getCountFromServer, getDoc, query, where } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDoc, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
-import { BRAND } from '../../shared/config';
+import { BRAND, LEGAL } from '../../shared/config';
+import { LegalCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { lockVault } from '../lib/vault';
@@ -49,6 +50,34 @@ export function Shell({ session }: { session: SignedIn }) {
           : page === 'Analytics' ? <Analytics uid={session.user.uid} />
           : <NotBuilt title={page} />}
       </main>
+      <LegalUpdate uid={session.user.uid} />
+    </div>
+  );
+}
+
+/** Asks once to accept the Terms and Privacy Policy again after either changes (LEGAL versions). */
+function LegalUpdate({ uid }: { uid: string }) {
+  const [due, setDue] = useState(false), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(false);
+  useEffect(() => {
+    getDoc(doc(db, 'users', uid)).then(d => {
+      const l = d.data()?.legal as { terms?: number; privacy?: number } | undefined;
+      setDue(!l || (l.terms ?? 0) < LEGAL.terms.version || (l.privacy ?? 0) < LEGAL.privacy.version);
+    }, () => undefined);
+  }, [uid]);
+  if (!due) return null;
+  return (
+    <div className="pe" role="dialog" aria-modal="true" aria-label="Updated terms">
+      <div className="card stack" style={{ maxWidth: 460, margin: 'auto' }}>
+        <h3>Please review our terms</h3>
+        <p className="small muted">Our Terms of Service and Privacy Policy were updated on {LEGAL.terms.updated}. Please read and accept them to keep using {BRAND.name}.</p>
+        <LegalCheck checked={agree} onChange={setAgree} />
+        {err && <p className="small error-text">Could not save. Check your connection and try again.</p>}
+        <div className="row"><div className="spacer" /><button className="btn ghost" onClick={() => void signOutNow()}>Sign out</button>
+          <button className="btn primary" disabled={!agree || busy} onClick={async () => {
+            setBusy(true); setErr(false);
+            try { await updateDoc(doc(db, 'users', uid), { legal: legalAcceptance(), updatedAt: serverTimestamp() }); setDue(false); } catch { setErr(true); } finally { setBusy(false); }
+          }}>Accept</button></div>
+      </div>
     </div>
   );
 }

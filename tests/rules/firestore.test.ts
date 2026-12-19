@@ -81,6 +81,22 @@ describe('server-only fields', () => {
     await assertFails(setDoc(doc(alice(), 'plans/free'), { maxCases: 999 }));
     await assertFails(setDoc(doc(alice(), 'portfolios/p1/versions/v2'), { assetRefs: [] }));
   });
+  it('legal acceptance holds versions and the server time only', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', legal: { terms: 1, privacy: 1, acceptedAt: new Date(0) }, createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', legal: { terms: 1, privacy: 1, acceptedAt: serverTimestamp(), ip: 'x' }, createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', legal: { terms: 1, privacy: 1, acceptedAt: serverTimestamp() }, createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice'), { specialty: 'endo', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alice(), 'users/alice'), { legal: { terms: 2, privacy: 2, acceptedAt: new Date(0) } }));
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice'), { legal: { terms: 2, privacy: 2, acceptedAt: serverTimestamp() }, updatedAt: serverTimestamp() }));
+  });
+  it('analytics are readable by the portfolio owner only and written by nobody', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'analytics/p1/days/20261219'), { day: '20261219', opens: 1 }));
+    await assertSucceeds(getDoc(doc(alice(), 'analytics/p1/days/20261219')));
+    await assertFails(getDoc(doc(bob(), 'analytics/p1/days/20261219')));
+    await assertFails(setDoc(doc(alice(), 'analytics/p1/days/20261219'), { opens: 99 }));
+    await assertFails(getDoc(doc(alice(), 'internal/analyticsKey')));
+    await assertFails(getDoc(doc(alice(), 'analyticsSeen/x')));
+  });
   it('users doc cannot carry a plan or role', async () => {
     await assertFails(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', plan: 'premium', createdAt: serverTimestamp() }));
     await assertSucceeds(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', createdAt: serverTimestamp() }));

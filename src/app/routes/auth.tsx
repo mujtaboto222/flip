@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { LegalCheck } from './onboarding';
 import { AuthLayout, ErrorNote } from '../ui/AuthLayout';
 import { auth } from '../../shared/firebase';
 import { navigate } from '../lib/router';
@@ -62,7 +63,7 @@ export function SignUp() {
         <label className="field"><span>Email</span><input className="input" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label className="field"><span>Password</span><input className="input" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} />
           <span className="faint small" style={{ marginTop: 6 }}>At least 10 characters, with letters and a number.</span></label>
-        <label className="row small muted"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /> I accept the Terms of Service and Privacy Policy.</label>
+        <LegalCheck checked={agree} onChange={setAgree} />
         <ErrorNote text={error} />
         <button className="btn primary block" disabled={busy}>Create account</button>
       </form>

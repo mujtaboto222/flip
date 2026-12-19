@@ -8,6 +8,11 @@ service cloud.firestore {
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
     function ownsDoc() { return signedIn() && resource.data.ownerId == request.auth.uid; }
     function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // A legal acceptance records the versions and the server's time of acceptance, nothing else.
+    function legalOk() {
+      let l = request.resource.data.get('legal', null);
+      return l == null || (l is map && l.keys().hasOnly(['terms', 'privacy', 'acceptedAt']) && l.terms is int && l.privacy is int && l.acceptedAt == request.time);
+    }
     function notSuspended() { return !exists(/databases/$(database)/documents/suspensions/$(request.auth.uid)); }
 
     // Account basics. Plan and role are never written here (subscriptions/, custom claims).
@@ -15,8 +20,10 @@ service cloud.firestore {
       allow read: if isUser(uid);
       allow create: if isUser(uid)
         && request.resource.data.keys().hasOnly(['specialty', 'onboarded', 'legal', 'createdAt', 'updatedAt'])
-        && request.resource.data.createdAt == request.time;
-      allow update: if isUser(uid) && changedOnly(['specialty', 'onboarded', 'legal', 'updatedAt']);
+        && request.resource.data.createdAt == request.time
+        && legalOk();
+      allow update: if isUser(uid) && changedOnly(['specialty', 'onboarded', 'legal', 'updatedAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['legal']) || legalOk());
 
       // Wrapped master key blobs only. The server cannot unwrap them.
       match /private/keys {

@@ -67,7 +67,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   async function fill() {
     if (busy) { again = true; return; }
     const state = book.getState();
-    if (state === 'flipping' || state === 'user_fold') return;
+    if (state === 'flipping' || state === 'user_fold') { setTimeout(() => void fill(), 300); return; }
     busy = true;
     try {
       const c = book.getCurrentPageIndex();

@@ -21,7 +21,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [~] 2.7 Dashboard overview + nav: counts, storage, plan shown; views/recent activity come with analytics and cases.
 - [x] 2.8 Professional profile editor. P0. Dep 2.6.
 - [x] 2.9 Plans/subscriptions/usage data + `createCase`/`createPortfolio` limit functions. P0. Opus review. AC: direct API bypass test fails. Done: `createCase`, `deleteCase`, `createPortfolio`, `deletePortfolio` (europe-west1, App Check enforced outside the emulator), plan defaults in `functions/src/plans.ts` overridable by `plans/{id}`; 3 integration tests incl. 7 parallel calls at a limit of 5. Not deployed yet: needs App Check site key first (7.x) and owner to confirm plan limits (Phase 6).
-- [ ] 2.10 Config for brand name, legal versions. P1. Haiku.
+- [x] 2.10 Config: BRAND (name, watermark, supportEmail, operator, governingLaw) and LEGAL versions in src/shared/config.ts. Owner fills operator, supportEmail and governingLaw before launch.
 
 ## Phase 3: Clinical content
 - [x] 3.1 Crypto module (MK, RK, passphrase, device key, wrap/unwrap, AES-GCM with AAD) + test vectors. Done: AEAD, wrapping, recovery key, vault, share keys (18 tests). Device key in IndexedDB done (non-extractable key, 3 tests). P0. **Opus**. AC: unit tests, no key in logs, IV uniqueness test.
@@ -52,8 +52,8 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [ ] 6.2 Expiry/downgrade logic. P0.
 - [x] 6.3 Analytics: opens and unique visitors counted server-side in openPortfolio (visitor = salted daily hash, only as an expiring marker id; TTL on analyticsSeen.expireAt); time, pages and read-to-end sent once per visit by sendBeacon to viewEnd with a signed single-use token. Daily counters in analytics/{pid}/days; Analytics page (7/30/90 days) + Overview card. Per-plan gating left for the pricing step.
 - [ ] 6.4 Admin dashboard (custom claims, audit log, no clinical access). P1.
-- [ ] 6.5 Landing page with synthetic demo. P1.
-- [ ] 6.6 Legal pages + acceptance. P1. Haiku for templates; lawyer review is a launch gate.
+- [x] 6.5 Landing page (/) and demo book (/demo): a separate light site entry (index.html; the app moved to app.html). The demo uses the real layout and reader with invented cases and drawn illustrations, no patient photos.
+- [~] 6.6 Legal pages + acceptance: /privacy and /terms drafts matching how the service works (marked as drafts under review); acceptance recorded at onboarding (users.legal with versions + server time, rules-checked) and asked again when LEGAL versions rise. Launch gates: lawyer review; operator name, contact and governing law; account deletion must actually remove data within 30 days as the policy says; sweep unused encrypted copies.
 
 ## Phase 7: Hardening (Opus for audits)
 - [ ] 7.1 All spec §43 acceptance tests automated. 7.2 Security + encryption audit. 7.3 Performance + mobile viewer. 7.4 Accessibility. 7.5 Docs and launch checklist.

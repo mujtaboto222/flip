@@ -11,8 +11,12 @@
         "destination": "/viewer.html"
       },
       {
-        "source": "**",
+        "regex": "^/(demo|privacy|terms)/?$",
         "destination": "/index.html"
+      },
+      {
+        "source": "**",
+        "destination": "/app.html"
       }
     ],
     "headers": [

@@ -1,10 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
-import { SPECIALTIES } from '../../shared/config';
+import { LEGAL, SPECIALTIES } from '../../shared/config';
 import { AuthLayout, ErrorNote } from '../ui/AuthLayout';
 import { reloadSession, type Session } from '../lib/auth';
 import { cleanText } from '../lib/validate';
+
+/** What is stored when the user accepts the current Terms and Privacy Policy (firestore.rules checks the time). */
+export const legalAcceptance = () => ({ terms: LEGAL.terms.version, privacy: LEGAL.privacy.version, acceptedAt: serverTimestamp() });
+
+export function LegalCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="row small muted" style={{ alignItems: 'flex-start' }}><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+      <span>I accept the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+  );
+}
 
 // Step 1 of onboarding: specialty and the basics of the professional profile.
 // The encryption vault (passphrase + recovery key) is set up before the first clinical case (Phase 3).
@@ -12,6 +22,7 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
   const [fullName, setFullName] = useState(session.user.displayName ?? '');
   const [title, setTitle] = useState('');
   const [specialty, setSpecialty] = useState('');
+  const [agree, setAgree] = useState(false);
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -19,10 +30,11 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
     const name = cleanText(fullName, 120);
     if (!name) return setError('Enter your name as it should appear on your portfolio.');
     if (!specialty) return setError('Choose your specialty.');
+    if (!agree) return setError('Please accept the Terms of Service and Privacy Policy to continue.');
     setBusy(true);
     try {
       const uid = session.user.uid, batch = writeBatch(db);
-      batch.set(doc(db, 'users', uid), { specialty, onboarded: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      batch.set(doc(db, 'users', uid), { specialty, onboarded: true, legal: legalAcceptance(), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       batch.set(doc(db, 'profiles', uid), { fullName: name, title: cleanText(title, 120), specialty, email: session.user.email ?? '', updatedAt: serverTimestamp() }, { merge: true });
       await batch.commit();
       await reloadSession();
@@ -42,6 +54,7 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
             <option value="" disabled>Choose…</option>
             {SPECIALTIES.map(s => <option key={s}>{s}</option>)}
           </select></label>
+        <LegalCheck checked={agree} onChange={setAgree} />
         <ErrorNote text={error} />
         <button className="btn primary block" disabled={busy}>Continue</button>
       </form>
