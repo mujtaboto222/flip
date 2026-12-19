@@ -32,6 +32,7 @@ Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 desi
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 2.8 Professional profile editor (all sections, sanitized URLs and phone, rules allow only known fields). Tests: 26 unit + 21 emulator passing. Firestore rules change needs redeploy to dev.
 - 2026-12-19: Phase 2 UI: design system, router, sign-in/up, email verification, password reset, onboarding (specialty + profile basics), app shell with 8 sections, overview stats, settings (sign out, delete account), desktop-only gate. Tests: 23 unit + 20 emulator (rules + onboarding integration), all passing.
 - 2026-12-19: Crypto module src/crypto with 18 passing unit tests.
 - 2026-12-19: Phase 2 scaffold + rules + tests; first git checkpoint.

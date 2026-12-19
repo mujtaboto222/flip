@@ -45,3 +45,17 @@ describe('onboarding flow', () => {
     await expect(updateDoc(doc(db, 'users', user.uid), { plan: 'premium' })).rejects.toThrow();
   }, 30000);
 });
+
+describe('profile rules', () => {
+  it('rejects unknown profile fields and accepts the cleaned shape', async () => {
+    const auth = getAuth(app), db = getFirestore(app);
+    const email = `pf${Date.now()}@example.com`;
+    const { user } = await createUserWithEmailAndPassword(auth, email, 'smile-2026-portfolio');
+    await sendEmailVerification(user);
+    await verifyViaEmulator(email);
+    await user.reload(); await user.getIdToken(true);
+    const { cleanProfile } = await import('../../src/shared/profile');
+    await setDoc(doc(db, 'profiles', user.uid), { ...cleanProfile({ fullName: 'Dr P', website: 'clinic.example' }), updatedAt: serverTimestamp() });
+    await expect(setDoc(doc(db, 'profiles', user.uid), { fullName: 'x', role: 'admin', updatedAt: serverTimestamp() })).rejects.toThrow();
+  }, 30000);
+});

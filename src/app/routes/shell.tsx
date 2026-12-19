@@ -5,6 +5,7 @@ import { BRAND } from '../../shared/config';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { authMessage } from '../lib/validate';
+import { ProfileEditor } from './profile';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const NAV: [string, string][] = [
@@ -31,6 +32,7 @@ export function Shell({ session }: { session: SignedIn }) {
       <main className="main">
         {page === 'Overview' ? <Overview session={session} />
           : page === 'Settings' ? <Settings session={session} />
+          : page === 'Professional Profile' ? <ProfileEditor uid={session.user.uid} />
           : <NotBuilt title={page} />}
       </main>
     </div>
@@ -39,7 +41,7 @@ export function Shell({ session }: { session: SignedIn }) {
 
 const PHASE: Record<string, string> = {
   'My Portfolios': 'Portfolio creation arrives in Phase 4.', 'Case Library': 'The encrypted Case Library arrives in Phase 3.',
-  'Professional Profile': 'The full profile editor is next in Phase 2.', Analytics: 'Analytics arrive in Phase 6.',
+Analytics: 'Analytics arrive in Phase 6.',
   Templates: 'Specialty templates arrive in Phase 4.', Subscription: 'Plans and PayPal billing arrive in Phase 6.',
 };
 function NotBuilt({ title }: { title: string }) {

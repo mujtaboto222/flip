@@ -31,7 +31,11 @@ service cloud.firestore {
 
     // Professional profile: not clinical; copied into each published manifest at publish time.
     match /profiles/{uid} {
-      allow read, write: if isUser(uid) && verified() && notSuspended();
+      allow read: if isUser(uid);
+      allow create, update: if isUser(uid) && verified() && notSuspended()
+        && request.resource.data.keys().hasOnly(['fullName', 'title', 'specialty', 'bio', 'interests', 'email', 'phone', 'whatsapp',
+             'linkedin', 'website', 'social', 'qualifications', 'education', 'experience', 'certifications', 'awards', 'publications', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
     }
 
     // Master cases. Created and deleted by Functions (plan limits, reference checks).

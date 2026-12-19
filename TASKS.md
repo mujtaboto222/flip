@@ -19,7 +19,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [x] 2.5 App shell, design system (type, spacing, colors, components), mobile "desktop only" screen for builder. P0. AC: visual review.
 - [x] 2.6 Onboarding: specialty + profile basics (vault setup is step 2, built with Phase 3).
 - [~] 2.7 Dashboard overview + nav: counts, storage, plan shown; views/recent activity come with analytics and cases.
-- [ ] 2.8 Professional profile editor. P0. Dep 2.6.
+- [x] 2.8 Professional profile editor. P0. Dep 2.6.
 - [ ] 2.9 Plans/subscriptions/usage data + `createCase`/`createPortfolio` limit functions. P0. Opus review. AC: direct API bypass test fails.
 - [ ] 2.10 Config for brand name, legal versions. P1. Haiku.
 
