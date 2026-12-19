@@ -3,13 +3,15 @@
 ## Current state (2026-12-19)
 Phase 1 done. Phase 2 started: scaffold builds (Vite React builder + viewer entry, Functions TS, emulators), Firestore/Storage rules with 19 emulator tests (18 pass).
 Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio.
-Next: 2.2 enable services in europe-west1 and register web app; resolve storage overwrite test; 3.1 crypto module (Opus); 2.4 auth; 2.5 design system.
+Dev project services: Firestore (default, europe-west1, production-mode deny-all), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (config in .env.development), $10/month budget alert (50/90/100%).
+Next: deploy our rules (needs `firebase login` on the owner's PC); resolve storage overwrite test; 3.1 crypto module (Opus); 2.4 auth; 2.5 design system.
 
 ## How to run
 - `npm install` then `cd functions && npm install`.
 - `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
 
 ## Known issues
+- Google sign-in support email on the dev project is the owner's personal Gmail (only option). Use a brand/support address on the production project.
 - Storage rules: overwriting an existing asset file is allowed in the Storage emulator although the rule is create-only with `resource == null`. Check on the real dev bucket before relying on it. Impact is low (owner can only overwrite own ciphertext), but published assets must be immutable.
 
 ## Findings

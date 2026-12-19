@@ -13,7 +13,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 
 ## Phase 2: Foundation (Sonnet unless noted)
 - [x] 2.1 Repo scaffold: Vite+React+TS builder, viewer entry, functions (TS), emulators, lint, Vitest, CI. P0. Dep 1.4. AC: `npm test` + emulators start.
-- [~] 2.2 Firebase dev project `dental-portfolio-dev` created, Blaze on. Remaining: register web app, enable Auth/Firestore/Storage in europe-west1, first deploy. Prod project later.
+- [~] 2.2 Firebase dev project `dental-portfolio-dev` created, Blaze on. Services on in europe-west1, Auth providers on, web app registered. Remaining: first deploy of rules/hosting from the owner's PC. Prod project later.
 - [~] 2.3 Deny-by-default Firestore + Storage rules with rules tests (18/19 pass; storage overwrite test fails in emulator, to verify on real dev project). P0. Opus review. AC: cross-user read/write tests fail as expected.
 - [ ] 2.4 Auth: Google, email/password, verification, reset, deletion. P0. AC: e2e tests on emulator.
 - [ ] 2.5 App shell, design system (type, spacing, colors, components), mobile "desktop only" screen for builder. P0. AC: visual review.
