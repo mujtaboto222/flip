@@ -32,6 +32,29 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   });
   book.loadFromHTML(els);
 
+  // ----- volume: a hard cover board behind the pages and a block of page edges on each side, as thick as
+  // the pages still to read (right) and already read (left), so the book looks like a real, bound book.
+  const vol = document.createElement('div');
+  vol.className = 'volume';
+  vol.setAttribute('aria-hidden', 'true');
+  vol.innerHTML = '<div class="board"></div><div class="stack l"></div><div class="stack r"></div>';
+  holder.before(vol);
+  const volume = () => {
+    const n = els.length, c = book.getCurrentPageIndex(), land = book.getOrientation() === 'landscape';
+    const max = holder.clientWidth < 500 ? 9 : 20;
+    const depth = (k: number) => k <= 0 ? 0 : Math.min(max, 6 + k * 0.6);
+    const coverAlone = land && c === 0, backAlone = land && c >= n - 1;   // closed book: one page shown
+    const read = coverAlone ? 0 : c, left = Math.max(0, n - c - (land && !coverAlone ? 2 : 1));
+    const st = vol.style;
+    st.setProperty('--sl', `${depth(read)}px`);
+    st.setProperty('--sr', `${backAlone ? 0 : depth(left)}px`);
+    st.setProperty('--from', coverAlone ? '50%' : '0%');
+    st.setProperty('--to', backAlone ? '50%' : '0%');
+    vol.classList.toggle('closed', coverAlone || backAlone);   // a closed book shows its cover, not the board
+  };
+  volume();
+  book.on('changeOrientation', volume);
+
   // ----- lazy photo filling -----
   const urls = new Map<string, string>();            // assetId → blob: URL
   let busy = false, again = false;
@@ -73,7 +96,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       if (again) { again = false; void fill(); }
     }
   }
-  book.on('flip', () => { void fill(); onTurn(); });   // one 'flip' listener only: off() would remove every listener
+  book.on('flip', () => { void fill(); onTurn(); volume(); });   // one 'flip' listener only: off() would remove every listener
   book.on('changeState', e => { if (e.data === 'read') void fill(); });
   void fill();
 

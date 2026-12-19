@@ -115,6 +115,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [turning, setTurning] = useState<Set<string>>(new Set());
+  // Turned copies of photos that already had consent (new id, same photo): no new consent needed.
+  const [turnedFrom, setTurnedFrom] = useState<Map<string, string>>(new Map());
   const [organizerNote, setOrganizerNote] = useState<string | null>(null);
   const [consentTicked, setConsentTicked] = useState(false);
   const activeStage = useRef<string | null>(null);
@@ -187,7 +189,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   if (!c || !loaded) return <p className="muted">Decrypting case…</p>;
 
   const busyUploading = uploads.some(u => u.progress < 1 && !u.error) || turning.size > 0;
-  const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id));
+  const consented = (id: string) => loaded.row.assetIds.includes(turnedFrom.get(id) ?? id) && !!loaded.row.consentId;
+  const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id) && !consented(id));
   const needsConsent = addedSinceSave.length > 0 || (!loaded.row.consentId && caseAssetIds(c).length > 0);
 
   const save = async (withConsent: boolean) => {
@@ -214,6 +217,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     setTurning(t => new Set(t).add(assetId));
     try {
       const r = await turnPhoto(uid, assetId, turn);
+      setTurnedFrom(m => new Map(m).set(r.assetId, m.get(assetId) ?? assetId));
       edit(x => ({ ...x, stages: x.stages.map(st => ({ ...st, photos: st.photos.map(ph => ph.assetId === assetId ? { ...ph, assetId: r.assetId, w: r.photo.view.w, h: r.photo.view.h } : ph) })) }));
     } catch (e) {
       setError(fnMessage(e, 'Could not turn the photo. Try again.'));
