@@ -135,3 +135,29 @@ describe('swaps from the portfolio editor', () => {
     expect(resetOverride(addSwap({}, a, b), 'layout')).toEqual({});
   });
 });
+
+describe('case text beside the photos (magazine layout)', () => {
+  const before = photos(5, 1), after = photos(5, 2).map(p => ({ ...p, assetId: 'a' + p.assetId.slice(1) }));
+  const text = { summary: 'Adult patient with an anterior crossbite and crowding (synthetic).', diagnosis: 'Class III tendency. '.repeat(6), treatment: 'Fixed appliances, 0.022 slot. '.repeat(5), duration: '18 months', outcome: 'Positive overjet, stable occlusion. '.repeat(4) };
+  const master = { ...emptyCase(), ...text, stages: [{ id: 's0', name: 'Before', photos: before }, { id: 's1', name: 'After', photos: after }] };
+  it('sets the text in the free space of the first spread and needs no text page', () => {
+    const pages = layoutCase(resolveCase(master), 'Orthodontics');
+    const [b, a] = photoPages(pages);
+    expect(b!.text?.fields).toEqual(['summary', 'diagnosis', 'treatment']);
+    expect(a!.text?.fields).toEqual(['duration', 'outcome']);
+    expect(pages.some(p => p.kind === 'case-intro')).toBe(false);
+    for (const p of [b!, a!]) {
+      checkPage(p.cells, 90);
+      const t = p.text!;
+      expect(Math.max(...p.cells.map(c => c.y + c.h))).toBeLessThanOrEqual(t.y);
+      expect(t.y + t.h).toBeLessThanOrEqual(PAGE.h - PAGE.bottom + 0.01);
+    }
+  });
+  it('text that cannot fit moves to a text page after the photos', () => {
+    const long = { ...master, diagnosis: 'Long diagnosis text. '.repeat(120) };
+    const pages = layoutCase(resolveCase(long), 'Orthodontics');
+    const intro = pages.find(p => p.kind === 'case-intro');
+    expect(intro && intro.kind === 'case-intro' && intro.fields).toContain('diagnosis');
+    expect(photoPages(pages)[0]!.text?.fields ?? []).not.toContain('diagnosis');
+  });
+});

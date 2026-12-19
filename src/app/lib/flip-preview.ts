@@ -2,6 +2,7 @@
 // anything is published. Photos are decrypted on this device from the owner's own copies; nothing is uploaded.
 import { showBook, type PhotoSource } from '../../viewer/book';
 import '../../viewer/book.css';
+import { attachZoom } from '../../viewer/zoom';
 import type { Manifest, ManifestBody } from '../../shared/publish';
 import { imageBlob } from './cases';
 
@@ -39,6 +40,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
     },
   };
   const b = showBook(holder, m, photos, watermark);
+  const detachZoom = attachZoom(holder, root);
   const onResize = () => { fit(); b.book.update(); };
   addEventListener('resize', onResize);
   const count = root.querySelector('.fp-count')!;
@@ -49,6 +51,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
   const close = () => {
     removeEventListener('resize', onResize);
     removeEventListener('keydown', onEsc);
+    detachZoom();
     b.destroy();
     root.remove();
     document.body.style.overflow = '';

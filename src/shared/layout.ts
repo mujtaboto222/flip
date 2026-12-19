@@ -43,9 +43,13 @@ export const SPECIALTY_TEMPLATES: Record<string, Template> = {
 export const templateFor = (specialty: string) => SPECIALTY_TEMPLATES[specialty] ?? BASE_TEMPLATE;
 
 export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number }
+export const CASE_TEXT = ['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
+export type CaseTextKey = typeof CASE_TEXT[number];
+/** Case text set into a photo page's free space, magazine style. cols: body text in 1 or 2 columns. */
+export interface TextBlock { fields: CaseTextKey[]; x: number; y: number; w: number; h: number; cols: 1 | 2 }
 export type Page =
-  | { kind: 'case-intro'; caseIndex: number }
-  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true };
+  | { kind: 'case-intro'; caseIndex: number; fields?: CaseTextKey[] }   // fields: what did not fit beside the photos (all when absent)
+  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock };
 
 type Item = { assetId: string | null; label: string; group: CasePhoto['group']; aspect: number; crop?: ResolvedPhoto['crop'] };
 
@@ -157,11 +161,75 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
     const facing = pages[1];
     if (firstPhotos.pair === 'before' && facing?.kind === 'photos' && facing.pair === 'after') facing.heading = true;
   }
-  // The case's text gets its own page after the photos; a case without photos starts with it.
-  const hasText = (['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const).some(k => c.text[k]?.trim());
-  if (!pages.length) pages.push({ kind: 'case-intro', caseIndex });
-  else if (hasText) pages.push({ kind: 'case-intro', caseIndex });
-  return fitPhotos(applySwaps(pages, c), c);
+  fitPhotos(applySwaps(pages, c), c);
+  // The case's text goes into the free space of its first spread, like a magazine; only what does not fit
+  // there gets a text page after the photos. A case without photos starts with its text page.
+  const filled = CASE_TEXT.filter(k => c.text[k]?.trim());
+  if (!pages.length) { pages.push({ kind: 'case-intro', caseIndex }); return pages; }
+  const left = flowText(pages, c, filled);
+  if (left.length) pages.push({ kind: 'case-intro', caseIndex, ...(left.length < filled.length ? { fields: left } : {}) });
+  return pages;
+}
+
+// Text metrics in layout units (the viewer's CSS uses the same sizes: 10 units = 1cqw).
+export const TEXT_METRICS = { gap: 48, lead: 30, leadLine: 1.38, body: 23, bodyLine: 1.5, label: 54, para: 14, meta: 46, colGap: 44, minPhotoScale: 0.62 } as const;
+const M = TEXT_METRICS;
+const lineCount = (s: string, width: number, font: number, charEm: number) =>
+  s.split(/\n+/).reduce((n, p) => n + Math.max(1, Math.ceil(p.trim().length * font * charEm / width)), 0);
+
+/** Height the fields need in a block of width w (with 1 or 2 body columns). */
+export function textHeight(text: Partial<Record<CaseTextKey, string>>, fields: CaseTextKey[], w: number): { h: number; cols: 1 | 2 } {
+  let h = 0;
+  if (fields.includes('summary')) h += lineCount(text.summary ?? '', w, M.lead, 0.47) * M.lead * M.leadLine + M.para + 8;
+  if (fields.includes('duration')) h += M.meta;
+  const body = fields.filter(k => k !== 'summary' && k !== 'duration');
+  const one = (cw: number) => body.reduce((s, k) => s + M.label + lineCount(text[k] ?? '', cw, M.body, 0.52) * M.body * M.bodyLine + M.para, 0);
+  const single = one(w);
+  if (body.length < 2 || single < 260) return { h: h + single, cols: 1 };
+  return { h: h + one((w - M.colGap) / 2) / 2 + M.label + M.body * M.bodyLine, cols: 2 };   // balanced columns, plus one break's slack
+}
+
+/**
+ * Put case text below the photos of the case's first spread: Before page gets the overview, diagnosis and
+ * treatment; After page the duration and outcome (a single-stage case takes all on its first page).
+ * Photos move to the top of the page and may shrink (both facing pages alike) to make room.
+ * Returns the fields that did not fit.
+ */
+function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[]): CaseTextKey[] {
+  if (!fields.length) return [];
+  const first = pages[0], second = pages[1];
+  if (first?.kind !== 'photos') return fields;
+  const paired = first.pair === 'before' && second?.kind === 'photos' && second.pair === 'after';
+  const targets: { page: Extract<Page, { kind: 'photos' }>; want: CaseTextKey[] }[] = paired
+    ? [{ page: first, want: fields.filter(k => k === 'summary' || k === 'diagnosis' || k === 'treatment') },
+       { page: second as Extract<Page, { kind: 'photos' }>, want: fields.filter(k => k === 'duration' || k === 'outcome') }]
+    : [{ page: first, want: fields }];
+  const blocks = targets.map(t => t.page.cells);
+  const top = Math.min(...blocks.flat().map(x => x.y)), bottom = Math.max(...blocks.flat().map(x => x.y + x.h));
+  const free = (s: number) => BOX.y + BOX.h - (BOX.y + (bottom - top) * s) - M.gap;
+  // Fit as many fields as possible (in reading order) at the largest photo scale that holds them.
+  const fits = (want: CaseTextKey[], s: number) => !want.length || textHeight(c.text, want, BOX.w).h <= free(s);
+  let scale = 1;
+  const placed = targets.map(t => {
+    const take: CaseTextKey[] = [];
+    for (const k of t.want) if (fits([...take, k], M.minPhotoScale)) take.push(k);   // a field too long for here goes to the text page
+    return take;
+  });
+  while (scale > M.minPhotoScale && !placed.every(w => fits(w, scale))) scale = Math.max(M.minPhotoScale, scale - 0.02);
+  if (!placed.some(w => w.length)) return fields;
+  // Move (and shrink) the photo block to the top, keeping it centred across the page.
+  const cx = BOX.x + BOX.w / 2;
+  for (const t of targets) for (const cell of t.page.cells) {
+    cell.x = r2(cx + (cell.x - cx) * scale); cell.y = r2(BOX.y + (cell.y - top) * scale);
+    cell.w = r2(cell.w * scale); cell.h = r2(cell.h * scale);
+  }
+  const y = BOX.y + (bottom - top) * scale + M.gap;
+  targets.forEach((t, i) => {
+    const want = placed[i]!;
+    if (want.length) t.page.text = { fields: want, x: BOX.x, y: r2(y), w: BOX.w, h: r2(BOX.y + BOX.h - y), cols: textHeight(c.text, want, BOX.w).cols };
+  });
+  const done = new Set(placed.flat());
+  return fields.filter(k => !done.has(k));
 }
 
 /** Shrink each filled cell to its photo's own shape (centred in its place), so photos never sit in a box. */

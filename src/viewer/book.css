@@ -40,6 +40,21 @@
 .book .cap { position: absolute; left: 1cqw; bottom: .8cqw; font-size: 1.6cqw; color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.6); }
 @media (prefers-reduced-motion: reduce) { .book .cell img { transition: none; } }
 
+/* Case text, magazine style (sizes match TEXT_METRICS in shared/layout.ts: 10 layout units = 1cqw) */
+.book .case-text { position: absolute; overflow: hidden; color: var(--ink-2); overflow-wrap: anywhere; }
+.book .case-text::before { content: ""; display: block; width: 6cqw; height: 2px; background: var(--accent); margin: 0 0 2.2cqw; }
+.book .lead { margin: 0 0 2.2cqw; font: italic 400 3cqw/1.38 var(--serif); color: var(--ink); }
+.book .meta { margin: 0 0 1.4cqw; font-size: 2.1cqw; color: var(--ink-2); }
+.book .meta span { font: 600 1.8cqw/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-right: 1cqw; }
+.book .case-text .body, .book .case-page .body { font-size: 2.3cqw; line-height: 1.5; }
+.book .case-text.cols-2 .body { columns: 2; column-gap: 4.4cqw; column-fill: balance; }
+.book .case-text section, .book .case-page section { break-inside: avoid-column; }
+.book .case-text h3, .book .case-page h3 { font: 600 1.8cqw/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 2.2cqw 0 .8cqw; }
+.book .case-text section:first-child h3 { margin-top: 0; }
+.book .case-text p, .book .case-page .body p { margin: 0 0 1.4cqw; }
+.book .f-outcome p { color: var(--ink); }
+.book .case-page .lead { font-size: 3.4cqw; }
+
 /* Covers (OrthoBoard presets: linen, noir) */
 .book .cover { display: flex; }
 .book .cover-linen { background: #efe9dc; color: #1f3b2d; }

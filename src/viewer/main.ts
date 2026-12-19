@@ -9,6 +9,7 @@ import { BRAND } from '../shared/config';
 import { startAppCheck } from '../shared/app-check';
 import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publish';
 import { showBook, type PhotoSource } from './book';
+import { attachZoom } from './zoom';
 import './book.css';
 import './viewer.css';
 
@@ -154,11 +155,7 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
       ${embedded ? '<a class="full" target="_blank" rel="noopener noreferrer">Open</a>' : ''}
       <button class="fs" type="button" aria-label="Full screen">Full screen</button></header>
     <div class="stage"><div class="book-wrap"><div class="book"></div></div></div>
-    <nav class="nav"><button class="prev" type="button" aria-label="Previous page">‹</button><span class="count" aria-live="polite"></span><button class="next" type="button" aria-label="Next page">›</button></nav>
-    <div class="zoom" hidden role="dialog" aria-label="Photo">
-      <div class="cmp"><img class="z-before" alt=""><img class="z-after" alt="After"><span class="lbl l">Before</span><span class="lbl r">After</span></div>
-      <input class="range" type="range" min="0" max="100" value="50" aria-label="Compare before and after">
-      <button class="close" type="button" aria-label="Close">×</button></div>`;
+    <nav class="nav"><button class="prev" type="button" aria-label="Previous page">‹</button><span class="count" aria-live="polite"></span><button class="next" type="button" aria-label="Next page">›</button></nav>`;
   root.querySelector('.t')!.textContent = m.title;
   if (watermark) root.querySelector('.badge')!.textContent = watermark;
   const full = root.querySelector<HTMLAnchorElement>('.full');
@@ -192,36 +189,7 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
   if (!document.fullscreenEnabled) fsBtn.hidden = true;
   fsBtn.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen());
 
-  // Double-click (or double-tap) a photo to see it larger. On a Before/After pair, the matching photo of
-  // the other side is shown too, with a slider to compare them. The overlay sits above the book, so
-  // dragging the slider never turns a page.
-  const zoom = root.querySelector<HTMLElement>('.zoom')!;
-  const close = () => { zoom.hidden = true; zoom.querySelectorAll('img').forEach(i => i.removeAttribute('src')); };
-  holder.addEventListener('dblclick', e => {
-    const img = (e.target as HTMLElement).closest<HTMLImageElement>('img[data-asset][src]');
-    if (!img) return;
-    const pg = img.closest<HTMLElement>('.pg')!, side = pg.dataset.pair, slot = img.closest<HTMLElement>('.cell')!.dataset.slot;
-    let other: HTMLImageElement | null = null;
-    if (side) {
-      const pages = [...holder.querySelectorAll<HTMLElement>('.pg')];
-      const i = pages.indexOf(pg), mate = pages[side === 'before' ? i + 1 : i - 1];
-      if (mate?.dataset.pair === (side === 'before' ? 'after' : 'before')) other = mate.querySelector<HTMLImageElement>(`.cell[data-slot="${slot}"] img[src]`);
-    }
-    const [before, after] = side === 'after' && other ? [other, img] : [img, other];
-    zoom.querySelector<HTMLImageElement>('.z-before')!.src = before.src;
-    zoom.querySelector<HTMLImageElement>('.z-before')!.alt = before.alt;
-    const cmp = zoom.querySelector<HTMLElement>('.cmp')!;
-    cmp.classList.toggle('single', !after);
-    if (after) { zoom.querySelector<HTMLImageElement>('.z-after')!.src = after.src; setCut(50); }
-    zoom.hidden = false;
-    zoom.querySelector<HTMLElement>(after ? '.range' : '.close')!.focus();
-  });
-  const range = zoom.querySelector<HTMLInputElement>('.range')!;
-  const setCut = (v: number) => { range.value = String(v); zoom.querySelector<HTMLElement>('.cmp')!.style.setProperty('--cut', `${v}%`); };
-  range.addEventListener('input', () => setCut(Number(range.value)));
-  zoom.querySelector('.close')!.addEventListener('click', close);
-  zoom.addEventListener('click', e => { if (e.target === zoom) close(); });
-  addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape' && !zoom.hidden) close(); });
+  attachZoom(holder, root);
 }
 
 void start();

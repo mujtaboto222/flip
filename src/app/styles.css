@@ -195,6 +195,16 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .pv-cell.target:hover, .pv-cell.empty.target { outline: 1.5px dashed var(--accent, #1f3b2d); outline-offset: 1px; }
 .pv-cell:focus-visible { outline: 2px solid var(--accent, #1f3b2d); outline-offset: 1px; }
 .pv-cell .thumb { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; object-fit: contain; background: transparent; }
+.pv-case-text { position: absolute; overflow: hidden; color: var(--ink-2); overflow-wrap: anywhere; font-size: 5.75px; line-height: 1.5; }
+.pv-case-text::before { content: ""; display: block; width: 15px; height: 1px; background: var(--accent); margin-bottom: 5px; }
+.pv-lead { margin: 0 0 5px; font: italic 400 7.5px/1.38 var(--font-serif); color: var(--ink); }
+.pv-text .pv-lead { font-size: 8.5px; }
+.pv-meta { margin: 0 0 3px; } .pv-meta span { font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-size: 4.5px; margin-right: 2px; }
+.pv-case-text.cols-2 .pv-body { columns: 2; column-gap: 11px; }
+.pv-body section { break-inside: avoid-column; }
+.pv-body h6 { margin: 5px 0 2px; font-size: 4.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.pv-case-text .pv-body section:first-child h6 { margin-top: 0; }
+.pv-body p { margin: 0 0 3.5px; }
 .pv-cap { position: absolute; left: 3px; bottom: 2px; font-size: 5.5px; color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.6); }
 .pv-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 26px; gap: 6px; }
 .pv-cover h4 { font-family: var(--font-serif); font-weight: 400; font-size: 19px; line-height: 1.15; margin: 0; }

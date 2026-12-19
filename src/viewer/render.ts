@@ -8,7 +8,7 @@ import { LIST_SECTIONS } from '../shared/profile';
 import { safeUrl } from '../shared/profile';
 import { SECTION_NAMES } from '../shared/portfolio';
 import type { Manifest } from '../shared/publish';
-import { PAGE } from '../shared/layout';
+import { PAGE, type CaseTextKey, type TextBlock } from '../shared/layout';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const u = (n: number) => `${(n / 10).toFixed(3)}cqw`;            // layout units → page-relative length
@@ -31,6 +31,19 @@ function contact(m: Manifest) {
     web && `<li>${link(web, web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</li>`,
     li && `<li>${link(li, 'LinkedIn')}</li>`,
   ].filter(Boolean).join('');
+}
+
+/** Case text set like a magazine: the overview as a standfirst, a time line, then labelled paragraphs. */
+function caseText(c: Manifest['cases'][number] | undefined, fields: CaseTextKey[]) {
+  if (!c) return '';
+  const has = fields.filter(k => c[k]?.trim());
+  const lead = has.includes('summary') ? `<p class="lead">${esc(c.summary)}</p>` : '';
+  const meta = has.includes('duration') ? `<p class="meta"><span>Treatment time</span> ${esc(c.duration)}</p>` : '';
+  const body = has.filter(k => k !== 'summary' && k !== 'duration').map(k => `<section class="f-${k}"><h3>${TEXT_NAMES[k]}</h3>${para(c[k])}</section>`).join('');
+  return `${lead}${meta}${body ? `<div class="body">${body}</div>` : ''}`;
+}
+function textBlock(t: TextBlock, c: Manifest['cases'][number] | undefined) {
+  return `<div class="case-text cols-${t.cols}" style="left:${u(t.x)};top:${u(t.y)};width:${u(t.w)};height:${u(t.h)}">${caseText(c, t.fields)}</div>`;
 }
 
 export interface RenderContext { m: Manifest; caseStarts: number[]; watermark: string | null }
@@ -72,8 +85,8 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   }
   if (page.kind === 'case-intro') {
     const c = m.cases[page.caseIndex];
-    const fields = c ? (Object.keys(TEXT_NAMES) as (keyof typeof TEXT_NAMES)[]).filter(k => c[k]).map(k => `<h3>${TEXT_NAMES[k]}</h3>${para(c[k])}`).join('') : '';
-    return { html: `<div class="pg text"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>${fields}${foot}</div>`, hard: false };
+    const fields = page.fields ?? (Object.keys(TEXT_NAMES) as CaseTextKey[]);
+    return { html: `<div class="pg text case-page"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>${caseText(c, fields)}${foot}</div>`, hard: false };
   }
   // Photo page: cells keep the layout engine's geometry exactly.
   const cells = page.cells.map((c, slot) => {
@@ -93,5 +106,6 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     ? (page.pair !== 'after' ? `<div class="case-head" style="left:${u(PAGE.marginX)};top:${u(30)};right:${u(PAGE.marginX + 220)}"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2></div>` : '')
       + `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(62)}">${title}</p>`
     : `<p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>`;
-  return { html: `<div class="pg photos"${pair}>${head}${cells}${foot}</div>`, hard: false };
+  const text = page.text ? textBlock(page.text, c) : '';
+  return { html: `<div class="pg photos"${pair}>${head}${cells}${text}${foot}</div>`, hard: false };
 }

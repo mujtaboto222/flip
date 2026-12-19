@@ -3,7 +3,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
-import { casePairs, PAGE } from '../../shared/layout';
+import { CASE_TEXT, casePairs, PAGE, type CaseTextKey } from '../../shared/layout';
 import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
@@ -555,6 +555,17 @@ function BookPreview({ uid, pages, draft, profile, cases, library, onMove }: { u
   );
 }
 
+/** The case text as the book sets it (standfirst, treatment time, labelled paragraphs), at preview size. */
+function CaseText({ text, fields }: { text: Record<TextField, string>; fields: readonly CaseTextKey[] }) {
+  const has = fields.filter(k => text[k]?.trim());
+  const body = has.filter(k => k !== 'summary' && k !== 'duration');
+  return (<>
+    {has.includes('summary') && <p className="pv-lead">{text.summary}</p>}
+    {has.includes('duration') && <p className="pv-meta"><span>Treatment time</span> {text.duration}</p>}
+    {body.length > 0 && <div className="pv-body">{body.map(k => <section key={k}><h6>{TEXT_NAMES[k]}</h6><p>{text[k]}</p></section>)}</div>}
+  </>);
+}
+
 function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
   const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
   if (page.kind === 'cover' || page.kind === 'back') {
@@ -586,7 +597,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
     return (
       <div className="pv-page pv-text" style={style}>
         <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{t?.title || 'Untitled case'}</h5>
-        {t && (['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const).filter(k => t[k]).map(k => <p key={k}><strong>{TEXT_NAMES[k]}.</strong> {t[k]}</p>)}
+        {t && <CaseText text={t} fields={page.fields ?? CASE_TEXT} />}
       </div>
     );
   }
@@ -598,6 +609,11 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
         </div>
       )}
       <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: 62 * SCALE } : { left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
+      {page.text && c && (
+        <div className={`pv-case-text cols-${page.text.cols}`} style={{ left: page.text.x * SCALE, top: page.text.y * SCALE, width: page.text.w * SCALE, height: page.text.h * SCALE }}>
+          <CaseText text={c.resolved.text} fields={page.text.fields} />
+        </div>
+      )}
       {page.cells.map((cell, k) => {
         const master = cell.assetId ? c?.resolved.stages.flatMap(st => st.photos).find(ph => ph.assetId === cell.assetId)?.masterAssetId : undefined;
         const place: Place | null = page.pair && cell.slot !== undefined ? { slot: cell.slot, side: page.pair === 'before' ? 0 : 1 } : master ? { master } : null;
