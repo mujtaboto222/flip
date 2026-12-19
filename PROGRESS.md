@@ -22,6 +22,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 - Flipbook source: `Desktop/My Apps/smile-preview/smile-preview/` (read-only). Reuse plan in ARCHITECTURE §1.2. Also found reusable vault crypto (`board-vault.js`) and eye blur (`eye-blur.js`).
 
 ## Blockers (owner)
+- B6: the real Photo Organizer model (`OrthoBoard app\public\models\photo-type.onnx` + `photo-types.json`, plus how OrthoBoard resizes before inference) must be copied from the PC. This thread has no PC access right now. Until then the Case Builder sorts manually; nothing is guessed.
 - ~~B1: flipbook source~~ answered: smile-preview folder.
 - ~~B2: code location~~ decided: new folder `Desktop\My Apps\Dental Portfolio` on the owner's PC with local git; optional private GitHub later.
 - B3: Firebase dev project created 2026-12-19: id `dental-portfolio-dev` (Google Analytics off, Gemini off). Waiting on owner to upgrade it to Blaze (billing). Prod project created later.
@@ -33,6 +34,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 3.5 Photo Organizer plumbing with a stand-in model; real model pending (B6).
 - 2026-12-19: 3.4 encrypted upload + storage quota. Tests: 38 unit + 29 emulator. Rules republished to dev (asset create moved server-side; Storage size binding).
 - 2026-12-19: 3.3 image pipeline. Note: phone JPEGs can carry Motion Photo video or extra pictures after the image end; the stripper cuts everything after EOI.
 - 2026-12-19: 3.1 device key + 3.2 vault setup/unlock screens. Browser walkthrough (signup → verify → profile → vault → reload → sign out → wrong passphrase → recovery key unlock → locked after reload) passes. Tests: 33 unit + 25 emulator.

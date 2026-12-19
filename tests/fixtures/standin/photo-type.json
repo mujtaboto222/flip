@@ -1,0 +1,32 @@
+{
+  "version": "stand-in",
+  "file": "photo-type.onnx",
+  "sha256": "8df9adebde12b42d517349815fbf664f1d4ee443ea6b568d8a728c4f122e9ddd",
+  "input": "image",
+  "output": "logits",
+  "size": 224,
+  "resize": "stretch",
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "labels": [
+    "frontal-smile",
+    "frontal-rest",
+    "profile",
+    "upper-occlusal",
+    "lower-occlusal",
+    "lateral-right",
+    "lateral-left",
+    "frontal",
+    "lateral-ceph",
+    "opg"
+  ],
+  "threshold": 0.6
+}
