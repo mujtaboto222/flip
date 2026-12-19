@@ -29,6 +29,19 @@ export async function uploadEncrypted(
   deps: Deps, uid: string, masterKey: CryptoKey, photo: Record<VariantName, PlainVariant>,
   onProgress?: (fraction: number) => void,
 ): Promise<string> {
+  const { assetId, original } = await uploadEncryptedStaged(deps, uid, masterKey, photo, onProgress);
+  await original;
+  return assetId;
+}
+
+/**
+ * Same, in two steps: resolves once the small sizes (thumb, view) are stored, so the photo can be used at
+ * once; `original` (the large full-size file) finishes after, through startOriginal's queue when given.
+ */
+export async function uploadEncryptedStaged(
+  deps: Deps, uid: string, masterKey: CryptoKey, photo: Record<VariantName, PlainVariant>,
+  onProgress?: (fraction: number) => void, startOriginal: (upload: () => Promise<void>) => Promise<void> = u => u(),
+): Promise<{ assetId: string; original: Promise<void> }> {
   const assetId = newAssetId();
   const dek = await newContentKey();
   const wrappedDEK = toB64url(await wrap(dek, masterKey, dekLabel(assetId)));
@@ -49,15 +62,18 @@ export async function uploadEncrypted(
     }
   }
 
-  const total = VARIANTS.reduce((n, v) => n + sealed[v].length, 0);
+  // Progress counts the small sizes only: they decide when the photo is ready to use.
+  const small = ['thumb', 'view'] as const;
+  const total = small.reduce((n, v) => n + sealed[v].length, 0);
   const done: Record<string, number> = {};
-  await Promise.all(VARIANTS.map(v => new Promise<void>((resolve, reject) => {
+  const put = (v: VariantName, progress?: (sent: number) => void) => new Promise<void>((resolve, reject) => {
     const task = uploadBytesResumable(ref(deps.storage, assetPath(uid, assetId, v)), sealed[v], { contentType: 'application/octet-stream' });
-    task.on('state_changed',
-      s => { done[v] = s.bytesTransferred; onProgress?.(Object.values(done).reduce((a, b) => a + b, 0) / total); },
-      reject, () => resolve());
-  })));
-  return assetId;
+    task.on('state_changed', s => progress?.(s.bytesTransferred), reject, () => resolve());
+  });
+  await Promise.all(small.map(v => put(v, sent => { done[v] = sent; onProgress?.(Object.values(done).reduce((a, b) => a + b, 0) / total); })));
+  const original = startOriginal(() => put('original'));
+  original.catch(() => undefined);
+  return { assetId, original };
 }
 
 /** Download and decrypt one size of a photo. */

@@ -3,7 +3,7 @@
 import { collection, doc, documentId, getDoc, getDocFromCache, getDocs, getDocsFromCache, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, storage } from '../../shared/firebase';
-import { readEncrypted, uploadEncrypted, type AssetRecord, type VariantName } from '../../shared/assets';
+import { readEncrypted, uploadEncryptedStaged, type AssetRecord, type VariantName } from '../../shared/assets';
 import { createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
 import { processPhoto, type Processed, type Turn } from '../../media';
 import { masterKey, onLock } from './vault';
@@ -85,7 +85,40 @@ const uploadWaiting: (() => void)[] = [];
 async function uploadSlot<T>(f: () => Promise<T>): Promise<T> {
   while (uploading >= UPLOADS) await new Promise<void>(r => uploadWaiting.push(r));
   uploading++;
-  try { return await f(); } finally { uploading--; uploadWaiting.shift()?.(); }
+  try { return await f(); } finally { uploading--; uploadWaiting.shift()?.(); wakeOriginals(); }
+}
+
+// Full-size originals (most of the bytes) upload in the background, 2 at a time and only while no photo is
+// waiting for its small sizes: photos are usable as soon as their preview sizes are stored.
+const ORIGINALS = 2;
+let originalsActive = 0;
+let originalWaiting: (() => void)[] = [];
+const pendingOriginals = new Map<string, Promise<void>>();
+const originalWatchers = new Set<(left: number) => void>();
+function wakeOriginals() { const w = originalWaiting; originalWaiting = []; w.forEach(f => f()); }
+async function originalSlot(upload: () => Promise<void>): Promise<void> {
+  while (originalsActive >= ORIGINALS || uploading > 0) await new Promise<void>(r => originalWaiting.push(r));
+  originalsActive++;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try { return await upload(); } catch (e) { if (attempt >= 2) throw e; await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); }
+    }
+  } finally { originalsActive--; wakeOriginals(); }
+}
+/** Watch how many full-size originals are still uploading (for a note and a leave-page warning). */
+export function watchOriginals(f: (left: number) => void) {
+  originalWatchers.add(f); f(pendingOriginals.size);
+  return () => { originalWatchers.delete(f); };
+}
+function trackOriginal(assetId: string, p: Promise<void>) {
+  pendingOriginals.set(assetId, p);
+  originalWatchers.forEach(f => f(pendingOriginals.size));
+  void p.catch(() => undefined).then(() => { pendingOriginals.delete(assetId); originalWatchers.forEach(f => f(pendingOriginals.size)); });
+}
+async function stage(uid: string, photo: Processed, onProgress?: (f: number) => void) {
+  const { assetId, original } = await uploadSlot(() => uploadEncryptedStaged({ functions, storage }, uid, masterKey(), photo, onProgress, originalSlot));
+  trackOriginal(assetId, original);
+  return assetId;
 }
 
 /**
@@ -104,7 +137,7 @@ export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number)
     URL.revokeObjectURL(url); url = preview(photo);
     onReady?.(photo, url);
   }
-  const assetId = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo, onProgress));
+  const assetId = await stage(uid, photo, onProgress);
   urls.set(`${assetId}|thumb`, Promise.resolve(url));
   return { assetId, photo };
 }
@@ -115,7 +148,7 @@ const preview = (photo: Processed) => URL.createObjectURL(new Blob([photo.thumb.
 export async function turnPhoto(uid: string, assetId: string, turn: Turn): Promise<{ assetId: string; photo: Processed }> {
   const original = await imageBlob(uid, assetId, 'original');
   const photo = await processPhoto(original, turn);
-  const id = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo));
+  const id = await stage(uid, photo);
   urls.set(`${id}|thumb`, Promise.resolve(preview(photo)));
   return { assetId: id, photo };
 }
@@ -157,7 +190,11 @@ export function prefetchRecords(uid: string, assetIds: string[]) {
 
 /** The decrypted photo itself (the page's security policy does not allow fetching blob: URLs). */
 export async function imageBlob(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<Blob> {
-  await imageUrl(uid, assetId, v);
+  if (v === 'original') {
+    // Still uploading: wait for it. Never finished (page closed mid-upload): the large view size stands in.
+    await pendingOriginals.get(assetId)?.catch(() => undefined);
+    try { await imageUrl(uid, assetId, v); } catch { return imageBlob(uid, assetId, 'view'); }
+  } else await imageUrl(uid, assetId, v);
   const b = blobs.get(`${assetId}|${v}`);
   if (!b) throw new Error('unavailable');
   return b;

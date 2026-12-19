@@ -7,7 +7,7 @@ import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
-import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, rememberCase, seenCase, seenCases, type CaseRow } from '../lib/cases';
+import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
@@ -142,11 +142,13 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     return () => { live = false; };
   }, [caseId]);
 
+  const [originalsLeft, setOriginalsLeft] = useState(0);
+  useEffect(() => watchOriginals(setOriginalsLeft), []);
   useEffect(() => {
-    if (!dirty && !uploads.some(u => u.progress < 1 && !u.error)) return;
+    if (!dirty && !originalsLeft && !uploads.some(u => u.progress < 1 && !u.error)) return;
     const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
     addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h);
-  }, [dirty, uploads]);
+  }, [dirty, uploads, originalsLeft]);
 
   const edit = (f: (x: CaseContent) => CaseContent) => { setC(x => x && f(x)); setDirty(true); setState('idle'); };
   const editStage = (id: string, f: (s: CaseContent['stages'][number]) => CaseContent['stages'][number]) =>
@@ -276,6 +278,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     )}
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {organizerNote && <p className="notice" style={{ marginBottom: 16 }}>{organizerNote}</p>}
+    {originalsLeft > 0 && <p className="small faint originals-note" role="status">Saving full-size originals in the background ({originalsLeft} left). You can keep working; keep this tab open until it finishes.</p>}
 
     <div className="builder">
       <section className="stack">
