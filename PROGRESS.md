@@ -1,0 +1,35 @@
+# PROGRESS.md
+
+## Current state (2026-12-19)
+Phase 1 done. Phase 2 started: scaffold builds (Vite React builder + viewer entry, Functions TS, emulators), Firestore/Storage rules with 19 emulator tests (18 pass).
+Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio.
+Next: 2.2 enable services in europe-west1 and register web app; resolve storage overwrite test; 3.1 crypto module (Opus); 2.4 auth; 2.5 design system.
+
+## How to run
+- `npm install` then `cd functions && npm install`.
+- `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
+
+## Known issues
+- Storage rules: overwriting an existing asset file is allowed in the Storage emulator although the rule is create-only with `resource == null`. Check on the real dev bucket before relying on it. Impact is low (owner can only overwrite own ciphertext), but published assets must be immutable.
+
+## Findings
+- AI Photo Organizer: `Desktop/My Apps/OrthoBoard app/public/models/photo-type.onnx` + `photo-types.json` + `public/vendor/ort*`. 10 ortho classes, no "Other", argmax only. Read-only access granted to that folder.
+- Flipbook source: `Desktop/My Apps/smile-preview/smile-preview/` (read-only). Reuse plan in ARCHITECTURE §1.2. Also found reusable vault crypto (`board-vault.js`) and eye blur (`eye-blur.js`).
+
+## Blockers (owner)
+- ~~B1: flipbook source~~ answered: smile-preview folder.
+- ~~B2: code location~~ decided: new folder `Desktop\My Apps\Dental Portfolio` on the owner's PC with local git; optional private GitHub later.
+- B3: Firebase dev project created 2026-12-19: id `dental-portfolio-dev` (Google Analytics off, Gemini off). Waiting on owner to upgrade it to Blaze (billing). Prod project created later.
+- ~~B4: PayPal~~ answered: Business account exists, registered in Saudi Arabia. To verify in Phase 6 before coding against it: Subscriptions product enabled on that account, billing currency (likely USD), REST app credentials for sandbox and live.
+- Note: the owner is Saudi-based, so Saudi PDPL applies to the operator. EU storage needs a PDPL cross-border transfer assessment (smile-preview/compliance has a prior one to follow). Launch gate, not a dev blocker.
+- ~~B5: countries~~ answered: everywhere. Using EU region (ARCHITECTURE §8).
+
+## Launch gates (not blocking development)
+Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
+
+## Log
+- 2026-12-19: Phase 2 scaffold + rules + tests; first git checkpoint.
+- 2026-12-19: Created Firebase project dental-portfolio-dev; code location decided.
+- 2026-12-19: PayPal answer recorded (B4).
+- 2026-12-19: Flipbook source read; B1, B3, B5 answered.
+- 2026-12-19: Phase 1 inspection and architecture draft.

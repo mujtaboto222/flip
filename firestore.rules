@@ -1,0 +1,89 @@
+rules_version = '2';
+// Deny by default. Clinical content is ciphertext; these rules guard ownership, immutable records and
+// server-only fields (limits, publishing, billing). Anything not matched below is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com'); }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function ownsDoc() { return signedIn() && resource.data.ownerId == request.auth.uid; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function notSuspended() { return !exists(/databases/$(database)/documents/suspensions/$(request.auth.uid)); }
+
+    // Account basics. Plan and role are never written here (subscriptions/, custom claims).
+    match /users/{uid} {
+      allow read: if isUser(uid);
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['specialty', 'onboarded', 'legal', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update: if isUser(uid) && changedOnly(['specialty', 'onboarded', 'legal', 'updatedAt']);
+
+      // Wrapped master key blobs only. The server cannot unwrap them.
+      match /private/keys {
+        allow read: if isUser(uid);
+        allow create: if isUser(uid) && verified()
+          && request.resource.data.keys().hasOnly(['v', 'wrappedByRecovery', 'wrappedByPassphrase', 'passphraseSalt', 'passphraseIterations', 'keyCheck', 'createdAt', 'updatedAt']);
+        allow update: if isUser(uid) && verified()
+          && changedOnly(['wrappedByRecovery', 'wrappedByPassphrase', 'passphraseSalt', 'passphraseIterations', 'updatedAt'])
+          && request.resource.data.keyCheck == resource.data.keyCheck;
+      }
+    }
+
+    // Professional profile: not clinical; copied into each published manifest at publish time.
+    match /profiles/{uid} {
+      allow read, write: if isUser(uid) && verified() && notSuspended();
+    }
+
+    // Master cases. Created and deleted by Functions (plan limits, reference checks).
+    match /cases/{caseId} {
+      allow read: if ownsDoc();
+      allow update: if ownsDoc() && verified() && notSuspended()
+        && changedOnly(['enc', 'specialty', 'assetIds', 'contentVersion', 'consentId', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // One encrypted image (all its variants). Immutable once written; reference counts are server-only.
+    match /assets/{assetId} {
+      allow read: if ownsDoc();
+      allow create: if signedIn() && verified() && notSuspended()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['ownerId', 'variants', 'wrappedDEK', 'createdAt'])
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // Portfolios: the owner edits the encrypted draft; slug, sharing and publish fields are server-only.
+    match /portfolios/{pid} {
+      allow read: if ownsDoc();
+      allow update: if ownsDoc() && verified() && notSuspended()
+        && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'encDraft', 'wrappedPDK', 'hasUnpublishedChanges', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+
+      match /versions/{vid} {
+        allow read: if signedIn() && get(/databases/$(database)/documents/portfolios/$(pid)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Consent declarations: append-only evidence of the owner's declaration.
+    match /consents/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && verified()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'caseId', 'declarationVersion', 'contentVersion', 'accepted', 'acceptedAt'])
+        && request.resource.data.accepted == true
+        && request.resource.data.acceptedAt == request.time;
+    }
+
+    // Plan catalogue is public (pricing page). Edited only by admin Functions.
+    match /plans/{planId} { allow read: if true; }
+    match /config/{doc} { allow read: if true; }
+
+    // The owner may read their own billing state and usage; only Functions write them.
+    match /subscriptions/{uid} { allow read: if isUser(uid); }
+    match /usage/{uid} { allow read: if isUser(uid); }
+    match /analytics/{pid}/days/{day} {
+      allow read: if signedIn() && get(/databases/$(database)/documents/portfolios/$(pid)).data.ownerId == request.auth.uid;
+    }
+
+    // shares, slugs, paypalEvents, reports, auditLogs, suspensions: Functions only (no rule = denied).
+  }
+}

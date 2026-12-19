@@ -1,0 +1,33 @@
+rules_version = '2';
+// Only ciphertext is stored. Owners write their own prefix; nobody reads through Firebase download URLs
+// except the owner. Viewers get short-lived signed URLs from the openPortfolio Function.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isUser(uid) { return request.auth != null && request.auth.uid == uid; }
+    function verified() { return request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function opaque() { return request.resource.contentType == 'application/octet-stream'; }
+    // Size caps per variant (bytes). Plan storage quotas are enforced by Functions on the asset record.
+    function maxFor(variant) {
+      return variant == 'thumb.bin' ? 512 * 1024
+        : variant == 'view.bin' ? 8 * 1024 * 1024
+        : variant == 'original.bin' ? 40 * 1024 * 1024
+        : 0;
+    }
+
+    match /u/{uid}/a/{assetId}/{variant} {
+      allow read: if isUser(uid);
+      allow create: if resource == null && isUser(uid) && verified() && opaque()
+        && request.resource.size > 28 && request.resource.size <= maxFor(variant)
+        && firestore.exists(/databases/(default)/documents/assets/$(assetId))
+        && firestore.get(/databases/(default)/documents/assets/$(assetId)).data.ownerId == uid;
+      // No update (assets are immutable) and no client delete (server garbage collection).
+    }
+
+    // Published manifests: written by the owner, then sealed by the publish Function.
+    match /u/{uid}/m/{pid}/{vid} {
+      allow read: if isUser(uid);
+      allow create: if resource == null && isUser(uid) && verified() && opaque() && request.resource.size <= 4 * 1024 * 1024
+        && firestore.get(/databases/(default)/documents/portfolios/$(pid)).data.ownerId == uid;
+    }
+  }
+}

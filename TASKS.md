@@ -1,0 +1,59 @@
+# TASKS.md
+
+Legend: [ ] todo · [~] in progress · [x] done (acceptance met) · **Model** = recommended Claude model. Priority P0 (core) / P1 / P2.
+Dependencies by task id. A task is done only when its acceptance criteria pass.
+
+## Phase 1: Architecture (Opus)
+- [x] 1.1 Inspect OrthoBoard Flipbook skill. AC: reuse list in ARCHITECTURE §1.2.
+- [x] 1.2 Inspect AI Photo Organizer. AC: labels, preprocessing, runtime, gaps documented (§1.1).
+- [x] 1.3 Stack, encryption, data model, entitlements drafted. AC: ARCHITECTURE.md §2–5.
+- [x] 1.4 Owner answers blockers B1–B5 (PROGRESS.md).
+- [x] 1.5 Read flipbook source (read-only) and finalize reuse plan. AC: ARCHITECTURE §1.2.
+- [ ] 1.6 Threat model draft (`docs/THREAT_MODEL.md`). Opus. AC: covers IDOR, key leak, subscription bypass, storage abuse, frontend supply chain.
+
+## Phase 2: Foundation (Sonnet unless noted)
+- [x] 2.1 Repo scaffold: Vite+React+TS builder, viewer entry, functions (TS), emulators, lint, Vitest, CI. P0. Dep 1.4. AC: `npm test` + emulators start.
+- [~] 2.2 Firebase dev project `dental-portfolio-dev` created, Blaze on. Remaining: register web app, enable Auth/Firestore/Storage in europe-west1, first deploy. Prod project later.
+- [~] 2.3 Deny-by-default Firestore + Storage rules with rules tests (18/19 pass; storage overwrite test fails in emulator, to verify on real dev project). P0. Opus review. AC: cross-user read/write tests fail as expected.
+- [ ] 2.4 Auth: Google, email/password, verification, reset, deletion. P0. AC: e2e tests on emulator.
+- [ ] 2.5 App shell, design system (type, spacing, colors, components), mobile "desktop only" screen for builder. P0. AC: visual review.
+- [ ] 2.6 Onboarding: specialty + profile. P0. Dep 2.4.
+- [ ] 2.7 Dashboard overview + nav. P1. Dep 2.5.
+- [ ] 2.8 Professional profile editor. P0. Dep 2.6.
+- [ ] 2.9 Plans/subscriptions/usage data + `createCase`/`createPortfolio` limit functions. P0. Opus review. AC: direct API bypass test fails.
+- [ ] 2.10 Config for brand name, legal versions. P1. Haiku.
+
+## Phase 3: Clinical content
+- [ ] 3.1 Crypto module (MK, RK, passphrase, device key, wrap/unwrap, AES-GCM with AAD) + test vectors. P0. **Opus**. AC: unit tests, no key in logs, IV uniqueness test.
+- [ ] 3.2 Recovery setup + new-device unlock UX. P0. Dep 3.1. AC: recovery works on clean browser profile with no admin help.
+- [ ] 3.3 Image pipeline worker: decode, EXIF strip, optimized + original + thumb variants, size estimate. P0. AC: no EXIF in output, aspect ratio preserved.
+- [ ] 3.4 Encrypted upload + asset docs + quota. P0. Dep 3.1, 3.3. AC: Storage contains only ciphertext (automated check).
+- [ ] 3.5 Photo Organizer integration with model manifest, softmax threshold, Other, manual correction. P0. AC: correct on synthetic/test set; unknown → Other.
+- [ ] 3.6 Case Builder (paste/drag/upload, stages, reorder, replace, delete, crop, consent). P0. Dep 3.4, 3.5.
+- [ ] 3.7 Case Library (search/filter/sort client-side after decrypt, duplicate, delete with reference warnings). P0.
+- [ ] 3.8 Privacy tools: crop, face mask, redaction (local). P1.
+- [ ] 3.9 Overrides model + Reset to Original + propagation flags. P0. **Opus** design review. AC: spec 43 propagation/isolation tests.
+
+## Phase 4: Portfolio creation
+- [ ] 4.1 Layout engine (rule-based, no distortion, auto pages, BA alignment). P0. AC: snapshot tests for 1–20 images per specialty.
+- [ ] 4.2 Template library (10 specialties, shared layout system). P1.
+- [ ] 4.3 Portfolio Builder (sections, cases, order, design settings, live preview, autosave). P0.
+- [ ] 4.4 Draft encryption + autosave. P0.
+
+## Phase 5: Publication
+- [ ] 5.1 Publish function + immutable versions + atomic pointer. P0. **Opus** review. AC: failed publish keeps old version.
+- [ ] 5.2 Sharing modes, `openPortfolio` with proof + signed URLs, revoke/regenerate. P0. **Opus**. AC: password bypass + revoked-link tests.
+- [ ] 5.3 Viewer with StPageFlip (reused), lazy decrypt, reduced motion, TOC, fullscreen. P0. Dep 1.5.
+- [ ] 5.4 Before/After slider, zoom, side-by-side. P1.
+- [ ] 5.5 Custom slugs. P1. 5.6 QR (PNG/SVG). P1. 5.7 Embed. P2. 5.8 PDF export (owner only). P1.
+
+## Phase 6: Commercial
+- [ ] 6.1 PayPal subscriptions + verified idempotent webhooks (sandbox). P0. **Opus** review. Dep B4.
+- [ ] 6.2 Expiry/downgrade logic. P0.
+- [ ] 6.3 Analytics (batched, aggregated, rate-limited). P1.
+- [ ] 6.4 Admin dashboard (custom claims, audit log, no clinical access). P1.
+- [ ] 6.5 Landing page with synthetic demo. P1.
+- [ ] 6.6 Legal pages + acceptance. P1. Haiku for templates; lawyer review is a launch gate.
+
+## Phase 7: Hardening (Opus for audits)
+- [ ] 7.1 All spec §43 acceptance tests automated. 7.2 Security + encryption audit. 7.3 Performance + mobile viewer. 7.4 Accessibility. 7.5 Docs and launch checklist.
