@@ -153,5 +153,7 @@ export const deletePortfolio = onCall(opts, async req => {
     tx.delete(ref);
     tx.set(db.doc(`usage/${uid}`), { portfolios: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
+  // Its view counts go with it.
+  await db.recursiveDelete(db.collection(`analytics/${pid}/days`)).catch(() => undefined);
   return { ok: true };
 });

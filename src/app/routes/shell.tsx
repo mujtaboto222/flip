@@ -11,6 +11,7 @@ import { ProfileEditor } from './profile';
 import { CaseBuilder, CaseLibrary } from './cases';
 import { PortfolioBuilder, PortfolioList } from './portfolios';
 import { createCase } from '../lib/cases';
+import { Analytics, totalOpens } from './analytics';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const NAV: [string, string][] = [
@@ -45,6 +46,7 @@ export function Shell({ session }: { session: SignedIn }) {
           : page === 'Case Library' ? <CaseLibrary session={session} />
           : portfolioId ? <PortfolioBuilder key={portfolioId} session={session} portfolioId={portfolioId} />
           : page === 'My Portfolios' ? <PortfolioList session={session} />
+          : page === 'Analytics' ? <Analytics uid={session.user.uid} />
           : <NotBuilt title={page} />}
       </main>
     </div>
@@ -52,7 +54,6 @@ export function Shell({ session }: { session: SignedIn }) {
 }
 
 const PHASE: Record<string, string> = {
-Analytics: 'Analytics arrive in Phase 6.',
   Templates: 'Specialty templates arrive in Phase 4.', Subscription: 'Plans and PayPal billing arrive in Phase 6.',
 };
 function NotBuilt({ title }: { title: string }) {
@@ -65,6 +66,8 @@ function NotBuilt({ title }: { title: string }) {
 function Overview({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
   const [stats, setStats] = useState<{ portfolios: number; cases: number; plan: string; storage: number } | null>(null);
+  const [opens, setOpens] = useState<number | null>(null);
+  useEffect(() => { let live = true; totalOpens(uid).then(n => live && setOpens(n), () => undefined); return () => { live = false; }; }, [uid]);
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false), [addError, setAddError] = useState<string | null>(null);
   useEffect(() => {
@@ -93,10 +96,11 @@ function Overview({ session }: { session: SignedIn }) {
       }}>{adding ? 'Creating…' : 'Add case'}</button>
       <button className="btn primary" onClick={() => navigate('/app/portfolios')}>Create portfolio</button>
     </header>
-    <div className="grid-4">
+    <div className="grid-4 grid-5">
       <div className="card stat"><p className="eyebrow">Portfolios</p><p className="n">{stats?.portfolios ?? '–'}</p></div>
       <div className="card stat"><p className="eyebrow">Clinical cases</p><p className="n">{stats?.cases ?? '–'}</p></div>
       <div className="card stat"><p className="eyebrow">Storage used</p><p className="n">{stats ? (stats.storage / 1048576).toFixed(1) : '–'}<span className="small muted"> MB</span></p></div>
+      <div className="card stat"><p className="eyebrow">Opens, 30 days</p><p className="n">{opens ?? '–'}</p></div>
       <div className="card stat"><p className="eyebrow">Plan</p><p className="n">{plan}</p></div>
     </div>
     {addError && <p className="notice error" role="alert" style={{ marginTop: 16 }}>{addError}</p>}

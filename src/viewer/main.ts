@@ -11,6 +11,7 @@ import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publ
 import { showBook, type PhotoSource } from './book';
 import { attachZoom } from './zoom';
 import { bookZoom } from './book-zoom';
+import { deviceKind, seePages, startVisit } from './visit';
 import './book.css';
 import './viewer.css';
 
@@ -30,7 +31,10 @@ const embedded = (() => { try { return window.top !== window.self; } catch { ret
 if (embedded) document.documentElement.classList.add('embedded');
 const slug = location.pathname.match(/^\/p\/([a-z0-9-]{3,40})\/?$/)?.[1] ?? '';
 
-type Opened = { pid: string; vid: string; mode: string; wrappedVK: string; manifestUrl: string; watermark: boolean; publicSecret?: string };
+type Opened = { pid: string; vid: string; mode: string; wrappedVK: string; manifestUrl: string; watermark: boolean; publicSecret?: string; viewToken?: string };
+const projectId = FIREBASE_PROJECTS[target].projectId;
+const viewEndUrl = env.VITE_USE_EMULATORS === 'true' ? `http://127.0.0.1:5001/${projectId}/europe-west1/viewEnd` : `https://europe-west1-${projectId}.cloudfunctions.net/viewEnd`;
+const device = deviceKind();
 type First = { mode: string; needsPassword?: boolean; pwSalt?: string } & Partial<Opened>;
 
 function message(title: string, detail = '') {
@@ -108,7 +112,7 @@ async function start() {
   message('Opening portfolio…');
   const open = httpsCallable<unknown, First>(functions, 'openPortfolio');
   let first: First;
-  try { first = (await open({ slug, embedded })).data; } catch (e) {
+  try { first = (await open({ slug, embedded, device })).data; } catch (e) {
     const { code, msg } = fnError(e);
     if (embedded && code === 'permission-denied') return message('This portfolio cannot be shown here.', 'Open it directly from its link instead.');
     return message(code === 'not-found' ? 'This portfolio is not available.' : 'This portfolio could not be opened.', code === 'not-found' ? 'The link may have been withdrawn by its owner.' : msg);
@@ -126,7 +130,7 @@ async function start() {
         const password = first.needsPassword ? await askPassword(error) : undefined;
         if (first.needsPassword) message('Opening portfolio…');
         keys = await deriveShareKeys(linkSecret, password !== undefined ? { value: password, salt: first.pwSalt! } : undefined);
-        opened = (await open({ slug, proof: keys.accessProof, embedded })).data as Opened;
+        opened = (await open({ slug, proof: keys.accessProof, embedded, device })).data as Opened;
         break;
       } catch (e) {
         const { code, msg } = fnError(e);
@@ -144,6 +148,7 @@ async function start() {
     return message('This portfolio could not be opened.', 'Reload the page to try again.');
   }
   document.title = m.title || 'Portfolio';
+  startVisit(opened.viewToken, viewEndUrl);
   render(m, photoSource(m, keys.psk, opened.mode === 'public' ? undefined : keys.accessProof), opened.watermark ? BRAND.watermark : null);
 }
 
@@ -183,6 +188,7 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
     const portrait = b.book.getOrientation() === 'portrait';
     // Same numbers as the page footers: the cover is unnumbered, inside pages count from 1.
     const last = b.count - 1;
+    seePages(portrait || i === 0 || i >= last ? [i] : [i, i + 1], i + (portrait ? 1 : 2) >= last);
     count.textContent = i === 0 ? `Cover · ${last} pages` : i >= last ? 'Back cover' : portrait || i + 1 >= last ? `${i} / ${last - 1}` : `${i}–${i + 1} / ${last - 1}`;
   });
   root.querySelector('.prev')!.addEventListener('click', () => b.prev());

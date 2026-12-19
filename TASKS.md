@@ -50,7 +50,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 ## Phase 6: Commercial
 - [ ] 6.1 PayPal subscriptions + verified idempotent webhooks (sandbox). P0. **Opus** review. Dep B4.
 - [ ] 6.2 Expiry/downgrade logic. P0.
-- [ ] 6.3 Analytics (batched, aggregated, rate-limited). P1.
+- [x] 6.3 Analytics: opens and unique visitors counted server-side in openPortfolio (visitor = salted daily hash, only as an expiring marker id; TTL on analyticsSeen.expireAt); time, pages and read-to-end sent once per visit by sendBeacon to viewEnd with a signed single-use token. Daily counters in analytics/{pid}/days; Analytics page (7/30/90 days) + Overview card. Per-plan gating left for the pricing step.
 - [ ] 6.4 Admin dashboard (custom claims, audit log, no clinical access). P1.
 - [ ] 6.5 Landing page with synthetic demo. P1.
 - [ ] 6.6 Legal pages + acceptance. P1. Haiku for templates; lawyer review is a launch gate.

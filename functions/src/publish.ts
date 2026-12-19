@@ -8,6 +8,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { caller, obj, opts, planFor } from './limits.js';
 import { effectivePlanId, mergePlan } from './plans.js';
+import { countOpen } from './analytics.js';
 
 const ID = /^[A-Za-z0-9]{20}$/;
 const B64URL = (min: number, max: number) => new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`);
@@ -175,7 +176,10 @@ export const openPortfolio = onCall(opts, async req => {
     return share.mode === 'password' ? { mode: share.mode, needsPassword: true, pwSalt: share.pwSalt } : { mode: share.mode, needsPassword: false };
   }
   await checkProof(req, pid, share, d.proof);
+  // Counting must never stop the book from opening.
+  const viewToken = await countOpen(pid, req.rawRequest?.ip, d.device, d.embedded === true).catch(() => undefined);
   return {
+    ...(viewToken ? { viewToken } : {}),
     pid, vid: share.activeVersion, mode: share.mode, wrappedVK: share.wrappedVK,
     ...(share.mode === 'public' ? { publicSecret: share.publicSecret } : {}),
     manifestUrl: await signed(share.manifestPath),
