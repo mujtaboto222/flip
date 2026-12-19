@@ -1,17 +1,18 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19)
-Phase 1 done. Phase 2 started: scaffold builds (Vite React builder + viewer entry, Functions TS, emulators), Firestore/Storage rules with 19 emulator tests (18 pass).
-Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio.
-Dev project services: Firestore (default, europe-west1, production-mode deny-all), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (config in .env.development), $10/month budget alert (50/90/100%).
-Our firestore.rules and storage.rules are live on dental-portfolio-dev (published 2026-12-19 via console; Storage granted the cross-service Firestore read role). Firestore indexes not yet deployed (only needed once list queries exist): run `npx firebase deploy --only firestore:indexes` from the PC folder (firebase CLI is signed in there).
-Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 design system.
+Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 next (vault setup UI, device key, image pipeline, encrypted upload, Photo Organizer, Case Builder).
+Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio. The PC copy is behind (last synced at the crypto commit); newer commits are in project files `portfolio-platform/dental-portfolio.bundle`.
+Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
+Rules: firestore.rules (incl. profile field allow-list) and storage.rules are live on dental-portfolio-dev (published via console 2026-12-19). Functions and indexes are not deployed yet.
+Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 portfolio / 5 cases / 1 GB, Basic 3 / 30 / 10 GB, Pro 10 / 150 / 50 GB, Premium 50 / 1000 / 200 GB.
 
 ## How to run
 - `npm install` then `cd functions && npm install`.
 - `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
 
 ## Known issues
+- Fixed 2026-12-19: Functions were registering in us-central1 because ES imports run before `setGlobalOptions` in index.ts. Region now set in `functions/src/options.ts` (imported first) and on each function; the emulator test confirms europe-west1.
 - Fixed 2026-12-19: Storage `create` rules did not block overwriting an existing object; added `resource == null`. Covered by the immutability test.
 - The Storage rules live on dev already include this fix.
 - Google sign-in support email on the dev project is the owner's personal Gmail (only option). Use a brand/support address on the production project.
@@ -32,6 +33,7 @@ Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 desi
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 2.9 plan limits: create/delete case and portfolio callables with transactional usage counters; firestore profile rule republished to dev. Tests: 29 unit + 24 emulator passing.
 - 2026-12-19: 2.8 Professional profile editor (all sections, sanitized URLs and phone, rules allow only known fields). Tests: 26 unit + 21 emulator passing. Firestore rules change needs redeploy to dev.
 - 2026-12-19: Phase 2 UI: design system, router, sign-in/up, email verification, password reset, onboarding (specialty + profile basics), app shell with 8 sections, overview stats, settings (sign out, delete account), desktop-only gate. Tests: 23 unit + 20 emulator (rules + onboarding integration), all passing.
 - 2026-12-19: Crypto module src/crypto with 18 passing unit tests.

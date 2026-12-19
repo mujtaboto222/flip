@@ -3,5 +3,6 @@
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
     "outDir": "lib", "rootDir": "src", "strict": true, "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }
