@@ -132,7 +132,8 @@ export function demoBook(): { manifest: Manifest; photos: PhotoSource } {
       duration: '7 months', outcome: 'Gap closed; stable at the review visit (illustrative).',
     }, [photo('frontal', false, 21, true), photo('opg', false, 22)], [photo('frontal', true, 21, true), photo('opg', true, 22)]),
   ];
-  const draft = { ...newDraft('flexible', 'Orthodontic portfolio'), subtitle: 'A sample book with invented cases and illustrations' };
+  const base = newDraft('flexible', 'Orthodontic portfolio');
+  const draft = { ...base, design: { ...base.design, cover: 'plain' as const }, subtitle: 'A sample book with invented cases and illustrations' };
   const profile: Profile = {
     ...emptyProfile(), fullName: 'Dr Sam Example', title: 'Orthodontist (sample profile)', specialty: 'Orthodontics',
     bio: 'This is a made-up dentist for the demonstration book. Your own book shows your profile, your cases and your photographs, encrypted on your computer before upload.',

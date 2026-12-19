@@ -14,7 +14,7 @@ describe('portfolio drafts', () => {
       design: { cover: 'neon' as never, accent: 'javascript:alert(1)', captions: false, layout: 'text' } }, 'flexible');
     expect(d.sections.map(s => s.kind)).toEqual(['about']);
     expect(d.cases).toHaveLength(1);
-    expect(d.design).toEqual({ cover: 'linen', accent: '#1f3b2d', captions: false, layout: 'text' });
+    expect(d.design).toEqual({ cover: 'linen', accent: '#c93c00', captions: false, layout: 'text' });
   });
   it('seals and opens bound to the portfolio id', async () => {
     const mk = await newMasterKey(), pdk = await newContentKey();

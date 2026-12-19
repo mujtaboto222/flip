@@ -23,7 +23,8 @@ export interface Section { id: string; kind: SectionKind; enabled: boolean; titl
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
 export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' }
-export const ACCENTS = ['#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
+// First = the brand's red orange (darker shade, readable as text on white); new portfolios start with it.
+export const ACCENTS = ['#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
 export interface PortfolioCase { caseId: string; override: CaseOverride }
 export interface PortfolioDraft {

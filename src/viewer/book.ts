@@ -37,6 +37,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   // the pages still to read (right) and already read (left), so the book looks like a real, bound book.
   const vol = document.createElement('div');
   vol.className = 'volume';
+  vol.style.setProperty('--accent', m.design.accent);   // the board sits beside the holder, so it needs the accent too
   vol.setAttribute('aria-hidden', 'true');
   vol.innerHTML = '<div class="board"></div><div class="stack l"></div><div class="stack r"></div>';
   holder.before(vol);
