@@ -61,6 +61,7 @@ async function inUse(db: Firestore, ownerId: string): Promise<Set<string>> {
 export async function sweep(now = Date.now(), max = 500): Promise<{ removed: number; kept: number; freedBytes: number }> {
   const db = getFirestore(), bucket = getStorage().bucket();
   const due = await db.collection('gcQueue').where('at', '<', Timestamp.fromMillis(now - GRACE_MS)).orderBy('at').limit(max).get();
+  // In-use sets are cached per owner for this run; a case saved meanwhile is covered by the 7-day grace.
   const byOwner = new Map<string, Set<string>>();
   let removed = 0, kept = 0, freedBytes = 0;
   for (const q of due.docs) {
