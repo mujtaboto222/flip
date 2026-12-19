@@ -174,3 +174,15 @@ describe('case text beside the photos (magazine layout)', () => {
     checkPage(above.cells, 60);
   });
 });
+
+describe('even sizes', () => {
+  it('gives every photo on a page the same height', () => {
+    for (const n of [3, 5, 8, 10]) {
+      const c = caseWith([photos(n), photos(n)]);
+      for (const p of layoutCase(c, 'Orthodontics', 0, 'even')) if (p.kind === 'photos') {
+        const hs = p.cells.map(x => x.h);
+        expect(Math.max(...hs) - Math.min(...hs)).toBeLessThan(1);
+      }
+    }
+  });
+});
