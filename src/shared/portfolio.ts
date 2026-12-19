@@ -22,7 +22,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' }
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even' }
 // First = the brand's text blue (owner, 2026-12-20); new portfolios start with it. Then the brand's red orange.
 export const ACCENTS = ['#257de0', '#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
@@ -69,7 +69,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
-      layout: design.layout === 'image' ? 'image' : 'text',
+      layout: design.layout === 'image' || design.layout === 'even' ? design.layout : 'text',
     },
   };
 }

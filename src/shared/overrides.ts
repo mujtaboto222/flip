@@ -26,7 +26,7 @@ export interface CaseOverride {
   replacements?: Record<string, string>;  // master asset id → asset id used only in this portfolio
   crops?: Record<string, Crop>;           // keyed by master asset id
   edits?: Record<string, PhotoEdit | null>; // photo edits for this portfolio only (null = none), by master asset id
-  layoutId?: string;                     // 'text' | 'image': this case's layout, else the portfolio's
+  layoutId?: string;                     // 'text' | 'image' | 'even': this case's layout, else the portfolio's
   textAt?: 'above' | 'below';            // case text above or below the photos
   swaps?: [string, string][];            // photo places swapped in the book, by master asset id, in order
   pairs?: [string | null, string | null][];  // the dentist's Before/After arrangement, by master asset id
@@ -184,7 +184,7 @@ function clean(ov: CaseOverride): CaseOverride {
     const e = Object.fromEntries(Object.entries(ov.edits).map(([k, v]) => [k, v === null ? null : cleanEdit(v) ?? null] as const));
     if (nonEmpty(e)) out.edits = e;
   }
-  if (ov.layoutId === 'text' || ov.layoutId === 'image') out.layoutId = ov.layoutId;
+  if (ov.layoutId === 'text' || ov.layoutId === 'image' || ov.layoutId === 'even') out.layoutId = ov.layoutId;
   if (ov.textAt === 'above') out.textAt = 'above';
   if (ov.swaps?.length) out.swaps = ov.swaps;
   if (ov.pairs?.length) out.pairs = ov.pairs;

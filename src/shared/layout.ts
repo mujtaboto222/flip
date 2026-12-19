@@ -115,7 +115,10 @@ function balance(rows: Item[][], k: number, fits: (rs: Item[][]) => boolean): It
   return out;
 }
 
-function place(rows: Item[][], cap = 0.6, room = BOX.h): Cell[] {
+function place(rows: Item[][], cap = 0.6, room = BOX.h, uniform = false): Cell[] {
+  // Uniform: every row as tall as the shortest justified row, so all photos come out about one size
+  // (rows with fewer photos are centred instead of stretched to the full width).
+  if (uniform) cap = Math.min(cap, ...rows.map(r => rowHeight(r) / BOX.h));
   const natural = stackHeight(rows, 1, cap);
   const scale = Math.min(1, (room - PAGE.gap * (rows.length - 1)) / (natural - PAGE.gap * (rows.length - 1)));
   const total = stackHeight(rows, scale, cap);
@@ -140,13 +143,17 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * How a case's spread is set:
  *  - 'text'  (text optimized): the case text sits on the photo spread; photos shrink as needed to make room.
  *  - 'image' (image optimized): photos as large as the page allows; the text gets its own page after them.
+ *  - 'even'  (even sizes): like text optimized, but the photos are kept close to one size (no single big photo).
  * Either way, a page without text gets the arrangement that gives the photos the most room.
  */
-export type LayoutMode = 'text' | 'image';
+export type LayoutMode = 'text' | 'image' | 'even';
 export const LAYOUT_MODES: [LayoutMode, string, string][] = [
   ['text', 'Text optimized', 'Case text sits beside the photos on the same spread, like a magazine; photos make room.'],
   ['image', 'Image optimized', 'Photos as large as the page allows; the case text follows on its own page.'],
+  ['even', 'Even sizes', 'Photos kept close to one size, spread evenly over the page; the case text sits beside them.'],
 ];
+
+export const isLayoutMode = (x: unknown): x is LayoutMode => x === 'text' || x === 'image' || x === 'even';
 
 const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p.assetId, label: p.label, group: p.group, aspect: aspectOf(p), crop: p.crop, ...(p.edit ? { edit: p.edit } : {}) }));
 
@@ -158,24 +165,25 @@ const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p
  */
 export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0, portfolioMode: LayoutMode = 'text'): Page[] {
   const t = templateFor(specialty);
-  const mode: LayoutMode = c.layoutId === 'image' || c.layoutId === 'text' ? c.layoutId : portfolioMode;
+  const mode: LayoutMode = isLayoutMode(c.layoutId) ? c.layoutId : portfolioMode;
+  const even = mode === 'even';
   const cap = mode === 'image' ? 0.78 : 0.6;
   const pages: Page[] = [];
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
 
   // Room the photos of the first spread get once the case text sits beside them: rows are chosen for that room.
-  const fields = mode === 'text' ? CASE_TEXT.filter(k => c.text[k]?.trim()) : [];
+  const fields = mode !== 'image' ? CASE_TEXT.filter(k => c.text[k]?.trim()) : [];
   const paired = !!(t.beforeAfter && first && last && first !== last);
   const want = paired ? [fields.filter(k => k === 'summary' || k === 'diagnosis' || k === 'treatment'), fields.filter(k => k === 'duration' || k === 'outcome')] : [fields];
   const textH = Math.max(0, ...want.map(w => w.length ? textHeight(c.text, w, BOX.w).h + M.gap : 0));
   const room = textH ? Math.max(BOX.h * (1 - 0.45), BOX.h - M.headClear - textH) : BOX.h;
   if (paired && first && last) {
-    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap, room));
+    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap, room, even));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
-    for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex, cap));
+    for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex, cap, BOX.h, even));
   } else {
-    stages.forEach((s, i) => pages.push(...stagePages(t, s, caseIndex, cap, i ? BOX.h : room)));
+    stages.forEach((s, i) => pages.push(...stagePages(t, s, caseIndex, cap, i ? BOX.h : room, even)));
   }
   // The case title heads its first photo page (both pages of a Before/After pair, so they stay alike).
   const firstPhotos = pages[0];
@@ -376,14 +384,14 @@ function slotKeys(ps: ResolvedPhoto[]): Map<string, ResolvedPhoto> {
 /** Most places that still fit one page: a case's Before/After comparison stays on one spread. */
 const ONE_SPREAD = 20;
 
-function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number, cap = 0.6, room = BOX.h): Page[] {
+function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number, cap = 0.6, room = BOX.h, even = false): Page[] {
   // Each place takes a shape between its Before and After photos (so neither shrinks much). The place number rides in assetId.
   const slots: Item[] = rows.map(([a, b], i) => {
     const it = items([(a ?? b)!])[0]!;
     const aspect = a && b ? Math.sqrt(aspectOf(a) * aspectOf(b)) : it.aspect;
     return { ...it, aspect, assetId: String(i) };
   });
-  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots, cap, room)];
+  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots, cap, room, even)];
   const out: Page[] = [];
   geometry.forEach((cells, i) => {
     const side = (stage: Stage, s: 0 | 1, pair: 'before' | 'after'): Page => ({
@@ -405,7 +413,7 @@ function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], ca
  * full width. Order is kept. Joining photos of different kinds costs a little, so kinds stay together when
  * the room is about the same.
  */
-function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h): Cell[] {
+function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h, even = false): Cell[] {
   const segs = toRows({ ...t, maxPerRow: Math.min(t.maxPerRow, 4) }, slots);
   // Each template row may also be cut into shorter rows of even height.
   const splits = segs.map(seg => Array.from({ length: seg.length }, (_, k) => splitEven(seg, k + 1)));
@@ -414,7 +422,7 @@ function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h): Cell[] {
     if (tries > 50000) return;
     if (i === segs.length) {
       tries++;
-      const cells = place(rows, cap, room), s = cells.reduce((n, c) => n + Math.sqrt(c.w * c.h), 0) ** 2 * fill(cells) ** 3 * penalty;
+      const cells = place(rows, cap, room, even), s = cells.reduce((n, c) => n + Math.sqrt(c.w * c.h), 0) ** 2 * fill(cells) ** 3 * penalty;
       if (s > score * 1.02 || (s > score * 0.98 && rows.length < best.length)) { best = rows; bestCells = cells; score = Math.max(s, score); }
       return;
     }
@@ -429,7 +437,7 @@ function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h): Cell[] {
     }
   };
   walk(0, [], 1);
-  return room < BOX.h ? place(best, cap) : bestCells;
+  return room < BOX.h ? place(best, cap, BOX.h, even) : bestCells;
 }
 /** How far the widest row reaches across the page (below 1 when the whole stack had to shrink into a column). */
 const fill = (cells: Cell[]) => {
@@ -456,8 +464,8 @@ function splitEven(items: Item[], k: number): Item[][] {
   return out.length === k && out.every(x => x.length) ? out : [items];
 }
 
-function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number, cap = 0.6, room = BOX.h): Page[] {
+function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number, cap = 0.6, room = BOX.h, even = false): Page[] {
   let cells = paginate(t, toRows(t, items(s.photos)));
-  if (cells.length === 1) cells = [onePage(t, items(s.photos), cap, room)];   // one page: the roomiest arrangement
+  if (cells.length === 1) cells = [onePage(t, items(s.photos), cap, room, even)];   // one page: the roomiest arrangement
   return cells.map((c, i) => ({ kind: 'photos', caseIndex, stageId: s.id, title: s.name, part: i + 1, parts: cells.length, cells: c }));
 }
