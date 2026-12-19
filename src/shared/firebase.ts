@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
@@ -12,7 +12,9 @@ const target = (env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv;
 export const app = initializeApp(FIREBASE_PROJECTS[target]);
 startAppCheck(app, target);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// Documents are kept in this browser's cache (IndexedDB), so the library and cases open from disk first.
+// Case content and keys are encrypted before they reach Firestore, so the cache holds ciphertext too.
+export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 export const storage = getStorage(app);
 export const functions = getFunctions(app, 'europe-west1');
 

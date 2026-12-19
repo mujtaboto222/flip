@@ -50,8 +50,14 @@ export async function uploadEncrypted(
 }
 
 /** Download and decrypt one size of a photo. */
-export async function readEncrypted(deps: Pick<Deps, 'storage'>, uid: string, assetId: string, record: Pick<AssetRecord, 'wrappedDEK'>, masterKey: CryptoKey, v: VariantName): Promise<Uint8Array> {
+export async function readEncrypted(deps: Pick<Deps, 'storage'>, uid: string, assetId: string, record: Pick<AssetRecord, 'wrappedDEK'>, masterKey: CryptoKey, v: VariantName,
+  cache?: { get(key: string): Promise<Uint8Array | null>; put(key: string, bytes: Uint8Array): Promise<void> }): Promise<Uint8Array> {
   const dek = await unwrapContent(fromB64url(record.wrappedDEK), masterKey, dekLabel(assetId));
-  const sealed = new Uint8Array(await getBytes(ref(deps.storage, assetPath(uid, assetId, v))));
+  const path = assetPath(uid, assetId, v);
+  let sealed = await cache?.get(path).catch(() => null) ?? null;
+  if (!sealed) {
+    sealed = new Uint8Array(await getBytes(ref(deps.storage, path)));
+    void cache?.put(path, sealed).catch(() => undefined);
+  }
   return open(dek, sealed, blobLabel(assetId, v));
 }

@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../shared/firebase';
+import { clearSealedCache } from './cases';
 import { forgetDevice } from '../../crypto/device';
 
 export type Session =
@@ -50,6 +51,7 @@ export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.t
 export async function signOutNow() {
   const uid = auth.currentUser?.uid;
   if (uid) await forgetDevice(uid).catch(() => undefined);
+  await clearSealedCache().catch(() => undefined);
   await signOut(auth);
 }
 

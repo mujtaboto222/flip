@@ -1,6 +1,6 @@
 // App-side case and photo helpers: bind the shared modules to this app's Firebase instances and the
 // unlocked master key, and keep decrypted thumbnails as blob: URLs for this session only.
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocFromCache, getDocs, getDocsFromCache, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, storage } from '../../shared/firebase';
 import { readEncrypted, uploadEncrypted, type AssetRecord, type VariantName } from '../../shared/assets';
@@ -17,8 +17,10 @@ const asRow = (id: string, d: Record<string, unknown>): CaseRow => ({
   enc: String(d.enc ?? ''), wrappedCK: String(d.wrappedCK ?? ''),
 });
 
-export async function listCases(uid: string): Promise<{ row: CaseRow; content: CaseContent | null }[]> {
-  const snap = await getDocs(query(collection(db, 'cases'), where('ownerId', '==', uid)));
+/** Cases from the server; with fromCache, what this browser already has (instant, may be slightly old). */
+export async function listCases(uid: string, fromCache = false): Promise<{ row: CaseRow; content: CaseContent | null }[]> {
+  const q = query(collection(db, 'cases'), where('ownerId', '==', uid));
+  const snap = await (fromCache ? getDocsFromCache(q) : getDocs(q));
   const mk = masterKey();
   return Promise.all(snap.docs.map(async d => {
     const row = asRow(d.id, d.data());
@@ -31,6 +33,7 @@ export async function loadCase(caseId: string) {
   const snap = await getDoc(doc(db, 'cases', caseId));
   if (!snap.exists()) throw new Error('not-found');
   const row = asRow(snap.id, snap.data());
+  if (auth.currentUser) prefetchRecords(auth.currentUser.uid, row.assetIds);
   const { ck, content } = await openCase(row, caseId, masterKey());
   return { row, ck, content };
 }
@@ -93,11 +96,31 @@ const urls = new Map<string, Promise<string>>();
 function record(assetId: string) {
   let r = records.get(assetId);
   if (!r) {
-    r = getDoc(doc(db, 'assets', assetId)).then(s => { if (!s.exists()) throw new Error('missing'); return s.data() as AssetRecord; });
+    // Asset records never change once written, so the browser's copy is as good as the server's.
+    const ref = doc(db, 'assets', assetId);
+    r = getDocFromCache(ref).catch(() => getDoc(ref)).then(s => { if (!s.exists()) throw new Error('missing'); return s.data() as AssetRecord; });
     records.set(assetId, r);
     r.catch(() => records.delete(assetId));
   }
   return r;
+}
+
+/**
+ * Fetch the records of many photos in a few batched queries (30 ids each) instead of one request per photo.
+ * Call it as soon as a case's photo list is known, before the thumbnails ask for their records one by one.
+ */
+export function prefetchRecords(uid: string, assetIds: string[]) {
+  const todo = [...new Set(assetIds)].filter(id => !records.has(id));
+  for (let i = 0; i < todo.length; i += 30) {
+    const ids = todo.slice(i, i + 30);
+    const batch = getDocs(query(collection(db, 'assets'), where('ownerId', '==', uid), where(documentId(), 'in', ids)))
+      .then(snap => new Map(snap.docs.map(d => [d.id, d.data() as AssetRecord])));
+    for (const id of ids) {
+      const r = batch.then(m => { const rec = m.get(id); if (!rec) throw new Error('missing'); return rec; });
+      records.set(id, r);
+      r.catch(() => records.delete(id));
+    }
+  }
 }
 
 export function imageUrl(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<string> {
@@ -105,13 +128,30 @@ export function imageUrl(uid: string, assetId: string, v: VariantName = 'thumb')
   let u = urls.get(key);
   if (!u) {
     u = record(assetId)
-      .then(rec => readEncrypted({ storage }, uid, assetId, rec, masterKey(), v))
+      .then(rec => readEncrypted({ storage }, uid, assetId, rec, masterKey(), v, v === 'original' ? undefined : sealedCache))
       .then(bytes => URL.createObjectURL(new Blob([bytes as BlobPart])));
     urls.set(key, u);
     u.catch(() => urls.delete(key));
   }
   return u;
 }
+
+// Encrypted photo bytes kept in this browser (Cache Storage), so photos seen before open without downloading.
+// They stay encrypted at rest and are decrypted only in memory; photos never change once uploaded.
+const CACHE = 'folio-sealed-v1';
+const sealedCache = {
+  async get(path: string) {
+    if (typeof caches === 'undefined') return null;
+    const r = await (await caches.open(CACHE)).match(`/__sealed/${path}`);
+    return r ? new Uint8Array(await r.arrayBuffer()) : null;
+  },
+  async put(path: string, bytes: Uint8Array) {
+    if (typeof caches === 'undefined') return;
+    await (await caches.open(CACHE)).put(`/__sealed/${path}`, new Response(bytes as BlobPart, { headers: { 'Content-Type': 'application/octet-stream' } }));
+  },
+};
+/** Forget this browser's encrypted photo copies (sign-out). */
+export const clearSealedCache = () => typeof caches === 'undefined' ? Promise.resolve(false) : caches.delete(CACHE);
 
 export function clearImageCache() {
   for (const u of urls.values()) void u.then(URL.revokeObjectURL, () => undefined);

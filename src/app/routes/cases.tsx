@@ -36,7 +36,13 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const reload = useCallback(() => listCases(uid).then(setItems, () => setError('Could not load your cases. Check your connection.')), [uid]);
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    // Show what this browser already has at once, then the server's up-to-date list.
+    let live = true;
+    listCases(uid, true).then(r => { if (live && r.length) setItems(cur => cur ?? r); }, () => undefined);
+    void reload();
+    return () => { live = false; };
+  }, [reload, uid]);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
