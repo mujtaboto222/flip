@@ -85,3 +85,12 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 /* Desktop-only gate for the builder */
 .desktop-only { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; }
 .desktop-only > div { max-width: 340px; --gap: 14px; }
+
+/* Vault setup and unlock */
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: var(--step--1); cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; }
+.recovery-key { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; letter-spacing: .08em; user-select: all; }
+.recovery-key span { display: flex; align-items: baseline; gap: 6px; }
+.recovery-key small { font-size: 10px; color: var(--ink-3); min-width: 14px; letter-spacing: 0; }

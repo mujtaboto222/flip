@@ -59,3 +59,32 @@ describe('profile rules', () => {
     await expect(setDoc(doc(db, 'profiles', user.uid), { fullName: 'x', role: 'admin', updatedAt: serverTimestamp() })).rejects.toThrow();
   }, 30000);
 });
+
+describe('vault record', () => {
+  it('saves only wrapped keys, reopens on a new device, and the vault id cannot be swapped', async () => {
+    const auth = getAuth(app), db = getFirestore(app);
+    const email = `vault${Date.now()}@example.com`;
+    const { user } = await createUserWithEmailAndPassword(auth, email, 'smile-2026-portfolio');
+    await sendEmailVerification(user);
+    await verifyViaEmulator(email);
+    await user.reload(); await user.getIdToken(true);
+
+    const { createVault, unlockWithPassphrase, unlockWithRecovery, newContentKey, wrap, unwrapContent } = await import('../../src/crypto');
+    const v = await createVault('copper lantern orbit maple');
+    const ref = doc(db, 'users', user.uid, 'private', 'keys');
+    await setDoc(ref, { ...v.record, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+
+    // "New device": only what the server holds, plus the passphrase or the recovery key.
+    const stored = (await getDoc(ref)).data()!;
+    expect(JSON.stringify(stored)).not.toContain(v.recoveryKey);
+    const ck = await newContentKey();
+    const blob = await wrap(ck, v.masterKey, 'case|x');
+    const byPass = await unlockWithPassphrase(stored as never, 'copper lantern orbit maple');
+    const byRecovery = await unlockWithRecovery(stored as never, v.recoveryKey);
+    await expect(unwrapContent(blob, byPass, 'case|x')).resolves.toBeTruthy();
+    await expect(unwrapContent(blob, byRecovery, 'case|x')).resolves.toBeTruthy();
+    await expect(unlockWithPassphrase(stored as never, 'wrong passphrase here')).rejects.toThrow('Wrong key');
+
+    await expect(updateDoc(ref, { keyCheck: 'other', updatedAt: serverTimestamp() })).rejects.toThrow();
+  }, 30000);
+});

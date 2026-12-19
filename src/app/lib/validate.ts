@@ -7,6 +7,16 @@ export function passwordProblem(pw: string): string | null {
   return null;
 }
 
+/** Vault passphrase: protects clinical content, so stricter than the account password. */
+export function passphraseProblem(p: string, email?: string | null): string | null {
+  const t = p.normalize('NFKC');
+  if (t.length < 12) return 'Use at least 12 characters. A few unrelated words work well.';
+  if (new Set(t.toLowerCase()).size < 6) return 'Use more varied characters.';
+  const local = email?.split('@')[0]?.toLowerCase();
+  if (local && local.length >= 4 && t.toLowerCase().includes(local)) return 'Do not include your email address.';
+  return null;
+}
+
 export const cleanText = (s: string, max: number) => s.replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Firebase Auth error codes → calm, specific messages. Never echo raw server text. */

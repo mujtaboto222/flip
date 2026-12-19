@@ -4,6 +4,7 @@ import { db } from '../../shared/firebase';
 import { BRAND } from '../../shared/config';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
+import { lockVault } from '../lib/vault';
 import { authMessage } from '../lib/validate';
 import { ProfileEditor } from './profile';
 
@@ -103,8 +104,13 @@ function Settings({ session }: { session: SignedIn }) {
         <div><button className="btn" onClick={() => signOutNow()}>Sign out</button></div>
       </div>
       <div className="card stack">
+        <h3>Encryption</h3>
+        <p className="small muted">Your cases are unlocked on this computer. Lock them when you step away; you will need your passphrase or recovery key to unlock again.</p>
+        <div><button className="btn" onClick={() => void lockVault(session.user.uid, true)}>Lock and forget this computer</button></div>
+      </div>
+      <div className="card stack">
         <h3>Delete account</h3>
-        <p className="small muted">Deletes your sign-in. Cases, images and portfolios are removed by the platform's clean-up process; published links stop working.</p>
+        <p className="small muted">Deletes your sign-in. In this development build, stored cases and images are not yet removed automatically; that clean-up arrives with account management (Phase 6).</p>
         {!confirming ? <div><button className="btn danger" onClick={() => setConfirming(true)}>Delete my account…</button></div> : (
           <div className="stack">
             {!isGoogle && <label className="field"><span>Confirm with your password</span><input className="input" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></label>}

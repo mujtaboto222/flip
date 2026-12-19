@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authMessage, cleanText, isEmail, passwordProblem } from './validate';
+import { authMessage, cleanText, isEmail, passwordProblem, passphraseProblem } from './validate';
 
 describe('validation', () => {
   it('emails', () => {
@@ -19,5 +19,14 @@ describe('validation', () => {
   it('auth messages never leak raw codes', () => {
     expect(authMessage('auth/invalid-credential')).not.toContain('auth/');
     expect(authMessage('weird/code')).toBe('Something went wrong. Please try again.');
+  });
+});
+
+describe('passphraseProblem', () => {
+  it('needs length, variety, and no email', () => {
+    expect(passphraseProblem('short words')).toMatch(/12/);
+    expect(passphraseProblem('aaaaaaaaaaaaaaaa')).toMatch(/varied/);
+    expect(passphraseProblem('sara.harbi likes tea', 'sara.harbi@clinic.example')).toMatch(/email/);
+    expect(passphraseProblem('copper lantern orbit maple')).toBeNull();
   });
 });

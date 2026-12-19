@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../shared/firebase';
+import { forgetDevice } from '../../crypto/device';
 
 export type Session =
   | { status: 'loading' }
@@ -45,7 +46,12 @@ export async function signUpEmail(email: string, pw: string) {
 }
 export const resendVerification = () => auth.currentUser ? sendEmailVerification(auth.currentUser, continueUrl()) : Promise.resolve();
 export const sendReset = (email: string) => sendPasswordResetEmail(auth, email.trim(), continueUrl());
-export const signOutNow = () => signOut(auth);
+/** Signing out also forgets this device's remembered vault key, so the next person on this computer cannot open cases. */
+export async function signOutNow() {
+  const uid = auth.currentUser?.uid;
+  if (uid) await forgetDevice(uid).catch(() => undefined);
+  await signOut(auth);
+}
 
 /** Account deletion needs a fresh sign-in. Data clean-up (cases, assets, portfolios) is done by a Function on user deletion (Phase 6). */
 export async function deleteAccount(password?: string) {
