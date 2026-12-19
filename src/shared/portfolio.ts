@@ -47,7 +47,7 @@ export function defaultSections(type: PortfolioType): Section[] {
 }
 
 export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
-  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'text' } };
+  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'even' } };
 }
 
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -69,7 +69,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
-      layout: design.layout === 'image' || design.layout === 'even' ? design.layout : 'text',
+      layout: design.layout === 'image' || design.layout === 'text' ? design.layout : 'even',   // Even sizes is the default (owner, 2026-12-20)
     },
   };
 }

@@ -148,9 +148,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  */
 export type LayoutMode = 'text' | 'image' | 'even';
 export const LAYOUT_MODES: [LayoutMode, string, string][] = [
+  ['even', 'Even sizes', 'Photos kept close to one size, spread evenly over the page; the case text sits beside them.'],
   ['text', 'Text optimized', 'Case text sits beside the photos on the same spread, like a magazine; photos make room.'],
   ['image', 'Image optimized', 'Photos as large as the page allows; the case text follows on its own page.'],
-  ['even', 'Even sizes', 'Photos kept close to one size, spread evenly over the page; the case text sits beside them.'],
 ];
 
 export const isLayoutMode = (x: unknown): x is LayoutMode => x === 'text' || x === 'image' || x === 'even';
