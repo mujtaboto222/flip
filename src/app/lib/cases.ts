@@ -113,7 +113,7 @@ const preview = (photo: Processed) => URL.createObjectURL(new Blob([photo.thumb.
 
 /** Turn an uploaded photo clockwise: its original is decrypted here, turned, and uploaded as a new photo. */
 export async function turnPhoto(uid: string, assetId: string, turn: Turn): Promise<{ assetId: string; photo: Processed }> {
-  const original = await (await fetch(await imageUrl(uid, assetId, 'original'))).blob();
+  const original = await imageBlob(uid, assetId, 'original');
   const photo = await processPhoto(original, turn);
   const id = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo));
   urls.set(`${id}|thumb`, Promise.resolve(preview(photo)));
@@ -123,6 +123,7 @@ export async function turnPhoto(uid: string, assetId: string, turn: Turn): Promi
 // Decrypted image URLs, per session. Cleared (and revoked) when the vault locks or the user signs out.
 const records = new Map<string, Promise<AssetRecord>>();
 const urls = new Map<string, Promise<string>>();
+const blobs = new Map<string, Blob>();
 
 function record(assetId: string) {
   let r = records.get(assetId);
@@ -154,13 +155,21 @@ export function prefetchRecords(uid: string, assetIds: string[]) {
   }
 }
 
+/** The decrypted photo itself (the page's security policy does not allow fetching blob: URLs). */
+export async function imageBlob(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<Blob> {
+  await imageUrl(uid, assetId, v);
+  const b = blobs.get(`${assetId}|${v}`);
+  if (!b) throw new Error('unavailable');
+  return b;
+}
+
 export function imageUrl(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<string> {
   const key = `${assetId}|${v}`;
   let u = urls.get(key);
   if (!u) {
     u = record(assetId)
       .then(rec => readEncrypted({ storage }, uid, assetId, rec, masterKey(), v, v === 'original' ? undefined : sealedCache))
-      .then(bytes => URL.createObjectURL(new Blob([bytes as BlobPart])));
+      .then(bytes => { const b = new Blob([bytes as BlobPart]); blobs.set(key, b); return URL.createObjectURL(b); });
     urls.set(key, u);
     u.catch(() => urls.delete(key));
   }
@@ -186,7 +195,7 @@ export const clearSealedCache = () => typeof caches === 'undefined' ? Promise.re
 
 export function clearImageCache() {
   for (const u of urls.values()) void u.then(URL.revokeObjectURL, () => undefined);
-  urls.clear(); records.clear(); opened.clear(); caseList = null;
+  urls.clear(); blobs.clear(); records.clear(); opened.clear(); caseList = null;
 }
 
 onLock.add(clearImageCache);

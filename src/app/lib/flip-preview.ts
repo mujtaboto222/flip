@@ -3,7 +3,7 @@
 import { showBook, type PhotoSource } from '../../viewer/book';
 import '../../viewer/book.css';
 import type { Manifest, ManifestBody } from '../../shared/publish';
-import { imageUrl } from './cases';
+import { imageBlob } from './cases';
 
 export function openFlipPreview(uid: string, body: ManifestBody, assetIds: string[], watermark: string | null): () => void {
   // The viewer only needs to know which photos exist; their keys stay with the owner here.
@@ -32,8 +32,8 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
     async load(ids) {
       const out = new Map<string, Blob>();
       await Promise.all(ids.map(async id => {
-        const url = await imageUrl(uid, id, 'view').catch(() => null);
-        if (url) out.set(id, await (await fetch(url)).blob());
+        const blob = await imageBlob(uid, id, 'view').catch(() => null);
+        if (blob) out.set(id, blob);
       }));
       return out;
     },
