@@ -109,7 +109,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
 
 // ───────────────────────────── Case Builder ─────────────────────────────
 
-interface Upload { key: number; name: string; stageId: string; progress: number; preview?: string; error?: string }
+interface Upload { key: number; name: string; stageId: string; progress: number; preview?: string; error?: string; file: File }
 
 export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: string }) {
   const uid = session.user.uid;
@@ -158,7 +158,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
     for (const file of images) {
       const key = ++uploadSeq.current;
-      setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0 }]);
+      setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0, file }]);
       const set = (p: Partial<Upload>) => setUploads(u => u.map(x => x.key === key ? { ...x, ...p } : x));
       // The organizer sorts the photo and turns it upright (if clearly needed) before it is uploaded.
       let sorted: { label: string; sortedBy: CasePhoto['sortedBy'] } = { label: OTHER, sortedBy: 'none' };
@@ -179,7 +179,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
           editStage(stageId, s => ({ ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) }));
           setUploads(u => u.filter(x => x.key !== key));
         } catch (e) {
-          set({ error: fnMessage(e, (e as Error).message || 'Upload failed.') });
+          set({ error: fnMessage(e, 'Upload failed: the connection dropped.') });
         }
       });
     }
@@ -284,6 +284,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
             uploads={uploads.filter(u => u.stageId === s.id)}
             onFocus={() => { activeStage.current = s.id; }}
             onFiles={files => addFiles(files, s.id)}
+            onRetry={u => { setUploads(x => x.filter(y => y.key !== u.key)); addFiles([u.file], u.stageId); }}
+            onDismiss={key => setUploads(x => x.filter(y => y.key !== key))}
             onRename={name => editStage(s.id, x => ({ ...x, name }))}
             onMoveStage={dir => moveStage(si, dir)}
             onRemoveStage={() => edit(x => ({ ...x, stages: x.stages.filter(y => y.id !== s.id) }))}
@@ -325,7 +327,7 @@ function BackLink() {
 
 interface StageProps {
   uid: string; stage: CaseContent['stages'][number]; index: number; count: number; stages: CaseContent['stages']; uploads: Upload[];
-  onFocus: () => void; onFiles: (f: File[]) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
+  onFocus: () => void; onFiles: (f: File[]) => void; onRetry: (u: Upload) => void; onDismiss: (key: number) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
   onGroup: (i: number, g: Group) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
   onRemovePhoto: (i: number) => void; onArrange: () => void;
   turning: Set<string>; onTurn: (assetId: string, turn: 90 | 270) => void;
@@ -386,6 +388,10 @@ function StageCard(p: StageProps) {
               ? <div className="thumb uploading"><img src={u.preview} alt="" /><span className="progress">{Math.round(u.progress * 100)}%</span></div>
               : <div className={`thumb ${u.error ? 'missing' : 'loading'}`}>{u.error ? '!' : 'Preparing…'}</div>}
             <figcaption className={`small ${u.error ? 'error-text' : 'faint'}`}>{u.error ?? u.name}</figcaption>
+            {u.error && <div className="photo-actions">
+              <button className="btn" onClick={() => p.onRetry(u)}>Try again</button>
+              <button className="btn ghost" onClick={() => p.onDismiss(u.key)} aria-label="Dismiss">✕</button>
+            </div>}
           </figure>
         ))}
         <button className="drop" onClick={() => input.current?.click()}>

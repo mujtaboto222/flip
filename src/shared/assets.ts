@@ -36,7 +36,18 @@ export async function uploadEncrypted(
   for (const v of VARIANTS) sealed[v] = await seal(dek, photo[v].bytes, blobLabel(assetId, v));
 
   const variants = Object.fromEntries(VARIANTS.map(v => [v, { bytes: sealed[v].length, w: photo[v].w, h: photo[v].h }]));
-  await httpsCallable(deps.functions, 'registerAsset')({ assetId, wrappedDEK, variants });
+  // A dropped connection ("internal", no status) is retried; "already-exists" on a retry means the lost
+  // first call did register this (random, ours only) id.
+  const register = httpsCallable(deps.functions, 'registerAsset');
+  for (let attempt = 0; ; attempt++) {
+    try { await register({ assetId, wrappedDEK, variants }); break; }
+    catch (e) {
+      const code = (e as { code?: string }).code;
+      if (attempt > 0 && code === 'functions/already-exists') break;
+      if (attempt >= 2 || (code !== 'functions/internal' && code !== 'functions/unavailable' && code !== 'functions/deadline-exceeded')) throw e;
+      await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
 
   const total = VARIANTS.reduce((n, v) => n + sealed[v].length, 0);
   const done: Record<string, number> = {};
