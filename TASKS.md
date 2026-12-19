@@ -35,7 +35,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [~] 3.9 Overrides model + Reset to Original + propagation flags. P0. **Opus** design review. AC: spec 43 propagation/isolation tests. Done: src/shared/overrides.ts (text, stage name/order/hidden, hidden stages, photo replacement, crop, layout; reset per field/stage/photo/layout/all; prune), 24 propagation/isolation tests. Remaining: storing overrides in the portfolio draft and the `hasUnpublishedChanges` flag on master edit (needs portfolios, Phase 4).
 
 ## Phase 4: Portfolio creation
-- [ ] 4.1 Layout engine (rule-based, no distortion, auto pages, BA alignment). P0. AC: snapshot tests for 1–20 images per specialty.
+- [x] 4.1 Layout engine (rule-based, no distortion, auto pages, BA alignment). P0. AC: snapshot tests for 1–20 images per specialty. Done: src/shared/layout.ts. Justified rows that keep each photo's aspect ratio, rows by clinical view, page breaks with balanced pages (linear partition), aligned Before/After facing pages with empty slots for missing views. Per-specialty rules in one template system (also covers 4.2's layout part). 208 tests: invariants (placed once, in order, no overlap, inside margins, ≤1% aspect error, readable size) for 1–20 photos × 10 specialties, plus snapshots.
 - [ ] 4.2 Template library (10 specialties, shared layout system). P1.
 - [ ] 4.3 Portfolio Builder (sections, cases, order, design settings, live preview, autosave). P0.
 - [ ] 4.4 Draft encryption + autosave. P0.

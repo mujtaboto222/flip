@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { layoutCase, PAGE, SPECIALTY_TEMPLATES, type Cell, type Page } from './layout';
+import { resolveCase } from './overrides';
+import { emptyCase, type CasePhoto } from './cases';
+import { LABEL_GROUP } from '../organizer/model';
+import { SPECIALTIES } from './config';
+
+// Deterministic pseudo-random sizes: landscape intra-orals, portrait faces, wide X-rays.
+function rng(seed: number) { return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); }
+const LABELS = ['frontal-smile', 'frontal-rest', 'profile', 'lateral-right', 'frontal', 'lateral-left', 'upper-occlusal', 'lower-occlusal', 'opg', 'lateral-ceph', 'other'];
+function photos(n: number, seed = n): CasePhoto[] {
+  const r = rng(seed);
+  return Array.from({ length: n }, (_, i) => {
+    const label = LABELS[i % LABELS.length]!;
+    const shape = label === 'opg' ? [2.1, 1] : LABEL_GROUP[label] === 'extra-oral' ? [3, 4] : [4, 3];
+    const jitter = 0.85 + r() * 0.3;
+    return { assetId: `p${String(i).padStart(2, '0')}`.padEnd(20, 'x'), label, group: LABEL_GROUP[label] ?? 'other', sortedBy: 'model', w: Math.round(shape[0]! * 400 * jitter), h: shape[1]! * 400 };
+  });
+}
+const caseWith = (stages: CasePhoto[][]) => resolveCase({ ...emptyCase(), stages: stages.map((p, i) => ({ id: `s${i}`, name: `Stage ${i}`, photos: p })) });
+const photoPages = (pages: Page[]) => pages.filter((p): p is Extract<Page, { kind: 'photos' }> => p.kind === 'photos');
+
+function checkPage(cells: Cell[]) {
+  for (const c of cells) {
+    expect(c.x).toBeGreaterThanOrEqual(PAGE.marginX - 0.01);
+    expect(c.x + c.w).toBeLessThanOrEqual(PAGE.w - PAGE.marginX + 0.01);
+    expect(c.y).toBeGreaterThanOrEqual(PAGE.top - 0.01);
+    expect(c.y + c.h).toBeLessThanOrEqual(PAGE.h - PAGE.bottom + 0.01);
+    expect(Math.min(c.w, c.h)).toBeGreaterThan(110);          // readable on a phone page
+  }
+  for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+    const a = cells[i]!, b = cells[j]!;
+    const overlap = a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+    expect(overlap).toBe(false);
+  }
+}
+
+describe.each(SPECIALTIES)('%s layout', specialty => {
+  it.each(Array.from({ length: 20 }, (_, i) => i + 1))('%i photos in one stage: all placed once, in order, undistorted', n => {
+    const ps = photos(n);
+    const pages = layoutCase(caseWith([ps]), specialty);
+    const pp = photoPages(pages);
+    const placed = pp.flatMap(p => p.cells.map(c => c.assetId));
+    expect(placed).toEqual(ps.map(p => p.assetId));
+    for (const p of pp) {
+      checkPage(p.cells);
+      expect(p.cells.length).toBeLessThanOrEqual(SPECIALTY_TEMPLATES[specialty]!.maxPerPage);
+      for (const c of p.cells) {
+        const src = ps.find(x => x.assetId === c.assetId)!;
+        expect(Math.abs(c.w / c.h - src.w / src.h) / (src.w / src.h)).toBeLessThan(0.01);
+      }
+    }
+    expect(pages[0]).toEqual({ kind: 'case-intro', caseIndex: 0 });
+  });
+});
+
+describe('before/after alignment', () => {
+  const before = photos(10, 1);                                   // a full record: 3 facial, 5 intra-oral, 2 X-rays
+  const after = photos(10, 2).filter(p => p.label !== 'opg');
+  it('first and last stage share slot geometry on facing pages; a missing view leaves its slot empty', () => {
+    const pages = photoPages(layoutCase(caseWith([before, photos(2, 3), after]), 'Orthodontics'));
+    const [b, a] = pages;
+    expect([b!.pair, a!.pair]).toEqual(['before', 'after']);
+    expect(a!.cells.map(c => [c.label, c.x, c.y, c.w, c.h])).toEqual(b!.cells.map(c => [c.label, c.x, c.y, c.w, c.h]));
+    expect(a!.cells.find(c => c.label === 'opg')!.assetId).toBeNull();
+    expect(pages.slice(2).every(p => !p.pair)).toBe(true);    // progress stage follows the pair
+    checkPage(b!.cells);
+  });
+  it('is not used when a view repeats, or for specialties that turn it off', () => {
+    const dup = [...before, { ...before[0]!, assetId: 'dup'.padEnd(20, 'x') }];
+    expect(photoPages(layoutCase(caseWith([dup, after]), 'Orthodontics')).some(p => p.pair)).toBe(false);
+    expect(photoPages(layoutCase(caseWith([before, after]), 'Endodontics')).some(p => p.pair)).toBe(false);
+  });
+});
+
+describe('determinism and snapshots', () => {
+  it('same input, same pages', () => {
+    expect(layoutCase(caseWith([photos(13)]), 'Orthodontics')).toEqual(layoutCase(caseWith([photos(13)]), 'Orthodontics'));
+  });
+  it.each([1, 3, 6, 10, 20])('orthodontic record sheet with %i photos', n => {
+    const compact = photoPages(layoutCase(caseWith([photos(n)]), 'Orthodontics'))
+      .map(p => `${p.part}/${p.parts}: ` + p.cells.map(c => `${c.label}@${Math.round(c.x)},${Math.round(c.y)} ${Math.round(c.w)}x${Math.round(c.h)}`).join(' | '));
+    expect(compact).toMatchSnapshot();
+  });
+});
