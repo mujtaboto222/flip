@@ -27,7 +27,7 @@ function landing() {
     <section class="s-hero">
       <div class="s-hero-text">
         <p class="s-eyebrow">For dentists and dental specialists</p>
-        <h1>Your best cases, as a book people actually turn.</h1>
+        <h1><span class="l1">Your best cases,</span> <span class="l2">as a book people turn.</span></h1>
         <p class="s-lead">Build a page-turning portfolio from your clinical photographs and professional profile. Share it with a link, a QR code or on your website.</p>
         <div class="s-cta"><a class="s-btn big" href="/signup">Create your portfolio</a><a class="s-link" href="/demo">Open the demo book →</a></div>
         <p class="s-note">Free to start. Building is done on a desktop or laptop; books open on any device.</p>

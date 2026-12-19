@@ -1,25 +1,25 @@
-/* Theme font: Segoe UI (light for display, regular/semibold for text). Windows has Segoe UI installed;
-   other systems get Selawik, Microsoft's open (SIL OFL) metric-compatible stand-in, served from /fonts.
-   "Folio Display" draws every heading in the light weight; "Folio Text" is the body family. */
+/* Theme font, matched to the OrthoBoard landing headline: Segoe UI, Light (300) for headings with tight
+   letter-spacing, Regular/Semibold for text. Windows has Segoe UI installed; elsewhere Open Sans (SIL OFL,
+   served from /fonts) stands in, as on OrthoBoard. "Folio Display" draws every heading in the light weight. */
 @font-face { font-family: "Folio Display"; font-weight: 100 450; font-display: swap;
-  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/selawkl.woff2) format("woff2"); }
+  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/open-sans-latin-300-normal.woff2) format("woff2"); }
 @font-face { font-family: "Folio Display"; font-weight: 100 450; font-style: italic; font-display: swap;
-  src: local("Segoe UI Light Italic"), local("SegoeUI-LightItalic"), url(/fonts/selawkl.woff2) format("woff2"); }
+  src: local("Segoe UI Light Italic"), local("SegoeUI-LightItalic"), url(/fonts/open-sans-latin-300-italic.woff2) format("woff2"); }
 @font-face { font-family: "Folio Display"; font-weight: 451 900; font-display: swap;
-  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/selawksb.woff2) format("woff2"); }
+  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/open-sans-latin-600-normal.woff2) format("woff2"); }
 
-@font-face { font-family: "Folio Text"; font-weight: 100 320; font-display: swap;
-  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/selawkl.woff2) format("woff2"); }
-@font-face { font-family: "Folio Text"; font-weight: 321 380; font-display: swap;
-  src: local("Segoe UI Semilight"), local("SegoeUI-Semilight"), url(/fonts/selawksl.woff2) format("woff2"); }
-@font-face { font-family: "Folio Text"; font-weight: 381 480; font-display: swap;
-  src: local("Segoe UI"), local("SegoeUI"), url(/fonts/selawk.woff2) format("woff2"); }
-@font-face { font-family: "Folio Text"; font-weight: 381 480; font-style: italic; font-display: swap;
-  src: local("Segoe UI Italic"), local("SegoeUI-Italic"), url(/fonts/selawk.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 100 350; font-display: swap;
+  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/open-sans-latin-300-normal.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 351 480; font-display: swap;
+  src: local("Segoe UI"), local("SegoeUI"), url(/fonts/open-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 351 480; font-style: italic; font-display: swap;
+  src: local("Segoe UI Italic"), local("SegoeUI-Italic"), url(/fonts/open-sans-latin-400-italic.woff2) format("woff2"); }
 @font-face { font-family: "Folio Text"; font-weight: 481 650; font-display: swap;
-  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/selawksb.woff2) format("woff2"); }
+  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/open-sans-latin-600-normal.woff2) format("woff2"); }
 @font-face { font-family: "Folio Text"; font-weight: 651 900; font-display: swap;
-  src: local("Segoe UI Bold"), local("SegoeUI-Bold"), url(/fonts/selawkb.woff2) format("woff2"); }
+  src: local("Segoe UI Bold"), local("SegoeUI-Bold"), url(/fonts/open-sans-latin-700-normal.woff2) format("woff2"); }
+
+html { -webkit-font-smoothing: antialiased; }
 
 /* Brand colours for the app and the public site (a portfolio's own accent is chosen per book). */
 :root {
