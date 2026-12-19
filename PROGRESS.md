@@ -1,12 +1,17 @@
 # PROGRESS.md
 
-## Current state (2026-12-19, evening)
-Phases 2 to 4 done (except 2.7 activity widgets, 2.10 brand/legal config; 3.8 privacy covers done 2026-12-19 late). Phase 5: 5.1 publish, 5.2 sharing modes and 5.3 flipbook viewer done and tested in a real browser against the emulators. 5.4–5.8 done as well. Next: deploy to dev (owner approved 2026-12-19), then Phase 6.
-Code: private GitHub repo mujtaboto222/flip (branch main) is the source of truth; cloud session pushes there. The owner's PC folder `Desktop\My Apps\Dental portfolio` has 2 local commits (model + flipbook copies) not pushed; pull/rebase it before working there.
-Real photo model: public/models/photo-type.onnx (sha256 fbe66f3b…, checked against public/models/photo-type.json at load).
-Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
-Rules: the live dev rules predate Phase 5 (they lack the `encShare` field allowed on portfolios). Functions and indexes are not deployed yet.
-Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 portfolio / 5 cases / 1 GB, Basic 3 / 30 / 10 GB, Pro 10 / 150 / 50 GB, Premium 50 / 1000 / 200 GB.
+## Current state (2026-12-19, late night)
+All planned phases are built except payments (6.1/6.2, left for last by the owner) and the rest of Phase 7. Done tonight: 3.8 privacy covers, 6.3 analytics, 6.5 landing + demo book, 6.6 legal drafts + acceptance, 2.10 config, 6.4 admin + reader reports, 1.6 threat model (docs/THREAT_MODEL.md), and launch gates GC of unused photos, per-portfolio daily photo cap and full account deletion. Commits bab7803 to 4f0ad80 are on flip main; dev deploys were requested from the PC session in order.
+Code: private GitHub repo mujtaboto222/flip (branch main) is the source of truth. The app entry is app.html; index.html is the public site.
+Dev project: dental-portfolio-dev (Firestore and Storage in europe-west1, Auth Email/Password + Google, App Check reCAPTCHA Enterprise, $10 budget alert). Hosting at https://dental-portfolio-dev.web.app.
+Plan limits are placeholders until the pricing step: Free 1 portfolio / 5 cases / 1 GB / 5,000 photo views a day; Basic 3 / 30 / 10 GB / 20,000; Pro 10 / 150 / 50 GB / 50,000; Premium 50 / 1000 / 200 GB / 100,000.
+
+## Open launch gates (owner input needed)
+1. Viewer on its own origin: a second Hosting site plus its domain added to the reCAPTCHA key.
+2. Console: enforce App Check on Firestore and Storage; turn on Auth email-enumeration protection.
+3. BRAND.operator, supportEmail and governingLaw in src/shared/config.ts; lawyer review of /privacy and /terms; PDPL transfer assessment.
+4. Independent security and cryptography review.
+5. Payments and pricing (last).
 
 ## Before the first Functions deploy to dev (owner go-ahead needed)
 1. ~~App Check~~ done 2026-12-19: reCAPTCHA Enterprise key "Folio Studio Web (dev)" (web.app + firebaseapp.com domains) registered for the web app; client init in src/shared/app-check.ts. Localhost against the real project needs VITE_APPCHECK_DEBUG=true and a registered debug token. The viewer loads Google's reCAPTCHA script for this (CSP allows only that).
@@ -46,6 +51,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19 (late night): privacy covers (baked into a new encrypted copy; overrides keyed by photoKey), analytics (server-side open counts plus a viewEnd beacon with a signed single-use token), public site with a demo book of drawn illustrations, legal drafts with acceptance recorded in users.legal, admin dashboard with reports, take-downs and an audit log, threat model, asset GC (gcQueue + daily sweepAssets), daily photo cap per portfolio, full account deletion. Viewer fix: photos left blank after fast page turns. Tests: 328 unit, 41 rules; e2e scripts in /tmp/e2e (cover, an, site, admin, del).
 - 2026-12-19 (evening, owner feedback round on dev): live on dental-portfolio-dev Hosting through f7c58b7.
   - Speed: Firestore persistent cache, encrypted-photo cache, decrypt once per session (cases, portfolios, profile), batched asset records; uploads ready after thumb+view with originals in the background; registerAsset retry.
   - Photos: auto-upright at upload; non-destructive editor (turn, straighten, mirror, crop, light/contrast/colour) stored as `CasePhoto.edit` and applied everywhere; Intra/Extra-oral/Radiograph toggle only (detailed views hidden).
