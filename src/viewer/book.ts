@@ -27,7 +27,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const w = 500, h = Math.round(w * PAGE.h / PAGE.w);
   const book = new PageFlip(holder, {
-    width: w, height: h, size: 'stretch', minWidth: 240, maxWidth: 900, minHeight: Math.round(240 * PAGE.h / PAGE.w), maxHeight: Math.round(900 * PAGE.h / PAGE.w),
+    width: w, height: h, size: 'stretch', minWidth: 240, maxWidth: 2400, minHeight: Math.round(240 * PAGE.h / PAGE.w), maxHeight: Math.round(2400 * PAGE.h / PAGE.w),
     showCover: true, usePortrait: true, maxShadowOpacity: 0.45, mobileScrollSupport: false,
     flippingTime: reduced ? 220 : 900, disableFlipByClick: true, showPageCorners: !reduced,
   });

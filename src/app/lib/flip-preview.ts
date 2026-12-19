@@ -3,6 +3,7 @@
 import { showBook, type PhotoSource } from '../../viewer/book';
 import '../../viewer/book.css';
 import { attachZoom } from '../../viewer/zoom';
+import { bookZoom } from '../../viewer/book-zoom';
 import type { Manifest, ManifestBody } from '../../shared/publish';
 import { imageBlob } from './cases';
 
@@ -24,9 +25,10 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
   document.body.style.overflow = 'hidden';
 
   const stage = root.querySelector<HTMLElement>('.fp-stage')!, wrap = root.querySelector<HTMLElement>('.book-wrap')!, holder = root.querySelector<HTMLElement>('.book')!;
+  let zoom = 1;
   const fit = () => {
     const availH = stage.clientHeight - 40, availW = root.clientWidth - 64;
-    wrap.style.width = `${Math.min(availW, Math.floor(availH * 0.75) * 2)}px`;
+    wrap.style.width = `${Math.round(Math.min(availW, Math.floor(availH * 0.75) * 2) * zoom)}px`;
   };
   fit();
   const photos: PhotoSource = {
@@ -41,6 +43,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
   };
   const b = showBook(holder, m, photos, watermark);
   const detachZoom = attachZoom(holder, root);
+  const detachBookZoom = bookZoom(root.querySelector<HTMLElement>('.fp-nav')!, stage, z => { zoom = z; fit(); b.book.update(); });
   const onResize = () => { fit(); b.book.update(); };
   addEventListener('resize', onResize);
   const count = root.querySelector('.fp-count')!;
@@ -51,7 +54,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
   const close = () => {
     removeEventListener('resize', onResize);
     removeEventListener('keydown', onEsc);
-    detachZoom();
+    detachZoom(); detachBookZoom();
     b.destroy();
     root.remove();
     document.body.style.overflow = '';

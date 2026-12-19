@@ -10,6 +10,7 @@ import { startAppCheck } from '../shared/app-check';
 import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publish';
 import { showBook, type PhotoSource } from './book';
 import { attachZoom } from './zoom';
+import { bookZoom } from './book-zoom';
 import './book.css';
 import './viewer.css';
 
@@ -163,17 +164,19 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
 
   const stage = root.querySelector<HTMLElement>('.stage')!, wrap = root.querySelector<HTMLElement>('.book-wrap')!, holder = root.querySelector<HTMLElement>('.book')!;
   // Size the book to the window: two 3:4 pages side by side when there is room, one page on phones.
+  let zoom = 1;
   const fit = () => {
     // Room is kept around the book for its cover board and page-block edges (book.ts, volume).
     const phone = root.clientWidth < 616;
     const availH = stage.clientHeight - (phone ? 24 : 40), availW = root.clientWidth - (phone ? 24 : 64);
     const spreadW = Math.min(availW, Math.floor(availH * 0.75) * 2);
     // The library sizes the book from its parent's width (size: 'stretch'), so set the parent.
-    wrap.style.width = `${phone ? Math.min(availW, Math.floor(availH * 0.75)) : spreadW}px`;
+    wrap.style.width = `${Math.round((phone ? Math.min(availW, Math.floor(availH * 0.75)) : spreadW) * zoom)}px`;
   };
   fit();
   const b = showBook(holder, m, photos, watermark);
   addEventListener('resize', () => { fit(); b.book.update(); });
+  bookZoom(root.querySelector<HTMLElement>('.nav')!, stage, z => { zoom = z; fit(); b.book.update(); });
 
   const count = root.querySelector('.count')!;
   b.onTurn(i => {
