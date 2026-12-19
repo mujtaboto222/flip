@@ -37,7 +37,8 @@ export async function newDentist(app: FirebaseApp, verify = true) {
 
 /** Admin-only write (stands in for webhooks and admin tools) through the emulator's owner bypass. */
 export async function adminSet(path: string, fields: Record<string, unknown>) {
-  const enc = (v: unknown): unknown => typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() } : { stringValue: String(v) };
+  const enc = (v: unknown): unknown => typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() }
+    : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v) };
   const body = { fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, enc(v)])) };
   const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   expect(r.ok).toBe(true);

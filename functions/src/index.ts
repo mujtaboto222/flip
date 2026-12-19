@@ -10,4 +10,5 @@ initializeApp(bucket ? { storageBucket: bucket } : undefined);
 export { createCase, deleteCase, createPortfolio, deletePortfolio } from './limits.js';
 export { registerAsset } from './assets.js';
 export { publish, unpublish, openPortfolio, photoUrls, claimSlug, myPlan } from './publish.js';
-// Phase 6: paypalWebhook, analytics ingest, admin endpoints.
+export { startSubscription, confirmSubscription, cancelSubscription, paypalWebhook } from './paypal.js';
+// Phase 6 later: analytics ingest, admin endpoints.
