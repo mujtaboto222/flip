@@ -6,6 +6,7 @@
 //  - Private notes never reach a portfolio.
 //  - "Reset to original" removes an override (one field, one stage, or everything).
 import type { CaseContent, CasePhoto } from './cases';
+import { cleanEdit, type PhotoEdit } from './edit';
 
 export const TEXT_FIELDS = ['title', 'summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
 export type TextField = typeof TEXT_FIELDS[number];
@@ -24,6 +25,7 @@ export interface CaseOverride {
   hiddenStages?: string[];
   replacements?: Record<string, string>;  // master asset id → asset id used only in this portfolio
   crops?: Record<string, Crop>;           // keyed by master asset id
+  edits?: Record<string, PhotoEdit | null>; // photo edits for this portfolio only (null = none), by master asset id
   layoutId?: string;                     // 'text' | 'image': this case's layout, else the portfolio's
   textAt?: 'above' | 'below';            // case text above or below the photos
   swaps?: [string, string][];            // photo places swapped in the book, by master asset id, in order
@@ -46,6 +48,14 @@ export function addSwap(ov: CaseOverride, a: string, b: string): CaseOverride {
 export function setPairs(ov: CaseOverride, pairs: [string | null, string | null][]): CaseOverride {
   const ids = new Set(pairs.flat().filter((x): x is string => !!x));
   return clean({ ...ov, pairs, swaps: ov.swaps?.filter(([a, b]) => !ids.has(a) && !ids.has(b)) });
+}
+
+/** This portfolio's own edit of one photo; same as the case's edit (or none) removes the override. */
+export function setPhotoEdit(ov: CaseOverride, master: CaseContent, masterId: string, edit: PhotoEdit | undefined): CaseOverride {
+  const caseEdit = master.stages.flatMap(s => s.photos).find(p => p.assetId === masterId)?.edit;
+  const { [masterId]: _old, ...rest } = ov.edits ?? {};
+  const same = JSON.stringify(cleanEdit(edit) ?? null) === JSON.stringify(cleanEdit(caseEdit) ?? null);
+  return clean({ ...ov, edits: same ? rest : { ...rest, [masterId]: cleanEdit(edit) ?? null } });
 }
 
 const GROUP_ORDER = ['extra-oral', 'intra-oral', 'x-ray', 'other'];
@@ -81,7 +91,7 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
 
   const referenced = new Set<string>([
     ...Object.values(ov.stages ?? {}).flatMap(s => [...(s.order ?? []), ...(s.hidden ?? [])]),
-    ...Object.keys(ov.replacements ?? {}), ...Object.keys(ov.crops ?? {}),
+    ...Object.keys(ov.replacements ?? {}), ...Object.keys(ov.crops ?? {}), ...Object.keys(ov.edits ?? {}),
   ]);
   const gone = [...referenced].filter(id => !masterIds.has(id)).length;
   if (gone) notices.push(`${gone} photo${gone === 1 ? ' was' : 's were'} removed from the master case and no longer appear here.`);
@@ -95,7 +105,10 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
     const photos = orderPhotos(s.photos, so.order).filter(p => !hidden.has(p.assetId)).map(p => {
       const rep = ov.replacements?.[p.assetId];
       const crop = ov.crops?.[p.assetId];
-      return { ...p, masterAssetId: p.assetId, assetId: rep ?? p.assetId, replaced: !!rep, ...(crop ? { crop } : {}) };
+      const own = ov.edits && p.assetId in ov.edits ? ov.edits[p.assetId] : undefined;   // null: this portfolio removed the edit
+      const { edit: masterEdit, ...base } = p;
+      const edit = own === undefined ? masterEdit : own ?? undefined;
+      return { ...base, masterAssetId: p.assetId, assetId: rep ?? p.assetId, replaced: !!rep, ...(crop ? { crop } : {}), ...(edit ? { edit } : {}) };
     });
     return { id: s.id, name: so.name ?? s.name, photos };
   });
@@ -121,6 +134,7 @@ export function pruneOverride(master: CaseContent, ov: CaseOverride): CaseOverri
     hiddenStages: ov.hiddenStages?.filter(id => stageIds.has(id)),
     replacements: keep(ov.replacements, k => ids.has(k)),
     crops: keep(ov.crops, k => ids.has(k)),
+    edits: keep(ov.edits, k => ids.has(k)),
     swaps: ov.swaps?.filter(([a, b]) => ids.has(a) && ids.has(b)),
     pairs: ov.pairs?.map(([a, b]) => [a && ids.has(a) ? a : null, b && ids.has(b) ? b : null] as [string | null, string | null]).filter(([a, b]) => a || b),
   });
@@ -142,7 +156,8 @@ export function resetOverride(ov: CaseOverride, target: ResetTarget): CaseOverri
   }
   const { [target.photo]: _r, ...replacements } = ov.replacements ?? {};
   const { [target.photo]: _c, ...crops } = ov.crops ?? {};
-  return clean({ ...ov, replacements, crops });
+  const { [target.photo]: _e, ...edits } = ov.edits ?? {};
+  return clean({ ...ov, replacements, crops, edits });
 }
 
 /** Remove empty parts, so "no override" is always stored as {}. */
@@ -159,6 +174,10 @@ function clean(ov: CaseOverride): CaseOverride {
   if (ov.hiddenStages?.length) out.hiddenStages = ov.hiddenStages;
   if (nonEmpty(ov.replacements)) out.replacements = ov.replacements;
   if (nonEmpty(ov.crops)) out.crops = ov.crops;
+  if (ov.edits) {
+    const e = Object.fromEntries(Object.entries(ov.edits).map(([k, v]) => [k, v === null ? null : cleanEdit(v) ?? null] as const));
+    if (nonEmpty(e)) out.edits = e;
+  }
   if (ov.layoutId === 'text' || ov.layoutId === 'image') out.layoutId = ov.layoutId;
   if (ov.textAt === 'above') out.textAt = 'above';
   if (ov.swaps?.length) out.swaps = ov.swaps;

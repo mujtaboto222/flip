@@ -34,3 +34,17 @@ describe('photo edits', () => {
     expect(cell!.edit?.turn).toBe(90);
   });
 });
+
+describe('per-portfolio photo edits', () => {
+  it('override the case edit, can remove it, and drop out when equal', async () => {
+    const { setPhotoEdit, resetOverride } = await import('./overrides');
+    const id = 'p'.padEnd(20, 'x');
+    const master = cleanCase({ ...emptyCase(), stages: [{ id: 's0', name: 'Before', photos: [{ assetId: id, label: 'frontal', group: 'intra-oral', sortedBy: 'model', w: 4, h: 3, edit: { ...NO_EDIT, turn: 90 } }] }] });
+    const turned = { ...NO_EDIT, turn: 180 as const };
+    const ov = setPhotoEdit({}, master, id, turned);
+    expect(resolveCase(master, ov).stages[0]!.photos[0]!.edit?.turn).toBe(180);
+    expect(resolveCase(master, setPhotoEdit({}, master, id, undefined)).stages[0]!.photos[0]!.edit).toBeUndefined();
+    expect(setPhotoEdit(ov, master, id, { ...NO_EDIT, turn: 90 })).toEqual({});
+    expect(resetOverride(ov, { photo: id })).toEqual({});
+  });
+});

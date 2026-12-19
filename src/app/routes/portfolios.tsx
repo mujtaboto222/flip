@@ -4,7 +4,7 @@ import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
 import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
-import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
@@ -20,6 +20,7 @@ import { onLock } from '../lib/vault';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
 import { Thumb } from './cases';
+import { PhotoEditor } from './photo-editor';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const TEXT_NAMES: Record<TextField, string> = { title: 'Title', summary: 'Case overview', diagnosis: 'Diagnosis', treatment: 'Treatment', duration: 'Duration', outcome: 'Outcome' };
@@ -106,6 +107,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   const [tab, setTab] = useState<'content' | 'cases' | 'design' | 'publish'>('content');
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [editingPhoto, setEditingPhoto] = useState<{ caseId: string; master: string } | null>(null);
   const pending = useRef<PortfolioDraft | null>(null), timer = useRef<number | null>(null), saving = useRef(Promise.resolve());
 
   useEffect(() => {
@@ -182,9 +184,17 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           build={() => buildManifest(draft, profile, bookCases, pages)}
           onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
+      {editingPhoto && (() => {
+        const bc = bookCases.find(x => x.caseId === editingPhoto.caseId), m = library.get(editingPhoto.caseId);
+        const ph = bc?.resolved.stages.flatMap(st => st.photos).find(p => p.masterAssetId === editingPhoto.master);
+        if (!ph || !m) return null;
+        return <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} onClose={() => setEditingPhoto(null)}
+          onSave={edit => { change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== editingPhoto.caseId ? c : { ...c, override: setPhotoEdit(c.override, m.content, editingPhoto.master, edit) }) })); setEditingPhoto(null); }} />;
+      })()}
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Hover the case text to move it above or below the photos. Use Preview flipbook to turn the pages.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Double-click a photo to edit it for this portfolio. Hover the case text to move it above or below the photos. Use Preview flipbook to turn the pages.</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
+          onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })}
           onTextAt={(caseId, at) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== caseId ? c : { ...c, override: (({ textAt: _t, ...rest }) => at === 'above' ? { ...rest, textAt: 'above' as const } : rest)(c.override) }) }))}
           onMove={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => {
             if (c.caseId !== caseId) return c;
@@ -548,9 +558,9 @@ type Place = { slot?: number; side?: 0 | 1; master?: string };
 type Pick = { caseId: string; place: Place } | null;
 const samePlace = (a: Place, b: Place) => a.master ? a.master === b.master : a.slot === b.slot && a.side === b.side;
 const sameKind = (a: Place, b: Place) => (a.slot === undefined) === (b.slot === undefined);
-interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void; onTextAt: (caseId: string, at: 'above' | 'below') => void }
+interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void; onTextAt: (caseId: string, at: 'above' | 'below') => void; onEditPhoto: (caseId: string, master: string) => void }
 
-function BookPreview({ uid, pages, draft, profile, cases, library, onMove, onTextAt }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onMove: (caseId: string, a: Place, b: Place) => void; onTextAt: SwapProps['onTextAt'] }) {
+function BookPreview({ uid, pages, draft, profile, cases, library, onMove, onTextAt, onEditPhoto }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onMove: (caseId: string, a: Place, b: Place) => void; onTextAt: SwapProps['onTextAt']; onEditPhoto: SwapProps['onEditPhoto'] }) {
   // Moving: pick a photo (click or drag), then click or drop on another place of the same case; the two swap.
   const [picked, setPicked] = useState<Pick>(null);
   const onPick = (caseId: string, place: Place, filled: boolean) => {
@@ -568,7 +578,7 @@ function BookPreview({ uid, pages, draft, profile, cases, library, onMove, onTex
     <div className="spreads" style={{ '--accent': draft.design.accent } as CSSProperties}>
       {spreads.map((s, i) => (
         <div key={i} className={`spread${i === 0 ? ' first' : ''}`}>
-          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} onTextAt={onTextAt} />)}
+          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} onTextAt={onTextAt} onEditPhoto={(caseId, m) => { setPicked(null); onEditPhoto(caseId, m); }} />)}
         </div>
       ))}
     </div>
@@ -586,7 +596,7 @@ function CaseText({ text, fields }: { text: Record<TextField, string>; fields: r
   </>);
 }
 
-function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextAt }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
+function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextAt, onEditPhoto }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
   const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
   if (page.kind === 'cover' || page.kind === 'back') {
     return (
@@ -646,12 +656,12 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
         return (
         <div key={k} className={`pv-cell${filled ? ' movable' : ' empty'}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
           role="button" tabIndex={filled || target ? 0 : -1} aria-pressed={on} aria-label={filled ? `${captionOf(cell)} photo` : 'Empty place'}
-          title={on ? 'Now click or drop on another place of this case' : filled ? 'Drag, or click, to move this photo' : 'Empty place: move a photo here'}
+          title={on ? 'Now click or drop on another place of this case' : filled ? 'Drag, or click, to move this photo. Double-click to edit it' : 'Empty place: move a photo here'}
           draggable={filled}
           onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); if (!on) go(); }}
           onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
           onDrop={e => { e.preventDefault(); if (target) go(); }}
-          onClick={go} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
+          onClick={go} onDoubleClick={() => { if (filled && master) onEditPhoto(c.caseId, master); }} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
           {filled ? <Thumb uid={uid} assetId={cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
           {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
