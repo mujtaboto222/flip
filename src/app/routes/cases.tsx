@@ -385,7 +385,7 @@ function StageCard(p: StageProps) {
         {p.uploads.map(u => (
           <figure key={u.key} className="photo pending">
             {u.preview && !u.error
-              ? <div className="thumb uploading"><img src={u.preview} alt="" /><span className="progress">{Math.round(u.progress * 100)}%</span></div>
+              ? <div className="thumb uploading"><img src={u.preview} alt="" /><span className="progress">{u.progress > 0 ? `${Math.round(u.progress * 100)}%` : 'Waiting…'}</span></div>
               : <div className={`thumb ${u.error ? 'missing' : 'loading'}`}>{u.error ? '!' : 'Preparing…'}</div>}
             <figcaption className={`small ${u.error ? 'error-text' : 'faint'}`}>{u.error ?? u.name}</figcaption>
             {u.error && <div className="photo-actions">
