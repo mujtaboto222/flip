@@ -66,9 +66,17 @@ describe('before/after alignment', () => {
     expect(pages.slice(2).every(p => !p.pair)).toBe(true);    // progress stage follows the pair
     checkPage(b!.cells);
   });
-  it('is not used when a view repeats, or for specialties that turn it off', () => {
-    const dup = [...before, { ...before[0]!, assetId: 'dup'.padEnd(20, 'x') }];
-    expect(photoPages(layoutCase(caseWith([dup, after]), 'Orthodontics')).some(p => p.pair)).toBe(false);
+  it('pairs repeated views and "other" photos in order, and turns off for specialties that say so', () => {
+    const dup = [...before, { ...before[0]!, assetId: 'dup'.padEnd(20, 'x') }, { ...before[1]!, assetId: 'oth1'.padEnd(20, 'x'), label: 'other' }];
+    const aft = [...after, { ...after[0]!, assetId: 'dupa'.padEnd(20, 'x') }, { ...after[1]!, assetId: 'oth2'.padEnd(20, 'x'), label: 'other' }];
+    const pp = photoPages(layoutCase(caseWith([dup, aft]), 'Orthodontics'));
+    expect(pp.every(p => p.pair)).toBe(true);
+    const bs = pp.filter(p => p.pair === 'before'), as = pp.filter(p => p.pair === 'after');
+    bs.forEach((b, i) => expect(as[i]!.cells.map(c => [c.label, c.x, c.y, c.w, c.h])).toEqual(b.cells.map(c => [c.label, c.x, c.y, c.w, c.h])));
+    const where = (id: string) => { for (const [i, p] of pp.entries()) { const j = p.cells.findIndex(c => c.assetId === id); if (j >= 0) return [Math.floor(i / 2), j]; } return null; };
+    expect(where('oth1'.padEnd(20, 'x'))).toEqual(where('oth2'.padEnd(20, 'x')));
+    expect(where('dup'.padEnd(20, 'x'))).toEqual(where('dupa'.padEnd(20, 'x')));
+    expect(pp.map(p => p.pair)).toEqual(pp.map((_, i) => i % 2 ? 'after' : 'before'));   // before, after, before, after
     expect(photoPages(layoutCase(caseWith([before, after]), 'Endodontics')).some(p => p.pair)).toBe(false);
   });
 });

@@ -131,41 +131,59 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p.assetId, label: p.label, group: p.group, aspect: aspectOf(p), crop: p.crop }));
 
-/** Can the first and last stage be shown as aligned facing pages? Each view at most once per stage. */
-function alignable(t: Template, a: ResolvedPhoto[], b: ResolvedPhoto[]) {
-  if (!t.beforeAfter || !a.length || !b.length) return false;
-  const unique = (ps: ResolvedPhoto[]) => new Set(ps.map(p => p.label)).size === ps.length && !ps.some(p => p.label === 'other');
-  const union = new Set([...a, ...b].map(p => p.label));
-  return unique(a) && unique(b) && union.size <= t.maxPerPage;
-}
-
-/** Pages for one case: an intro page for text, then photo pages per stage (or an aligned Before/After pair). */
+/**
+ * Pages for one case: an intro page for text, then photo pages per stage. When the template pairs stages,
+ * the first and last stage become aligned facing pages: each view sits in the same slot on the Before page
+ * and the After page. Views repeat or "other" photos pair in the order they appear; a view missing on one
+ * side leaves its slot empty. Too many views for one page continue on further aligned spreads.
+ */
 export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): Page[] {
   const t = templateFor(specialty);
   const pages: Page[] = [{ kind: 'case-intro', caseIndex }];
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
 
-  if (first && last && first !== last && alignable(t, first.photos, last.photos)) {
-    // Shared slots in template order; each slot takes the Before photo's shape, else the After photo's.
-    const labels = [...new Set([...first.photos, ...last.photos].map(p => p.label))]
-      .sort((x, y) => t.labelOrder.indexOf(x) - t.labelOrder.indexOf(y));
-    const slot = (l: string) => (first.photos.find(p => p.label === l) ?? last.photos.find(p => p.label === l))!;
-    const geometry = place(toRows(t, items(labels.map(slot))));
-    const side = (stage: typeof first, pair: 'before' | 'after'): Page => ({
-      kind: 'photos', caseIndex, stageId: stage.id, title: stage.name, part: 1, parts: 1, pair,
-      cells: geometry.map(({ crop: _slotCrop, ...g }) => {
-        const p = stage.photos.find(x => x.label === g.label);   // missing view → empty slot keeps alignment
-        return { ...g, assetId: p?.assetId ?? null, ...(p?.crop ? { crop: p.crop } : {}) };
-      }),
-    });
-    pages.push(side(first, 'before'), side(last, 'after'));
-    // Middle stages (progress) follow the pair, so the comparison stays on one spread.
+  if (t.beforeAfter && first && last && first !== last) {
+    pages.push(...pairedPages(t, first, last, caseIndex));
+    // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
     for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex));
     return pages;
   }
   for (const s of stages) pages.push(...stagePages(t, s, caseIndex));
   return pages;
+}
+
+type Stage = ResolvedCase['stages'][number];
+
+/** Slot key per photo: its view and how many of that view came before it in the stage. */
+function slotKeys(ps: ResolvedPhoto[]): Map<string, ResolvedPhoto> {
+  const seen = new Map<string, number>(), out = new Map<string, ResolvedPhoto>();
+  for (const p of ps) { const k = seen.get(p.label) ?? 0; seen.set(p.label, k + 1); out.set(`${p.label}#${k}`, p); }
+  return out;
+}
+
+function pairedPages(t: Template, first: Stage, last: Stage, caseIndex: number): Page[] {
+  const a = slotKeys(first.photos), b = slotKeys(last.photos);
+  const rank = (l: string) => { const i = t.labelOrder.indexOf(l); return i < 0 ? t.labelOrder.length : i; };
+  const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => {
+    const [lx, kx] = x.split('#'), [ly, ky] = y.split('#');
+    return rank(lx!) - rank(ly!) || Number(kx) - Number(ky);
+  });
+  // Each slot takes the Before photo's shape, else the After photo's. The slot key rides in assetId.
+  const slots: Item[] = keys.map(k => { const p = (a.get(k) ?? b.get(k))!; return { ...items([p])[0]!, assetId: k }; });
+  const geometry = paginate(t, toRows(t, slots));
+  const out: Page[] = [];
+  geometry.forEach((cells, i) => {
+    const side = (stage: Stage, photos: Map<string, ResolvedPhoto>, pair: 'before' | 'after'): Page => ({
+      kind: 'photos', caseIndex, stageId: stage.id, title: stage.name, part: i + 1, parts: geometry.length, pair,
+      cells: cells.map(({ crop: _slotCrop, assetId: key, ...g }) => {
+        const p = photos.get(key!);
+        return { ...g, assetId: p?.assetId ?? null, ...(p?.crop ? { crop: p.crop } : {}) };
+      }),
+    });
+    out.push(side(first, a, 'before'), side(last, b, 'after'));
+  });
+  return out;
 }
 
 function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number): Page[] {
