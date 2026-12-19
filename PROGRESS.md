@@ -1,7 +1,7 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19)
-Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock, image pipeline, encrypted upload; next:, encrypted upload, Photo Organizer, Case Builder).
+Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock, image pipeline, encrypted upload; next: Photo Organizer, Case Builder, Case Library).
 Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio. The PC copy is behind (last synced at the crypto commit); newer commits are in project files `portfolio-platform/dental-portfolio.bundle`.
 Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
 Rules: firestore.rules (incl. profile field allow-list) and storage.rules are live on dental-portfolio-dev (published via console 2026-12-19). Functions and indexes are not deployed yet.
