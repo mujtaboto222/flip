@@ -6,6 +6,7 @@ import { PageFlip } from 'page-flip/dist/js/page-flip.module.js';
 import { PAGE } from '../shared/layout';
 import type { Manifest } from '../shared/publish';
 import { caseStarts, pageHtml } from './render';
+import { parseEditKey, renderGeometry } from '../shared/edit';
 
 export interface PhotoSource { load(assetIds: string[]): Promise<Map<string, Blob>> }
 
@@ -56,7 +57,8 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   book.on('changeOrientation', volume);
 
   // ----- lazy photo filling -----
-  const urls = new Map<string, string>();            // assetId → blob: URL
+  const urls = new Map<string, string>();            // assetId|edit → blob: URL
+  const keyOf = (img: HTMLImageElement) => `${img.dataset.asset}|${img.dataset.edit ?? ''}`;
   let busy = false, again = false;
   const near = (i: number) => {
     const c = book.getCurrentPageIndex();
@@ -73,20 +75,25 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       els.forEach((el, i) => {
         if (Math.abs(i - c) <= KEEP) return;
         el.querySelectorAll<HTMLImageElement>('img[data-asset][src]').forEach(img => {
-          const id = img.dataset.asset!, url = urls.get(id);
+          const k = keyOf(img), url = urls.get(k);
           img.removeAttribute('src');
-          if (url && !document.querySelector(`img[data-asset="${id}"][src]`)) { URL.revokeObjectURL(url); urls.delete(id); }
+          if (url && ![...holder.querySelectorAll<HTMLImageElement>('img[data-asset][src]')].some(o => keyOf(o) === k)) { URL.revokeObjectURL(url); urls.delete(k); }
         });
       });
       const order = els.map((_, i) => i).filter(near).sort((a, b) => Math.abs(a - c) - Math.abs(b - c));
-      const want = [...new Set(order.flatMap(i => [...els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])')].map(img => img.dataset.asset!)))];
-      const missing = want.filter(id => !urls.has(id));
+      const want = [...new Map(order.flatMap(i => [...els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])')].map(img => [keyOf(img), img] as const))).values()];
+      const missing = want.filter(img => !urls.has(keyOf(img)));
       if (missing.length) {
-        const blobs = await photos.load(missing);
-        for (const [id, blob] of blobs) urls.set(id, URL.createObjectURL(blob));
+        const blobs = await photos.load([...new Set(missing.map(img => img.dataset.asset!))]);
+        await Promise.all(missing.map(async img => {
+          const blob = blobs.get(img.dataset.asset!);
+          if (!blob) return;
+          const out = await renderGeometry(blob, parseEditKey(img.dataset.edit)).catch(() => blob);
+          urls.set(keyOf(img), URL.createObjectURL(out));
+        }));
       }
       for (const i of order) els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])').forEach(img => {
-        const url = urls.get(img.dataset.asset!);
+        const url = urls.get(keyOf(img));
         if (!url) { img.closest('.cell')?.classList.add('failed'); return; }
         place(img);
         img.src = url;

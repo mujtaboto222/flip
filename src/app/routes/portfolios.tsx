@@ -487,7 +487,7 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
             {!stageHidden && s.photos.length > 0 && <div className="mini-grid">
               {s.photos.map(p => (
                 <button key={p.assetId} className={`mini${hidden.has(p.assetId) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, p.assetId)} aria-pressed={!hidden.has(p.assetId)} title={`${GROUP_NAMES[p.group] ?? 'Photo'}: ${hidden.has(p.assetId) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
-                  <Thumb uid={uid} assetId={p.assetId} alt={GROUP_NAMES[p.group] ?? 'Photo'} />
+                  <Thumb uid={uid} assetId={p.assetId} alt={GROUP_NAMES[p.group] ?? 'Photo'} edit={p.edit} />
                 </button>
               ))}
             </div>}
@@ -631,7 +631,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
           onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
           onDrop={e => { e.preventDefault(); if (target) go(); }}
           onClick={go} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
-          {filled ? <Thumb uid={uid} assetId={cell.assetId!} alt={captionOf(cell)} /> : null}
+          {filled ? <Thumb uid={uid} assetId={cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
           {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
         );

@@ -7,6 +7,7 @@ import { readEncrypted, uploadEncryptedStaged, type AssetRecord, type VariantNam
 import { createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
 import { processPhoto, type Processed, type Turn } from '../../media';
 import { masterKey, onLock } from './vault';
+import { editKey, hasGeometry, renderGeometry, type PhotoEdit } from '../../shared/edit';
 
 export interface CaseRow { id: string; specialty: string; assetIds: string[]; contentVersion: number; consentId: string | null; updatedAt: Date | null; enc: string; wrappedCK: string }
 
@@ -139,19 +140,14 @@ export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number)
   }
   const assetId = await stage(uid, photo, onProgress);
   urls.set(`${assetId}|thumb`, Promise.resolve(url));
+  // Keep the small sizes we just made: editing and previews need no download.
+  blobs.set(`${assetId}|thumb`, new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+  blobs.set(`${assetId}|view`, new Blob([photo.view.bytes as BlobPart], { type: photo.view.mime }));
   return { assetId, photo };
 }
 
 const preview = (photo: Processed) => URL.createObjectURL(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
 
-/** Turn an uploaded photo clockwise: its original is decrypted here, turned, and uploaded as a new photo. */
-export async function turnPhoto(uid: string, assetId: string, turn: Turn): Promise<{ assetId: string; photo: Processed }> {
-  const original = await imageBlob(uid, assetId, 'original');
-  const photo = await processPhoto(original, turn);
-  const id = await stage(uid, photo);
-  urls.set(`${id}|thumb`, Promise.resolve(preview(photo)));
-  return { assetId: id, photo };
-}
 
 // Decrypted image URLs, per session. Cleared (and revoked) when the vault locks or the user signs out.
 const records = new Map<string, Promise<AssetRecord>>();
@@ -188,13 +184,27 @@ export function prefetchRecords(uid: string, assetIds: string[]) {
   }
 }
 
+/** A photo with its edit's turn, mirror and crop drawn in (light and colour are a CSS filter: editFilter). */
+const edited = new Map<string, Promise<string>>();
+export function editedUrl(uid: string, assetId: string, v: VariantName, edit?: PhotoEdit): Promise<string> {
+  if (!hasGeometry(edit)) return imageUrl(uid, assetId, v);
+  const key = `${assetId}|${v}|${editKey(edit)}`;
+  let u = edited.get(key);
+  if (!u) {
+    u = imageBlob(uid, assetId, v).then(b => renderGeometry(b, edit)).then(b => URL.createObjectURL(b));
+    edited.set(key, u);
+    u.catch(() => edited.delete(key));
+  }
+  return u;
+}
+
 /** The decrypted photo itself (the page's security policy does not allow fetching blob: URLs). */
 export async function imageBlob(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<Blob> {
   if (v === 'original') {
     // Still uploading: wait for it. Never finished (page closed mid-upload): the large view size stands in.
     await pendingOriginals.get(assetId)?.catch(() => undefined);
     try { await imageUrl(uid, assetId, v); } catch { return imageBlob(uid, assetId, 'view'); }
-  } else await imageUrl(uid, assetId, v);
+  } else if (!blobs.has(`${assetId}|${v}`)) await imageUrl(uid, assetId, v);
   const b = blobs.get(`${assetId}|${v}`);
   if (!b) throw new Error('unavailable');
   return b;
@@ -232,7 +242,8 @@ export const clearSealedCache = () => typeof caches === 'undefined' ? Promise.re
 
 export function clearImageCache() {
   for (const u of urls.values()) void u.then(URL.revokeObjectURL, () => undefined);
-  urls.clear(); blobs.clear(); records.clear(); opened.clear(); caseList = null;
+  for (const u of edited.values()) void u.then(URL.revokeObjectURL, () => undefined);
+  edited.clear(); urls.clear(); blobs.clear(); records.clear(); opened.clear(); caseList = null;
 }
 
 onLock.add(clearImageCache);

@@ -5,6 +5,7 @@
 // Page units: a portrait page 1000 × 1333 (3:4), scaled by the viewer to any size.
 import type { ResolvedCase, ResolvedPhoto } from './overrides';
 import type { CasePhoto } from './cases';
+import { editedSize, type PhotoEdit } from './edit';
 
 export const PAGE = { w: 1000, h: 1333, marginX: 70, top: 120, bottom: 90, gap: 16 } as const;
 const BOX = { x: PAGE.marginX, y: PAGE.top, w: PAGE.w - 2 * PAGE.marginX, h: PAGE.h - PAGE.top - PAGE.bottom };
@@ -42,7 +43,7 @@ export const SPECIALTY_TEMPLATES: Record<string, Template> = {
 };
 export const templateFor = (specialty: string) => SPECIALTY_TEMPLATES[specialty] ?? BASE_TEMPLATE;
 
-export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number }
+export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number; edit?: PhotoEdit }
 export const CASE_TEXT = ['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
 export type CaseTextKey = typeof CASE_TEXT[number];
 /** Case text set into a photo page's free space, magazine style. cols: body text in 1 or 2 columns. */
@@ -51,14 +52,15 @@ export type Page =
   | { kind: 'case-intro'; caseIndex: number; fields?: CaseTextKey[] }   // fields: what did not fit beside the photos (all when absent)
   | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock };
 
-type Item = { assetId: string | null; label: string; group: CasePhoto['group']; aspect: number; crop?: ResolvedPhoto['crop'] };
+type Item = { assetId: string | null; label: string; group: CasePhoto['group']; aspect: number; crop?: ResolvedPhoto['crop']; edit?: PhotoEdit };
 
 const rowKeyOf = (t: Template, it: Item) => {
   const i = t.rows.findIndex(r => r.includes(it.label));
   return i >= 0 ? `r${i}` : `g:${it.group}`;
 };
 const aspectOf = (p: ResolvedPhoto) => {
-  const a = (p.crop ? p.crop.w * p.w : p.w) / (p.crop ? p.crop.h * p.h : p.h);
+  const e = editedSize(p.w, p.h, p.edit);
+  const a = (p.crop ? p.crop.w * e.w : e.w) / (p.crop ? p.crop.h * e.h : e.h);
   return Number.isFinite(a) && a > 0 ? Math.min(Math.max(a, 0.2), 5) : 4 / 3;
 };
 
@@ -124,7 +126,7 @@ function place(rows: Item[][]): Cell[] {
     let x = BOX.x + (BOX.w - width) / 2;
     for (const it of row) {
       const w = it.aspect * h;
-      cells.push({ assetId: it.assetId, label: it.label, group: it.group, x: r2(x), y: r2(y), w: r2(w), h: r2(h), ...(it.crop ? { crop: it.crop } : {}) });
+      cells.push({ assetId: it.assetId, label: it.label, group: it.group, x: r2(x), y: r2(y), w: r2(w), h: r2(h), ...(it.crop ? { crop: it.crop } : {}), ...(it.edit ? { edit: it.edit } : {}) });
       x += w + PAGE.gap;
     }
     y += h + PAGE.gap;
@@ -133,7 +135,7 @@ function place(rows: Item[][]): Cell[] {
 }
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p.assetId, label: p.label, group: p.group, aspect: aspectOf(p), crop: p.crop }));
+const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p.assetId, label: p.label, group: p.group, aspect: aspectOf(p), crop: p.crop, ...(p.edit ? { edit: p.edit } : {}) }));
 
 /**
  * Pages for one case: an intro page for text, then photo pages per stage. When the template pairs stages,
@@ -311,8 +313,10 @@ function applySwaps(pages: Page[], c: ResolvedCase): Page[] {
 }
 
 function swapContent(x: Cell, y: Cell) {
-  const a = { assetId: x.assetId, label: x.label, group: x.group, crop: x.crop }, b = { assetId: y.assetId, label: y.label, group: y.group, crop: y.crop };
+  const a = { assetId: x.assetId, label: x.label, group: x.group, crop: x.crop, edit: x.edit }, b = { assetId: y.assetId, label: y.label, group: y.group, crop: y.crop, edit: y.edit };
   Object.assign(x, b); Object.assign(y, a);
+  if (!x.edit) delete x.edit;
+  if (!y.edit) delete y.edit;
   if (!x.crop) delete x.crop;
   if (!x.group) delete x.group;
   if (!y.group) delete y.group;
@@ -339,9 +343,9 @@ function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], ca
   geometry.forEach((cells, i) => {
     const side = (stage: Stage, s: 0 | 1, pair: 'before' | 'after'): Page => ({
       kind: 'photos', caseIndex, stageId: stage.id, title: stage.name, part: i + 1, parts: geometry.length, pair,
-      cells: cells.map(({ crop: _slotCrop, assetId: n, ...g }) => {
+      cells: cells.map(({ crop: _slotCrop, edit: _slotEdit, assetId: n, ...g }) => {
         const slot = Number(n), p = rows[slot]![s];
-        return { ...g, slot, assetId: p?.assetId ?? null, label: p?.label ?? g.label, ...(p ? { group: p.group } : {}), ...(p?.crop ? { crop: p.crop } : {}) };
+        return { ...g, slot, assetId: p?.assetId ?? null, label: p?.label ?? g.label, ...(p ? { group: p.group } : {}), ...(p?.crop ? { crop: p.crop } : {}), ...(p?.edit ? { edit: p.edit } : {}) };
       }),
     });
     out.push(side(first, 0, 'before'), side(last, 1, 'after'));

@@ -258,3 +258,23 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .flip-preview .fp-nav { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 8px 0 16px; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
 .flip-preview .fp-nav button { background: transparent; border: 1px solid transparent; border-radius: 6px; font-size: 22px; line-height: 1; padding: 4px 14px; color: var(--ink-2); cursor: pointer; }
 .flip-preview .fp-nav button:hover { border-color: var(--line); background: #fff; }
+
+/* Photo editor */
+.thumb-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.pe { position: fixed; inset: 0; z-index: 900; background: rgba(20,20,20,.72); display: grid; place-items: center; padding: 20px; }
+.pe-panel { background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.35); display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding: 20px; width: min(1100px, 100%); max-height: calc(100vh - 40px); }
+.pe-stage { display: grid; place-items: center; min-height: 300px; background: #f3f2ef; border-radius: 10px; padding: 16px; overflow: hidden; }
+.pe-box { position: relative; display: inline-block; touch-action: none; cursor: crosshair; user-select: none; line-height: 0; }
+.pe-box img { display: block; max-width: 100%; max-height: calc(100vh - 120px); }
+.pe-crop { position: absolute; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); outline: 1.5px solid #fff; cursor: move; }
+.pe-h { position: absolute; width: 14px; height: 14px; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.pe-h.nw { left: -7px; top: -7px; cursor: nwse-resize; } .pe-h.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.pe-h.ne { right: -7px; top: -7px; cursor: nesw-resize; } .pe-h.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.pe-tools { display: flex; flex-direction: column; gap: 14px; }
+.pe-row { flex-wrap: wrap; gap: 6px; }
+.pe-tools .btn[aria-pressed="true"] { border-color: var(--ink-2); }
+.pe-slider { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.pe-slider span { display: flex; justify-content: space-between; } .pe-slider em { font-style: normal; color: var(--ink-3); }
+.pe-slider input { width: 100%; }
+.originals-note { margin: 0 0 12px; }
+@media (max-width: 760px) { .pe-panel { grid-template-columns: 1fr; overflow: auto; } }

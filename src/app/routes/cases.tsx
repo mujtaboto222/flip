@@ -7,23 +7,26 @@ import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
-import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
+import { addPhoto, createCase, deleteCase, editedUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
+import { cleanEdit, editFilter, editKey, NO_EDIT, type PhotoEdit } from '../../shared/edit';
+import { PhotoEditor, turnCrop } from './photo-editor';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const LABEL_ORDER = [...Object.keys(LABEL_GROUP), OTHER];
 
-export function Thumb({ uid, assetId, alt }: { uid: string; assetId: string; alt: string }) {
+export function Thumb({ uid, assetId, alt, edit }: { uid: string; assetId: string; alt: string; edit?: PhotoEdit }) {
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);
+  const ek = editKey(edit);
   useEffect(() => {
     let live = true;
-    imageUrl(uid, assetId).then(u => live && setSrc(u), () => live && setFailed(true));
+    editedUrl(uid, assetId, 'thumb', edit).then(u => live && setSrc(u), () => live && setFailed(true));
     return () => { live = false; };
-  }, [uid, assetId]);
+  }, [uid, assetId, ek]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (failed) return <div className="thumb missing" title="This photo could not be opened">!</div>;
-  return src ? <img className="thumb" src={src} alt={alt} draggable={false} /> : <div className="thumb loading" />;
+  return src ? <img className="thumb" src={src} alt={alt} draggable={false} style={{ filter: editFilter(edit) || undefined }} /> : <div className="thumb loading" />;
 }
 
 // ───────────────────────────── Case Library ─────────────────────────────
@@ -91,7 +94,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
           return (
             <article key={row.id} className="case-card">
               <a href={`/app/cases/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${row.id}`); }}>
-                <div className="cover">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" /> : <span className="faint small">No photos</span>}</div>
+                <div className="cover">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" edit={first.edit} /> : <span className="faint small">No photos</span>}</div>
                 <h3>{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h3>
                 <p className="small muted">{[row.specialty, `${photos} photo${photos === 1 ? '' : 's'}`, row.updatedAt?.toLocaleDateString()].filter(Boolean).join(' · ')}</p>
                 {content && content.tags.length > 0 && <p className="tags">{content.tags.map(t => <span key={t}>{t}</span>)}</p>}
@@ -121,9 +124,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'consent'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [turning, setTurning] = useState<Set<string>>(new Set());
-  // Turned copies of photos that already had consent (new id, same photo): no new consent needed.
-  const [turnedFrom, setTurnedFrom] = useState<Map<string, string>>(new Map());
+  const [editing, setEditing] = useState<{ stageId: string; i: number } | null>(null);
   const [organizerNote, setOrganizerNote] = useState<string | null>(null);
   const [consentTicked, setConsentTicked] = useState(false);
   const activeStage = useRef<string | null>(null);
@@ -199,8 +200,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   if (loadError) return (<><header className="page-head"><h1>Case</h1></header><p className="notice error">{loadError}</p><p style={{ marginTop: 16 }}><BackLink /></p></>);
   if (!c || !loaded) return <p className="muted">Decrypting case…</p>;
 
-  const busyUploading = uploads.some(u => u.progress < 1 && !u.error) || turning.size > 0;
-  const consented = (id: string) => loaded.row.assetIds.includes(turnedFrom.get(id) ?? id) && !!loaded.row.consentId;
+  const busyUploading = uploads.some(u => u.progress < 1 && !u.error);
+  const consented = (id: string) => loaded.row.assetIds.includes(id) && !!loaded.row.consentId;
   const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id) && !consented(id));
   const needsConsent = addedSinceSave.length > 0 || (!loaded.row.consentId && caseAssetIds(c).length > 0);
 
@@ -224,19 +225,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
   };
 
-  // Turning replaces the photo with a turned copy (photos are immutable once encrypted and uploaded).
-  const turnOne = async (assetId: string, turn: 90 | 270) => {
-    setTurning(t => new Set(t).add(assetId));
-    try {
-      const r = await turnPhoto(uid, assetId, turn);
-      setTurnedFrom(m => new Map(m).set(r.assetId, m.get(assetId) ?? assetId));
-      edit(x => ({ ...x, stages: x.stages.map(st => ({ ...st, photos: st.photos.map(ph => ph.assetId === assetId ? { ...ph, assetId: r.assetId, w: r.photo.view.w, h: r.photo.view.h } : ph) })) }));
-    } catch (e) {
-      setError(fnMessage(e, 'Could not turn the photo. Try again.'));
-    } finally {
-      setTurning(t => { const n = new Set(t); n.delete(assetId); return n; });
-    }
-  };
+
 
   const movePhoto = (stageId: string, i: number, dir: -1 | 1) => editStage(stageId, s => {
     const p = [...s.photos], j = i + dir;
@@ -278,6 +267,11 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     )}
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {organizerNote && <p className="notice" style={{ marginBottom: 16 }}>{organizerNote}</p>}
+    {editing && (() => {
+      const ph = c.stages.find(x => x.id === editing.stageId)?.photos[editing.i];
+      return ph && <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} onClose={() => setEditing(null)}
+        onSave={edit => { editStage(editing.stageId, x => ({ ...x, photos: x.photos.map((p, k) => k !== editing.i ? p : (({ edit: _old, ...rest }) => edit ? { ...rest, edit } : rest)(p)) })); setEditing(null); }} />;
+    })()}
     {originalsLeft > 0 && <p className="small faint originals-note" role="status">Saving full-size originals in the background ({originalsLeft} left). You can keep working; keep this tab open until it finishes.</p>}
 
     <div className="builder">
@@ -299,8 +293,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
             onToStage={(i, to) => toStage(s.id, i, to)}
             onRemovePhoto={i => editStage(s.id, x => ({ ...x, photos: x.photos.filter((_, k) => k !== i) }))}
             onArrange={() => arrange(s.id)}
-            turning={turning}
-            onTurn={(assetId, turn) => turnOne(assetId, turn)} />
+            onEdit={(i, edit) => editStage(s.id, x => ({ ...x, photos: x.photos.map((p, k) => k !== i ? p : (({ edit: _old, ...rest }) => edit ? { ...rest, edit } : rest)(p)) }))}
+            onOpenEditor={i => setEditing({ stageId: s.id, i })} />
         ))}
         {c.stages.length < L.stages && <div><button className="btn" onClick={() => edit(x => ({ ...x, stages: [...x.stages, { id: newStageId(), name: x.stages.length === 1 ? 'After' : 'Progress', photos: [] }] }))}>Add stage</button></div>}
       </section>
@@ -333,7 +327,7 @@ interface StageProps {
   onFocus: () => void; onFiles: (f: File[]) => void; onRetry: (u: Upload) => void; onDismiss: (key: number) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
   onGroup: (i: number, g: Group) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
   onRemovePhoto: (i: number) => void; onArrange: () => void;
-  turning: Set<string>; onTurn: (assetId: string, turn: 90 | 270) => void;
+  onEdit: (i: number, e: PhotoEdit | undefined) => void; onOpenEditor: (i: number) => void;
 }
 
 function StageCard(p: StageProps) {
@@ -357,11 +351,14 @@ function StageCard(p: StageProps) {
       <div className="photo-grid">
         {p.stage.photos.map((ph, i) => (
           <figure key={ph.assetId + i} className="photo">
-            <div className={`turn-wrap${p.turning.has(ph.assetId) ? ' turning' : ''}`}>
-              <Thumb uid={p.uid} assetId={ph.assetId} alt={GROUPS.find(g => g[0] === ph.group)?.[1] ?? 'Photo'} />
+            <div className="turn-wrap">
+              <button className="thumb-btn" onClick={() => p.onOpenEditor(i)} aria-label="Edit photo" title="Edit: crop, turn, light">
+                <Thumb uid={p.uid} assetId={ph.assetId} alt={GROUPS.find(g => g[0] === ph.group)?.[1] ?? 'Photo'} edit={ph.edit} />
+              </button>
               <div className="turn">
-                <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 270)} aria-label="Turn left" title="Turn left">⟲</button>
-                <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 90)} aria-label="Turn right" title="Turn right">⟳</button>
+                <button onClick={() => p.onEdit(i, cleanEdit({ ...NO_EDIT, ...ph.edit, turn: ((ph.edit?.turn ?? 0) + 270) % 360, crop: ph.edit?.crop && turnCrop(ph.edit.crop, false) }))} aria-label="Turn left" title="Turn left">⟲</button>
+                <button onClick={() => p.onEdit(i, cleanEdit({ ...NO_EDIT, ...ph.edit, turn: ((ph.edit?.turn ?? 0) + 90) % 360, crop: ph.edit?.crop && turnCrop(ph.edit.crop, true) }))} aria-label="Turn right" title="Turn right">⟳</button>
+                <button onClick={() => p.onOpenEditor(i)} aria-label="Edit photo" title="Crop, light, contrast">✎</button>
               </div>
             </div>
             {(() => {

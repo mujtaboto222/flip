@@ -5,7 +5,8 @@ import { caseStarts, pageHtml } from '../../viewer/render';
 import { place } from '../../viewer/book';
 import '../../viewer/book.css';
 import type { Manifest, ManifestBody } from '../../shared/publish';
-import { imageUrl } from './cases';
+import { editedUrl } from './cases';
+import { parseEditKey } from '../../shared/edit';
 
 export async function exportPdf(uid: string, body: ManifestBody, assetIds: string[], onProgress?: (done: number, total: number) => void) {
   const m: Manifest = { ...body, pid: 'local', vid: 'local', assets: Object.fromEntries(assetIds.map(a => [a, 'local'])) };
@@ -21,7 +22,7 @@ export async function exportPdf(uid: string, body: ManifestBody, assetIds: strin
     let done = 0;
     onProgress?.(0, imgs.length);
     for (const img of imgs) {
-      img.src = await imageUrl(uid, img.dataset.asset!, 'view');
+      img.src = await editedUrl(uid, img.dataset.asset!, 'view', parseEditKey(img.dataset.edit));
       place(img);
       await img.decode().catch(() => undefined);
       onProgress?.(++done, imgs.length);

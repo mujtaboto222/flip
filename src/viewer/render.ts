@@ -9,6 +9,7 @@ import { safeUrl } from '../shared/profile';
 import { SECTION_NAMES } from '../shared/portfolio';
 import type { Manifest } from '../shared/publish';
 import { PAGE, type CaseTextKey, type TextBlock } from '../shared/layout';
+import { editFilter, editKey } from '../shared/edit';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const u = (n: number) => `${(n / 10).toFixed(3)}cqw`;            // layout units → page-relative length
@@ -93,7 +94,9 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     const box = `left:${u(c.x)};top:${u(c.y)};width:${u(c.w)};height:${u(c.h)}`;
     const name = captionOf(c);
     const crop = c.crop ? ` data-crop="${[c.crop.x, c.crop.y, c.crop.w, c.crop.h].map(n => +n.toFixed(4)).join(',')}"` : '';
-    const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop} alt="${esc(name)}" draggable="false">` : '';
+    const ek = editKey(c.edit), filter = editFilter(c.edit);
+    const edit = ek ? ` data-edit="${esc(ek)}"` : '', style = filter ? ` style="filter:${esc(filter)}"` : '';
+    const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop}${edit}${style} alt="${esc(name)}" draggable="false">` : '';
     if (!img) return '';   // an empty Before/After place stays as white space
     const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
     return `<figure class="cell" data-slot="${c.slot ?? slot}" style="${box}">${img}${cap}</figure>`;

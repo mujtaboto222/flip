@@ -26,9 +26,9 @@ export function attachZoom(holder: HTMLElement, host: HTMLElement): () => void {
     }
     const [before, after] = side === 'after' && other ? [other, img] : [img, other];
     const b = zoom.querySelector<HTMLImageElement>('.z-before')!;
-    b.src = before.src; b.alt = before.alt;
+    b.src = before.src; b.alt = before.alt; b.style.filter = before.style.filter;
     cmp.classList.toggle('single', !after);
-    if (after) { zoom.querySelector<HTMLImageElement>('.z-after')!.src = after.src; setCut(50); }
+    if (after) { const a = zoom.querySelector<HTMLImageElement>('.z-after')!; a.src = after.src; a.style.filter = after.style.filter; setCut(50); }
     zoom.hidden = false;
     zoom.querySelector<HTMLElement>(after ? '.range' : '.close')!.focus();
   };
