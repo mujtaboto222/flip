@@ -1,0 +1,122 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { collection, doc, getCountFromServer, getDoc, query, where } from 'firebase/firestore';
+import { db } from '../../shared/firebase';
+import { BRAND } from '../../shared/config';
+import { navigate, usePath } from '../lib/router';
+import { deleteAccount, signOutNow, type Session } from '../lib/auth';
+import { authMessage } from '../lib/validate';
+
+type SignedIn = Extract<Session, { status: 'signed-in' }>;
+const NAV: [string, string][] = [
+  ['/app', 'Overview'], ['/app/portfolios', 'My Portfolios'], ['/app/cases', 'Case Library'], ['/app/profile', 'Professional Profile'],
+  ['/app/analytics', 'Analytics'], ['/app/templates', 'Templates'], ['/app/subscription', 'Subscription'], ['/app/settings', 'Settings'],
+];
+
+function Link({ to, children }: { to: string; children: ReactNode }) {
+  const path = usePath();
+  return <a href={to} aria-current={path === to ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{children}</a>;
+}
+
+export function Shell({ session }: { session: SignedIn }) {
+  const path = usePath();
+  const page = NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">{BRAND.name}</div>
+        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}</nav>
+        <div className="spacer" />
+        <div className="small faint" style={{ padding: '0 10px' }}>{session.user.email}</div>
+      </aside>
+      <main className="main">
+        {page === 'Overview' ? <Overview session={session} />
+          : page === 'Settings' ? <Settings session={session} />
+          : <NotBuilt title={page} />}
+      </main>
+    </div>
+  );
+}
+
+const PHASE: Record<string, string> = {
+  'My Portfolios': 'Portfolio creation arrives in Phase 4.', 'Case Library': 'The encrypted Case Library arrives in Phase 3.',
+  'Professional Profile': 'The full profile editor is next in Phase 2.', Analytics: 'Analytics arrive in Phase 6.',
+  Templates: 'Specialty templates arrive in Phase 4.', Subscription: 'Plans and PayPal billing arrive in Phase 6.',
+};
+function NotBuilt({ title }: { title: string }) {
+  return (<>
+    <header className="page-head"><h1>{title}</h1></header>
+    <div className="empty"><p>{PHASE[title] ?? 'Not built yet.'}</p><p className="small faint" style={{ marginTop: 6 }}>This section is not available in this build.</p></div>
+  </>);
+}
+
+function Overview({ session }: { session: SignedIn }) {
+  const uid = session.user.uid;
+  const [stats, setStats] = useState<{ portfolios: number; cases: number; plan: string; storage: number } | null>(null);
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const [p, c, sub, usage, prof] = await Promise.all([
+        getCountFromServer(query(collection(db, 'portfolios'), where('ownerId', '==', uid))).then(r => r.data().count).catch(() => 0),
+        getCountFromServer(query(collection(db, 'cases'), where('ownerId', '==', uid))).then(r => r.data().count).catch(() => 0),
+        getDoc(doc(db, 'subscriptions', uid)).then(d => (d.data()?.planId as string) ?? 'free').catch(() => 'free'),
+        getDoc(doc(db, 'usage', uid)).then(d => (d.data()?.storageBytes as number) ?? 0).catch(() => 0),
+        getDoc(doc(db, 'profiles', uid)).then(d => (d.data()?.fullName as string) ?? '').catch(() => ''),
+      ]);
+      if (live) { setStats({ portfolios: p, cases: c, plan: sub, storage: usage }); setName(prof); }
+    })();
+    return () => { live = false; };
+  }, [uid]);
+  const plan = stats ? stats.plan[0]!.toUpperCase() + stats.plan.slice(1) : '…';
+  return (<>
+    <header className="page-head">
+      <div><p className="eyebrow">Overview</p><h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1></div>
+      <div className="spacer" />
+      <button className="btn" disabled title="Arrives in Phase 3">Add case</button>
+      <button className="btn primary" disabled title="Arrives in Phase 4">Create portfolio</button>
+    </header>
+    <div className="grid-4">
+      <div className="card stat"><p className="eyebrow">Portfolios</p><p className="n">{stats?.portfolios ?? '–'}</p></div>
+      <div className="card stat"><p className="eyebrow">Clinical cases</p><p className="n">{stats?.cases ?? '–'}</p></div>
+      <div className="card stat"><p className="eyebrow">Storage used</p><p className="n">{stats ? (stats.storage / 1048576).toFixed(1) : '–'}<span className="small muted"> MB</span></p></div>
+      <div className="card stat"><p className="eyebrow">Plan</p><p className="n">{plan}</p></div>
+    </div>
+    <div className="empty" style={{ marginTop: 32 }}>
+      <h3>Start with your first case</h3>
+      <p className="small" style={{ marginTop: 8 }}>Paste before and after photographs, and they are sorted and laid out for you. Case creation arrives in Phase 3.</p>
+    </div>
+  </>);
+}
+
+function Settings({ session }: { session: SignedIn }) {
+  const [confirming, setConfirming] = useState(false), [pw, setPw] = useState('');
+  const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const isGoogle = session.user.providerData.some(p => p.providerId === 'google.com');
+  return (<>
+    <header className="page-head"><h1>Settings</h1></header>
+    <section className="stack" style={{ maxWidth: 520 }}>
+      <div className="card stack">
+        <h3>Account</h3>
+        <p className="small muted">Signed in as {session.user.email}</p>
+        <div><button className="btn" onClick={() => signOutNow()}>Sign out</button></div>
+      </div>
+      <div className="card stack">
+        <h3>Delete account</h3>
+        <p className="small muted">Deletes your sign-in. Cases, images and portfolios are removed by the platform's clean-up process; published links stop working.</p>
+        {!confirming ? <div><button className="btn danger" onClick={() => setConfirming(true)}>Delete my account…</button></div> : (
+          <div className="stack">
+            {!isGoogle && <label className="field"><span>Confirm with your password</span><input className="input" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></label>}
+            {error && <p className="notice error">{error}</p>}
+            <div className="row">
+              <button className="btn danger" disabled={busy || (!isGoogle && !pw)} onClick={async () => {
+                setBusy(true); setError(null);
+                try { await deleteAccount(pw); navigate('/signin', true); } catch (e) { setError(authMessage((e as { code?: string }).code)); } finally { setBusy(false); }
+              }}>Permanently delete</button>
+              <button className="btn ghost" onClick={() => { setConfirming(false); setPw(''); }}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  </>);
+}

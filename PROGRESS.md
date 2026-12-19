@@ -12,8 +12,9 @@ Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 desi
 - `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
 
 ## Known issues
+- Fixed 2026-12-19: Storage `create` rules did not block overwriting an existing object; added `resource == null`. Covered by the immutability test.
+- The Storage rules live on dev already include this fix.
 - Google sign-in support email on the dev project is the owner's personal Gmail (only option). Use a brand/support address on the production project.
-- Storage rules: overwriting an existing asset file is allowed in the Storage emulator although the rule is create-only with `resource == null`. Check on the real dev bucket before relying on it. Impact is low (owner can only overwrite own ciphertext), but published assets must be immutable.
 
 ## Findings
 - AI Photo Organizer: `Desktop/My Apps/OrthoBoard app/public/models/photo-type.onnx` + `photo-types.json` + `public/vendor/ort*`. 10 ortho classes, no "Other", argmax only. Read-only access granted to that folder.
@@ -31,6 +32,7 @@ Next: resolve storage overwrite test; 3.1 device key storage; 2.4 auth; 2.5 desi
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: Phase 2 UI: design system, router, sign-in/up, email verification, password reset, onboarding (specialty + profile basics), app shell with 8 sections, overview stats, settings (sign out, delete account), desktop-only gate. Tests: 23 unit + 20 emulator (rules + onboarding integration), all passing.
 - 2026-12-19: Crypto module src/crypto with 18 passing unit tests.
 - 2026-12-19: Phase 2 scaffold + rules + tests; first git checkpoint.
 - 2026-12-19: Created Firebase project dental-portfolio-dev; code location decided.

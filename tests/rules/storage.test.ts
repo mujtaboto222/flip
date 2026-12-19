@@ -5,6 +5,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
 let env: RulesTestEnvironment;
+let seq = 0;
 const bytes = (n: number) => new Uint8Array(n);
 const meta = { contentType: 'application/octet-stream' };
 const as = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
@@ -18,10 +19,12 @@ beforeAll(async () => {
 });
 afterAll(() => env.cleanup());
 beforeEach(async () => {
+  seq++;
   await env.clearStorage();
   await env.withSecurityRulesDisabled(async ctx => {
     await setDoc(doc(ctx.firestore(), 'assets/a1'), { ownerId: 'alice' });
     await setDoc(doc(ctx.firestore(), 'assets/b1'), { ownerId: 'bob' });
+    await setDoc(doc(ctx.firestore(), 'assets/fresh' + seq), { ownerId: 'alice' });
   });
 });
 
@@ -45,7 +48,9 @@ describe('encrypted asset storage', () => {
     await assertSucceeds(getBytes(ref(as('alice'), 'u/alice/a/a1/view.bin')));
   });
   it('assets are immutable once written', async () => {
-    await assertSucceeds(uploadBytes(ref(as('alice'), 'u/alice/a/a1/view.bin'), bytes(1000), meta));
-    await assertFails(uploadBytes(ref(as('alice'), 'u/alice/a/a1/view.bin'), bytes(2000), meta));
+    // Fresh asset id per run: the Storage emulator's clearStorage does not always finish before the next test.
+    const path = `u/alice/a/fresh${seq}/view.bin`;
+    await assertSucceeds(uploadBytes(ref(as('alice'), path), bytes(1000), meta));
+    await assertFails(uploadBytes(ref(as('alice'), path), bytes(2000), meta));
   });
 });

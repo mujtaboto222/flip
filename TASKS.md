@@ -14,11 +14,11 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 ## Phase 2: Foundation (Sonnet unless noted)
 - [x] 2.1 Repo scaffold: Vite+React+TS builder, viewer entry, functions (TS), emulators, lint, Vitest, CI. P0. Dep 1.4. AC: `npm test` + emulators start.
 - [~] 2.2 Firebase dev project `dental-portfolio-dev` created, Blaze on. Services on in europe-west1, Auth providers on, web app registered. Rules deployed. Remaining: indexes + first hosting deploy. Prod project later.
-- [~] 2.3 Deny-by-default Firestore + Storage rules with rules tests (18/19 pass; storage overwrite test fails in emulator, to verify on real dev project). P0. Opus review. AC: cross-user read/write tests fail as expected.
-- [ ] 2.4 Auth: Google, email/password, verification, reset, deletion. P0. AC: e2e tests on emulator.
-- [ ] 2.5 App shell, design system (type, spacing, colors, components), mobile "desktop only" screen for builder. P0. AC: visual review.
-- [ ] 2.6 Onboarding: specialty + profile. P0. Dep 2.4.
-- [ ] 2.7 Dashboard overview + nav. P1. Dep 2.5.
+- [x] 2.3 Deny-by-default Firestore + Storage rules with rules tests (19 rules tests pass; live on dev). P0. Opus review. AC: cross-user read/write tests fail as expected.
+- [~] 2.4 Auth: Google, email/password, verification, reset, deletion. Built; emulator integration test covers sign-up → verify → onboarding. Remaining: server-side data clean-up on account deletion (Function), manual check of Google popup on a deployed URL.
+- [x] 2.5 App shell, design system (type, spacing, colors, components), mobile "desktop only" screen for builder. P0. AC: visual review.
+- [x] 2.6 Onboarding: specialty + profile basics (vault setup is step 2, built with Phase 3).
+- [~] 2.7 Dashboard overview + nav: counts, storage, plan shown; views/recent activity come with analytics and cases.
 - [ ] 2.8 Professional profile editor. P0. Dep 2.6.
 - [ ] 2.9 Plans/subscriptions/usage data + `createCase`/`createPortfolio` limit functions. P0. Opus review. AC: direct API bypass test fails.
 - [ ] 2.10 Config for brand name, legal versions. P1. Haiku.

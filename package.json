@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json && vite build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --project unit --passWithNoTests",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-dental-portfolio \"vitest run --project rules\"",
+    "test:rules": "firebase emulators:exec --only auth,firestore,storage --project demo-dental-portfolio \"vitest run --project rules\"",
     "emulators": "firebase emulators:start --project demo-dental-portfolio"
   },
   "dependencies": {
