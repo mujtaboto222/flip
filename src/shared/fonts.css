@@ -26,5 +26,6 @@ html { -webkit-font-smoothing: antialiased; }
   --brand: #ff4d00;        /* Red orange (owner, 2026-12-20): buttons, highlights, accents */
   --brand-hover: #e64500;
   --brand-tint: #fff0e8;   /* selected nav item, drop targets */
-  --brand-text: #c93c00;   /* links and small orange text: the same hue, dark enough to read on white */
+  --brand-text: #257de0;   /* Blue (owner, 2026-12-20): coloured text, links, the headline's second line */
+  --brand-text-tint: #eaf2fd;
 }

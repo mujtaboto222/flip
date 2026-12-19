@@ -527,7 +527,7 @@ function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change 
     <div className="stack">
       <div className="field"><span>Cover</span>
         <div className="type-grid three">
-          {([['linen', 'Linen'], ['noir', 'Noir'], ['plain', 'Plain']] as const).map(([id, name]) => (
+          {([['plain', 'White'], ['noir', 'Noir']] as const).map(([id, name]) => (
             <button key={id} className={`cover-swatch ${id}${d.cover === id ? ' on' : ''}`} aria-pressed={d.cover === id} onClick={() => change(x => ({ ...x, design: { ...x.design, cover: id } }))}><span>{name}</span></button>
           ))}
         </div>

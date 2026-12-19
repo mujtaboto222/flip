@@ -23,8 +23,8 @@ export interface Section { id: string; kind: SectionKind; enabled: boolean; titl
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
 export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' }
-// First = the brand's red orange (darker shade, readable as text on white); new portfolios start with it.
-export const ACCENTS = ['#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
+// First = the brand's text blue (owner, 2026-12-20); new portfolios start with it. Then the brand's red orange.
+export const ACCENTS = ['#257de0', '#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
 export interface PortfolioCase { caseId: string; override: CaseOverride }
 export interface PortfolioDraft {
@@ -47,7 +47,7 @@ export function defaultSections(type: PortfolioType): Section[] {
 }
 
 export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
-  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'linen', accent: ACCENTS[0], captions: true, layout: 'text' } };
+  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'text' } };
 }
 
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -66,7 +66,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
   return {
     v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases,
     design: {
-      cover: (['linen', 'noir', 'plain'] as const).includes(design.cover as CoverStyle) ? design.cover as CoverStyle : 'linen',
+      cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
       layout: design.layout === 'image' ? 'image' : 'text',
