@@ -15,14 +15,15 @@ export interface Plan {
   embed: boolean;
   analytics: boolean;
   customSlug: boolean;
+  dailyPhotoViews: number;   // photos a portfolio may serve per day (cost safety cap; values set at the pricing step)
 }
 
 const GB = 1024 ** 3;
 export const DEFAULT_PLANS: Record<PlanId, Plan> = {
-  free: { maxPortfolios: 1, maxCases: 5, storageBytes: 1 * GB, premiumTemplates: false, watermark: true, pdfExport: false, embed: false, analytics: false, customSlug: false },
-  basic: { maxPortfolios: 3, maxCases: 30, storageBytes: 10 * GB, premiumTemplates: false, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: false },
-  pro: { maxPortfolios: 10, maxCases: 150, storageBytes: 50 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true },
-  premium: { maxPortfolios: 50, maxCases: 1000, storageBytes: 200 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true },
+  free: { maxPortfolios: 1, maxCases: 5, storageBytes: 1 * GB, premiumTemplates: false, watermark: true, pdfExport: false, embed: false, analytics: false, customSlug: false, dailyPhotoViews: 5000 },
+  basic: { maxPortfolios: 3, maxCases: 30, storageBytes: 10 * GB, premiumTemplates: false, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: false, dailyPhotoViews: 20000 },
+  pro: { maxPortfolios: 10, maxCases: 150, storageBytes: 50 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true, dailyPhotoViews: 50000 },
+  premium: { maxPortfolios: 50, maxCases: 1000, storageBytes: 200 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true, dailyPhotoViews: 100000 },
 };
 
 export interface Subscription {

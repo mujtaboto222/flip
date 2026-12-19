@@ -5,6 +5,7 @@
     { "collectionGroup": "reports", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "at", "order": "DESCENDING" } ] }
   ],
   "fieldOverrides": [
-    { "collectionGroup": "analyticsSeen", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "analyticsSeen", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "bandwidth", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
 }

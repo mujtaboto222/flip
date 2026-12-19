@@ -4,7 +4,7 @@
 import { createHash, generateKeyPairSync, randomInt, timingSafeEqual } from 'node:crypto';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { caller, obj, opts, planFor } from './limits.js';
 import { effectivePlanId, mergePlan } from './plans.js';
@@ -190,7 +190,7 @@ export const openPortfolio = onCall(opts, async req => {
 /** Signed addresses for a batch of photos of the live version (view size only; originals are never shared). */
 export const photoUrls = onCall(opts, async req => {
   const d = obj(req.data);
-  const { pid, share } = await findShare(d.slug);
+  const { pid, share, plan } = await findShare(d.slug);
   await checkProof(req, pid, share, d.proof);
   if (d.versionId !== share.activeVersion) throw new HttpsError('failed-precondition', 'This portfolio was updated. Reload to see the new version.');
   if (!Array.isArray(d.assetIds) || d.assetIds.length === 0 || d.assetIds.length > URL_BATCH) throw new HttpsError('invalid-argument', 'Bad request.');
@@ -198,6 +198,13 @@ export const photoUrls = onCall(opts, async req => {
   const v = await getFirestore().doc(`portfolios/${pid}/versions/${share.activeVersion}`).get();
   const inVersion = new Set((v.get('assetIds') as string[] | undefined) ?? []);
   if (ids.some(a => !inVersion.has(a))) throw new HttpsError('permission-denied', 'Photo not in this portfolio.');
+  // Daily cap on photos served per portfolio, so a leaked or scraped link cannot run up unbounded costs.
+  const db = getFirestore(), day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await db.runTransaction(async tx => {
+    const ref = db.doc(`bandwidth/${pid}_${day}`), n = Number((await tx.get(ref)).get('n') ?? 0);
+    if (n + ids.length > plan.dailyPhotoViews) throw new HttpsError('resource-exhausted', 'This portfolio has reached its viewing limit for today. Try again tomorrow.');
+    tx.set(ref, { n: n + ids.length, expireAt: Timestamp.fromMillis(Date.now() + 3 * 86400_000) }, { merge: true });
+  });
   const urls: Record<string, string> = {};
   await Promise.all(ids.map(async a => { urls[a] = await signed(`u/${share.ownerId}/a/${a}/view.bin`); }));
   return { urls };

@@ -56,8 +56,8 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
 - Upload sizes are registered first and enforced by the storage rules. The quota is checked before any byte is accepted.
 - Readers get signed URLs that last 10 minutes, in batches of up to 24. Function `maxInstances` is 10 (5 for `viewEnd`). The dev project has a $10 budget alert.
 - **Gaps:**
-  1. There is no garbage collection of unused encrypted copies (removed photos, replaced privacy covers, failed uploads). They still count against the owner's quota and cost storage. → GC job.
-  2. There is no per-portfolio bandwidth cap. A popular or abused public book drives egress. → a daily signed-URL counter per portfolio with a plan cap.
+  1. Done: unused encrypted copies (removed photos, replaced privacy covers, failed uploads, deleted cases) are queued by triggers and removed daily after 7 days, with their bytes returned to the owner's quota (`gc.ts`).
+  2. Done: each portfolio may serve at most `plan.dailyPhotoViews` photos per day (placeholder values until pricing).
   3. `viewEnd` is a public HTTP endpoint without App Check, because beacons cannot carry headers. Each token counts once, expires after 6 hours, and can only be minted by an App Check-protected open. Junk requests cost one invocation and are rejected without a write.
 
 ### 3.5 Abuse of public endpoints
