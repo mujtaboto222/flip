@@ -10,3 +10,8 @@ export const FIREBASE_PROJECTS = {
   },
 } as const;
 export type FirebaseEnv = keyof typeof FIREBASE_PROJECTS;
+
+/** Public reCAPTCHA Enterprise site keys for App Check (domains: the project's web.app and firebaseapp.com). */
+export const APP_CHECK_SITE_KEYS: Record<FirebaseEnv, string> = {
+  dev: '6LfiAkwuAAAAAGBbtfbLRWdwvRo9-od5CaSXCK7P',
+};

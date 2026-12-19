@@ -9,7 +9,7 @@ Rules: the live dev rules predate Phase 5 (they lack the `encShare` field allowe
 Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 portfolio / 5 cases / 1 GB, Basic 3 / 30 / 10 GB, Pro 10 / 150 / 50 GB, Premium 50 / 1000 / 200 GB.
 
 ## Before the first Functions deploy to dev (owner go-ahead needed)
-1. App Check: reCAPTCHA Enterprise site key for the web app; add it to the client init (App Check is enforced in deployed Functions).
+1. ~~App Check~~ done 2026-12-19: reCAPTCHA Enterprise key "Folio Studio Web (dev)" (web.app + firebaseapp.com domains) registered for the web app; client init in src/shared/app-check.ts. Localhost against the real project needs VITE_APPCHECK_DEBUG=true and a registered debug token. The viewer loads Google's reCAPTCHA script for this (CSP allows only that).
 2. Signed URLs: grant the Functions runtime service account `roles/iam.serviceAccountTokenCreator` on itself (signBlob), or URLs cannot be signed.
 3. Bucket CORS: allow GET from the Hosting origins (and localhost for dev) on dental-portfolio-dev.firebasestorage.app, so the viewer can fetch signed URLs.
 4. Publish the current firestore.rules and storage.rules.

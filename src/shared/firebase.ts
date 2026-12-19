@@ -5,10 +5,12 @@ import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
 import { FIREBASE_PROJECTS, type FirebaseEnv } from './firebase-projects';
+import { startAppCheck } from './app-check';
 
 const env = import.meta.env;
 const target = (env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv;
 export const app = initializeApp(FIREBASE_PROJECTS[target]);
+startAppCheck(app, target);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);

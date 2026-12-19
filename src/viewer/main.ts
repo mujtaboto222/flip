@@ -6,6 +6,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { deriveShareKeys } from '../crypto';
 import { FIREBASE_PROJECTS, type FirebaseEnv } from '../shared/firebase-projects';
 import { BRAND } from '../shared/config';
+import { startAppCheck } from '../shared/app-check';
 import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publish';
 import { showBook, type PhotoSource } from './book';
 import './book.css';
@@ -16,7 +17,9 @@ const linkSecret = fragment.get('k');
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 
 const env = import.meta.env;
-const app = initializeApp(FIREBASE_PROJECTS[(env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv]);
+const target = (env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv;
+const app = initializeApp(FIREBASE_PROJECTS[target]);
+startAppCheck(app, target);
 const functions = getFunctions(app, 'europe-west1');
 if (env.VITE_USE_EMULATORS === 'true') connectFunctionsEmulator(functions, '127.0.0.1', 5001);
 
