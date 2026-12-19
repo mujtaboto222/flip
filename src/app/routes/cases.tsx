@@ -7,7 +7,7 @@ import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
-import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
+import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, rememberCase, seenCase, seenCases, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
@@ -30,16 +30,16 @@ export function Thumb({ uid, assetId, alt }: { uid: string; assetId: string; alt
 
 export function CaseLibrary({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
-  const [items, setItems] = useState<{ row: CaseRow; content: CaseContent | null }[] | null>(null);
+  const [items, setItems] = useState<{ row: CaseRow; content: CaseContent | null }[] | null>(() => seenCases(uid));
   const [q, setQ] = useState(''), [spec, setSpec] = useState(''), [sort, setSort] = useState<'new' | 'old' | 'title'>('new');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const reload = useCallback(() => listCases(uid).then(setItems, () => setError('Could not load your cases. Check your connection.')), [uid]);
   useEffect(() => {
-    // Show what this browser already has at once, then the server's up-to-date list.
+    // Show what this session (or browser) already has at once, then quietly refresh from the server.
     let live = true;
-    listCases(uid, true).then(r => { if (live && r.length) setItems(cur => cur ?? r); }, () => undefined);
+    if (!seenCases(uid)) listCases(uid, true).then(r => { if (live && r.length) setItems(cur => cur ?? r); }, () => undefined);
     void reload();
     return () => { live = false; };
   }, [reload, uid]);
@@ -113,9 +113,9 @@ interface Upload { key: number; name: string; stageId: string; progress: number;
 
 export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: string }) {
   const uid = session.user.uid;
-  const [loaded, setLoaded] = useState<{ row: CaseRow; ck: CryptoKey } | null>(null);
-  const [c, setC] = useState<CaseContent | null>(null);
-  const [specialty, setSpecialty] = useState('');
+  const [loaded, setLoaded] = useState<{ row: CaseRow; ck: CryptoKey } | null>(() => seenCase(caseId));
+  const [c, setC] = useState<CaseContent | null>(() => seenCase(caseId)?.content ?? null);
+  const [specialty, setSpecialty] = useState(() => seenCase(caseId)?.row.specialty ?? '');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'consent'>('idle');
@@ -132,6 +132,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
 
   useEffect(() => {
     let live = true;
+    const seen = seenCase(caseId);
+    if (seen) { setLoaded(seen); setC(seen.content); setSpecialty(seen.row.specialty); activeStage.current = seen.content.stages[0]?.id ?? null; return; }
     loadCase(caseId).then(r => {
       if (!live) return;
       setLoaded({ row: r.row, ck: r.ck }); setC(r.content); setSpecialty(r.row.specialty);
@@ -214,7 +216,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       }
       const enc = await sealCase(loaded.ck, caseId, c);
       await updateDoc(doc(db, 'cases', caseId), { enc, specialty, assetIds, contentVersion, consentId, updatedAt: serverTimestamp() });
-      setLoaded({ ...loaded, row: { ...loaded.row, assetIds, contentVersion, consentId } });
+      const row = { ...loaded.row, assetIds, contentVersion, consentId, specialty, enc, updatedAt: new Date() };
+      setLoaded({ ...loaded, row }); rememberCase({ row, ck: loaded.ck, content: c });
       setDirty(false); setState('saved');
     } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
   };

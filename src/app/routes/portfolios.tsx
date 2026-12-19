@@ -8,14 +8,15 @@ import { addSwap, isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type Ca
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
-import { listCases, type CaseRow } from '../lib/cases';
-import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
+import { listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
+import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
 import { BRAND } from '../../shared/config';
 import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
 import { navigate } from '../lib/router';
+import { onLock } from '../lib/vault';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
 import { Thumb } from './cases';
@@ -27,7 +28,7 @@ const TEXT_NAMES: Record<TextField, string> = { title: 'Title', summary: 'Case o
 
 export function PortfolioList({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
-  const [rows, setRows] = useState<PortfolioRow[] | null>(null);
+  const [rows, setRows] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
   const [creating, setCreating] = useState(false), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
@@ -87,13 +88,21 @@ export function PortfolioList({ session }: { session: SignedIn }) {
 // ───────────────────────────── Builder ─────────────────────────────
 
 type Library = Map<string, { row: CaseRow; content: CaseContent }>;
+const toLibrary = (cases: CaseItem[] | null): Library | null =>
+  cases && new Map(cases.filter(c => c.content).map(c => [c.row.id, { row: c.row, content: c.content! }]));
+// The profile as last read in this session (shown at once; refreshed in the background).
+let profileMemo: { uid: string; p: Profile } | null = null;
+const loadProfile = (uid: string) => getDoc(doc(db, 'profiles', uid)).then(s => cleanProfile(s.data() ?? {})).catch(() => emptyProfile())
+  .then(p => { profileMemo = { uid, p }; return p; });
+onLock.add(() => { profileMemo = null; });
 
 export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; portfolioId: string }) {
   const uid = session.user.uid;
-  const [base, setBase] = useState<{ row: PortfolioRow; pdk: CryptoKey } | null>(null);
-  const [draft, setDraft] = useState<PortfolioDraft | null>(null);
-  const [library, setLibrary] = useState<Library | null>(null);
-  const [profile, setProfile] = useState<Profile>(emptyProfile());
+  // Open at once from what this session already decrypted; the server copy refreshes it quietly.
+  const [base, setBase] = useState<{ row: PortfolioRow; pdk: CryptoKey } | null>(() => seenPortfolio(portfolioId));
+  const [draft, setDraft] = useState<PortfolioDraft | null>(() => seenPortfolio(portfolioId)?.draft ?? null);
+  const [library, setLibrary] = useState<Library | null>(() => toLibrary(seenCases(uid)));
+  const [profile, setProfile] = useState<Profile>(() => profileMemo?.uid === uid ? profileMemo.p : emptyProfile());
   const [tab, setTab] = useState<'content' | 'cases' | 'design' | 'publish'>('content');
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -101,11 +110,14 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadPortfolio(portfolioId), listCases(uid), getDoc(doc(db, 'profiles', uid)).then(s => cleanProfile(s.data() ?? {})).catch(() => emptyProfile())])
+    const seen = seenCases(uid), memoProfile = profileMemo?.uid === uid ? profileMemo.p : null;
+    if (seen) void listCases(uid).then(c => live && setLibrary(toLibrary(c)), () => undefined);
+    Promise.all([loadPortfolio(portfolioId), seen ?? listCases(uid), memoProfile ?? loadProfile(uid)])
       .then(([p, cases, prof]) => {
         if (!live) return;
-        setBase({ row: p.row, pdk: p.pdk }); setDraft(p.draft); setProfile(prof);
-        setLibrary(new Map(cases.filter(c => c.content).map(c => [c.row.id, { row: c.row, content: c.content! }])));
+        setBase({ row: p.row, pdk: p.pdk }); setDraft(d => d ?? p.draft); setProfile(prof);
+        if (!seen) setLibrary(toLibrary(cases));
+        if (memoProfile) void loadProfile(uid).then(pr => live && setProfile(pr));
       }, e => live && setLoadError((e as Error).message === 'not-found' ? 'This portfolio does not exist or was deleted.' : 'This portfolio could not be opened.'));
     return () => { live = false; };
   }, [portfolioId, uid]);

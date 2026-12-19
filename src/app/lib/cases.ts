@@ -17,25 +17,56 @@ const asRow = (id: string, d: Record<string, unknown>): CaseRow => ({
   enc: String(d.enc ?? ''), wrappedCK: String(d.wrappedCK ?? ''),
 });
 
+export type CaseItem = { row: CaseRow; content: CaseContent | null };
+type Opened = { row: CaseRow; ck: CryptoKey; content: CaseContent };
+
+// Decrypted once per unlocked session, in memory only (cleared on lock and sign-out).
+let caseList: { uid: string; items: CaseItem[] } | null = null;
+const opened = new Map<string, Opened>();
+
+/** A case already decrypted in this session, if any (instant). */
+export const seenCase = (caseId: string) => opened.get(caseId) ?? null;
+/** The case list already decrypted in this session, if any (instant). */
+export const seenCases = (uid: string) => caseList?.uid === uid ? caseList.items : null;
+
 /** Cases from the server; with fromCache, what this browser already has (instant, may be slightly old). */
-export async function listCases(uid: string, fromCache = false): Promise<{ row: CaseRow; content: CaseContent | null }[]> {
+export async function listCases(uid: string, fromCache = false): Promise<CaseItem[]> {
   const q = query(collection(db, 'cases'), where('ownerId', '==', uid));
   const snap = await (fromCache ? getDocsFromCache(q) : getDocs(q));
   const mk = masterKey();
-  return Promise.all(snap.docs.map(async d => {
+  const items = await Promise.all(snap.docs.map(async d => {
     const row = asRow(d.id, d.data());
-    const content = await openCase(row, row.id, mk).then(r => r.content).catch(() => null);  // null = cannot decrypt
-    return { row, content };
+    const r = await openCase(row, row.id, mk).catch(() => null);  // null = cannot decrypt
+    if (r && !fromCache) opened.set(row.id, { row, ck: r.ck, content: r.content });
+    return { row, content: r?.content ?? null };
   }));
+  if (!fromCache) caseList = { uid, items };
+  return items;
 }
 
-export async function loadCase(caseId: string) {
+export async function loadCase(caseId: string): Promise<Opened> {
+  const seen = opened.get(caseId);
+  if (seen) {
+    if (auth.currentUser) prefetchRecords(auth.currentUser.uid, seen.row.assetIds);
+    return seen;
+  }
   const snap = await getDoc(doc(db, 'cases', caseId));
   if (!snap.exists()) throw new Error('not-found');
   const row = asRow(snap.id, snap.data());
   if (auth.currentUser) prefetchRecords(auth.currentUser.uid, row.assetIds);
   const { ck, content } = await openCase(row, caseId, masterKey());
+  opened.set(caseId, { row, ck, content });
   return { row, ck, content };
+}
+
+/** Keep this session's decrypted copy in step after the owner saves a case. */
+export function rememberCase(o: Opened) {
+  opened.set(o.row.id, o);
+  if (caseList) caseList = { ...caseList, items: caseList.items.map(i => i.row.id === o.row.id ? { row: o.row, content: o.content } : i) };
+}
+function forgetCase(caseId: string) {
+  opened.delete(caseId);
+  if (caseList) caseList = { ...caseList, items: caseList.items.filter(i => i.row.id !== caseId) };
 }
 
 /** New case, starting with the dentist's own specialty. */
@@ -44,7 +75,7 @@ export async function createCase() {
   const specialty = uid ? String((await getDoc(doc(db, 'users', uid)).catch(() => null))?.data()?.specialty ?? '') : '';
   return createCaseShared({ functions }, masterKey(), specialty);
 }
-export const deleteCase = (caseId: string) => httpsCallable(functions, 'deleteCase')({ caseId });
+export const deleteCase = (caseId: string) => httpsCallable(functions, 'deleteCase')({ caseId }).then(r => { forgetCase(caseId); return r; });
 
 // At most 3 photos upload at once: several in flight hide each request's round trip to the EU,
 // without one slow connection starving the rest.
@@ -155,7 +186,7 @@ export const clearSealedCache = () => typeof caches === 'undefined' ? Promise.re
 
 export function clearImageCache() {
   for (const u of urls.values()) void u.then(URL.revokeObjectURL, () => undefined);
-  urls.clear(); records.clear();
+  urls.clear(); records.clear(); opened.clear(); caseList = null;
 }
 
 onLock.add(clearImageCache);

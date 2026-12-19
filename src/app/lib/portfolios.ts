@@ -4,7 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions, storage } from '../../shared/firebase';
 import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
 import { createPortfolio as createShared, openDraft, sealDraft, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
-import { masterKey } from './vault';
+import { masterKey, onLock } from './vault';
 
 export interface PortfolioRow {
   id: string; type: PortfolioType; title: string; caseIds: string[]; status: string; activeVersion: string | null;
@@ -19,23 +19,44 @@ const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
   encShare: typeof d.encShare === 'string' ? d.encShare : null,
 });
 
+// Decrypted once per unlocked session, in memory only (cleared on lock and sign-out).
+let portfolioList: { uid: string; rows: PortfolioRow[] } | null = null;
+const opened = new Map<string, { row: PortfolioRow; pdk: CryptoKey; draft: PortfolioDraft }>();
+onLock.add(() => { portfolioList = null; opened.clear(); });
+
+/** The portfolio list already fetched in this session, if any (instant). */
+export const seenPortfolios = (uid: string) => portfolioList?.uid === uid ? portfolioList.rows : null;
+/** The portfolio as last opened or saved in this session, if any (instant). */
+export const seenPortfolio = (pid: string) => opened.get(pid) ?? null;
+
 export async function listPortfolios(uid: string) {
   const snap = await getDocs(query(collection(db, 'portfolios'), where('ownerId', '==', uid)));
-  return snap.docs.map(d => asRow(d.id, d.data())).sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+  const rows = snap.docs.map(d => asRow(d.id, d.data())).sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+  portfolioList = { uid, rows };
+  return rows;
 }
 
+/** Always from the server; reuses this session's decrypted draft (which our own saves keep current). */
 export async function loadPortfolio(pid: string) {
   const snap = await getDoc(doc(db, 'portfolios', pid));
   if (!snap.exists()) throw new Error('not-found');
   const row = asRow(snap.id, snap.data());
-  const { pdk, draft } = await openDraft(row, pid, masterKey());
+  const seen = opened.get(pid);
+  const { pdk, draft } = seen ?? await openDraft(row, pid, masterKey());
+  opened.set(pid, { row, pdk, draft });
   return { row, pdk, draft };
 }
 
 export const createPortfolio = (type: PortfolioType, title: string) => createShared({ functions }, masterKey(), type, title);
-export const deletePortfolio = (portfolioId: string) => httpsCallable(functions, 'deletePortfolio')({ portfolioId });
+export const deletePortfolio = (portfolioId: string) => httpsCallable(functions, 'deletePortfolio')({ portfolioId }).then(r => {
+  opened.delete(portfolioId);
+  if (portfolioList) portfolioList = { ...portfolioList, rows: portfolioList.rows.filter(p => p.id !== portfolioId) };
+  return r;
+});
 
 export async function saveDraft(pid: string, pdk: CryptoKey, type: PortfolioType, draft: PortfolioDraft) {
+  const seen = opened.get(pid);
+  if (seen) opened.set(pid, { ...seen, draft });
   const encDraft = await sealDraft(pdk, pid, draft, type);
   await updateDoc(doc(db, 'portfolios', pid), {
     encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
