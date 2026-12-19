@@ -2,12 +2,13 @@
 // never gives access to encrypted content; that needs the vault passphrase or recovery key.
 import { useSyncExternalStore } from 'react';
 import {
-  createUserWithEmailAndPassword, deleteUser, GoogleAuthProvider, onIdTokenChanged, reauthenticateWithPopup,
+  createUserWithEmailAndPassword, GoogleAuthProvider, onIdTokenChanged, reauthenticateWithPopup,
   reauthenticateWithCredential, EmailAuthProvider, sendEmailVerification, sendPasswordResetEmail,
   signInWithEmailAndPassword, signInWithPopup, signOut, type User,
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../../shared/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from '../../shared/firebase';
 import { clearSealedCache } from './cases';
 import { forgetDevice } from '../../crypto/device';
 
@@ -55,11 +56,16 @@ export async function signOutNow() {
   await signOut(auth);
 }
 
-/** Account deletion needs a fresh sign-in. Data clean-up (cases, assets, portfolios) is done by a Function on user deletion (Phase 6). */
+/** Account deletion needs a fresh sign-in (the server checks it was within 5 minutes). */
 export async function deleteAccount(password?: string) {
   const u = auth.currentUser;
   if (!u) return;
   if (u.providerData.some(p => p.providerId === 'google.com')) await reauthenticateWithPopup(u, google());
   else if (password && u.email) await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
-  await deleteUser(u);
+  await u.getIdToken(true);   // carry the new sign-in time
+  // The server removes every case, photo, portfolio and link, then the sign-in itself.
+  await httpsCallable(functions, 'deleteMyAccount')({});
+  await forgetDevice(u.uid).catch(() => undefined);
+  await clearSealedCache().catch(() => undefined);
+  await signOut(auth).catch(() => undefined);
 }

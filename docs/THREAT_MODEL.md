@@ -93,6 +93,6 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
 2. GC unused assets, with quota correction.
 3. Per-portfolio bandwidth caps.
 4. Enforce App Check on Firestore and Storage, and turn on Auth email-enumeration protection.
-5. Make account deletion remove all data, as the Privacy Policy states.
+5. Done: account deletion removes all data at once (`deleteMyAccount`); billing records will be kept when payments start.
 6. Independent security and cryptography review.
 7. Lawyer review of the legal pages, and the PDPL transfer assessment for EU storage.

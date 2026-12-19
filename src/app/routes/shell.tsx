@@ -163,7 +163,7 @@ function Settings({ session }: { session: SignedIn }) {
       </div>
       <div className="card stack">
         <h3>Delete account</h3>
-        <p className="small muted">Deletes your sign-in. In this development build, stored cases and images are not yet removed automatically; that clean-up arrives with account management (Phase 6).</p>
+        <p className="small muted">Permanently deletes your account: every case, photo, portfolio and shared link, your profile and your keys. Shared links stop working at once. This cannot be undone.</p>
         {!confirming ? <div><button className="btn danger" onClick={() => setConfirming(true)}>Delete my account…</button></div> : (
           <div className="stack">
             {!isGoogle && <label className="field"><span>Confirm with your password</span><input className="input" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} /></label>}
