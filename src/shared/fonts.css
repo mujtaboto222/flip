@@ -22,4 +22,9 @@
   src: local("Segoe UI Bold"), local("SegoeUI-Bold"), url(/fonts/selawkb.woff2) format("woff2"); }
 
 /* Brand colours for the app and the public site (a portfolio's own accent is chosen per book). */
-:root { --brand: #1f3b2d; --brand-hover: #183024; --brand-tint: #eef4f0; }
+:root {
+  --brand: #ff4d00;        /* Red orange (owner, 2026-12-20): buttons, highlights, accents */
+  --brand-hover: #e64500;
+  --brand-tint: #fff0e8;   /* selected nav item, drop targets */
+  --brand-text: #c93c00;   /* links and small orange text: the same hue, dark enough to read on white */
+}

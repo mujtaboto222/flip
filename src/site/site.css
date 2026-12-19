@@ -10,7 +10,7 @@
 .s-btn { display: inline-block; background: var(--brand); color: #fff !important; padding: 9px 16px; border-radius: 7px; text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .s-btn:hover { background: var(--brand-hover); }
 .s-btn.big { padding: 13px 22px; font-size: 16px; }
-.s-link { color: var(--brand); font-weight: 500; text-decoration: none; }
+.s-link { color: var(--brand-text); font-weight: 500; text-decoration: none; }
 .s-link:hover { text-decoration: underline; }
 .s-muted { color: var(--ink-3); font-size: 14px; }
 .s-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: var(--ink-3); margin: 0 0 14px; }
@@ -34,7 +34,7 @@
 .s-steps li::before { content: counter(s); display: block; font: 400 34px/1 var(--serif); color: var(--brand); margin-bottom: 10px; }
 .s-steps strong { color: var(--ink); }
 .s-fine p { max-width: 52em; color: var(--ink-2); }
-.s-fine a, .s-legal a { color: var(--brand); }
+.s-fine a, .s-legal a { color: var(--brand-text); }
 .s-foot { border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
 
 .s-legal { max-width: 760px; padding: 24px clamp(16px, 5vw, 64px) 64px; margin: 0 auto; width: 100%; box-sizing: border-box; }
