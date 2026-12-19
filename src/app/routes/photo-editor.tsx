@@ -15,7 +15,7 @@ export const turnCrop = (c: EditCrop, cw: boolean): EditCrop => cw ? { x: 1 - (c
 export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: string; assetId: string; edit?: PhotoEdit; onSave: (e: PhotoEdit | undefined) => void; onClose: () => void }) {
   const [e, setE] = useState<PhotoEdit>(() => ({ ...NO_EDIT, ...edit }));
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);
-  const [blob, setBlob] = useState<Blob | null>(null);
+  const [blob, setBlob] = useState<Blob | null>(null), [straightening, setStraightening] = useState(false);
   const crop = e.crop ?? FULL;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ h: Handle; x0: number; y0: number; c0: EditCrop } | null>(null);
@@ -25,9 +25,9 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
   useEffect(() => {
     if (!blob) return;
     let live = true, url = '';
-    renderGeometry(blob, { ...NO_EDIT, turn: e.turn, flip: e.flip }).then(b => { url = URL.createObjectURL(b); if (live) setSrc(url); else URL.revokeObjectURL(url); }, () => live && setFailed(true));
+    renderGeometry(blob, { ...NO_EDIT, turn: e.turn, flip: e.flip, angle: e.angle }).then(b => { url = URL.createObjectURL(b); if (live) setSrc(url); else URL.revokeObjectURL(url); }, () => live && setFailed(true));
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [blob, e.turn, e.flip]);
+  }, [blob, e.turn, e.flip, e.angle]);
   useEffect(() => {
     const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); onClose(); } };
     addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true);
@@ -79,7 +79,7 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
           {failed ? <p className="error-text">This photo could not be opened.</p> : !src ? <p className="muted">Opening photo…</p> : (
             <div className="pe-box" ref={box} onPointerDown={down('new')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
               <img src={src} alt="Photo being edited" draggable={false} style={{ filter: editFilter(e) || undefined }} />
-              <div className="pe-crop" style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
+              <div className={`pe-crop${straightening ? ' grid' : ''}`} style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
                 {(['nw', 'ne', 'sw', 'se'] as const).map(h => <span key={h} className={`pe-h ${h}`} onPointerDown={down(h)} />)}
               </div>
             </div>
@@ -93,6 +93,9 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
             <button className="btn" disabled={!e.crop} onClick={() => set({ crop: undefined })}>Clear crop</button>
           </div>
           <p className="small faint">Drag on the photo to crop; drag the box or its corners to adjust.</p>
+          <label className="pe-slider"><span>Straighten<em>{(e.angle ?? 0) > 0 ? '+' : ''}{(e.angle ?? 0).toFixed(1)}°</em></span>
+            <input type="range" min={-20} max={20} step={0.5} value={e.angle ?? 0} onChange={ev => set({ angle: Number(ev.target.value) })}
+              onPointerDown={() => setStraightening(true)} onPointerUp={() => setStraightening(false)} onDoubleClick={() => set({ angle: 0 })} /></label>
           {slider('light', 'Light')}
           {slider('contrast', 'Contrast')}
           {slider('color', 'Colour')}

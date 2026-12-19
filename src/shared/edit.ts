@@ -5,6 +5,7 @@
 export interface EditCrop { x: number; y: number; w: number; h: number }   // fractions of the turned photo
 export interface PhotoEdit {
   turn: 0 | 90 | 180 | 270;   // clockwise
+  angle?: number;             // straighten: -20 … 20 degrees, clockwise; the corners are trimmed away
   flip: boolean;              // mirror left↔right (mirror shots), applied before turning
   crop?: EditCrop;
   light: number;              // -50 … 50 (percent)
@@ -27,14 +28,21 @@ export function cleanEdit(e: unknown): PhotoEdit | undefined {
     const w = clampN(c.w, 0.05, 1 - x, 1 - x), h = clampN(c.h, 0.05, 1 - y, 1 - y);
     if (x > 0.001 || y > 0.001 || w < 0.999 || h < 0.999) crop = { x: r4(x), y: r4(y), w: r4(w), h: r4(h) };
   }
-  const out: PhotoEdit = { turn, flip: o.flip === true, ...(crop ? { crop } : {}),
+  const angle = Math.round(clampN(o.angle, -20, 20, 0) * 10) / 10;
+  const out: PhotoEdit = { turn, ...(angle ? { angle } : {}), flip: o.flip === true, ...(crop ? { crop } : {}),
     light: Math.round(clampN(o.light, -50, 50, 0)), contrast: Math.round(clampN(o.contrast, -50, 50, 0)), color: Math.round(clampN(o.color, -50, 50, 0)) };
   return isIdentity(out) ? undefined : out;
 }
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
-export const isIdentity = (e: PhotoEdit | undefined) => !e || (!e.turn && !e.flip && !e.crop && !e.light && !e.contrast && !e.color);
-export const hasGeometry = (e: PhotoEdit | undefined) => !!e && (!!e.turn || e.flip || !!e.crop);
+export const isIdentity = (e: PhotoEdit | undefined) => !e || (!e.turn && !e.angle && !e.flip && !e.crop && !e.light && !e.contrast && !e.color);
+export const hasGeometry = (e: PhotoEdit | undefined) => !!e && (!!e.turn || !!e.angle || e.flip || !!e.crop);
+
+/** How much a straightened photo shrinks so no blank corners show (same shape as before). */
+export function straightenScale(w: number, h: number, angle = 0): number {
+  const a = Math.abs(angle) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return Math.min(w / (w * c + h * s), h / (w * s + h * c));
+}
 
 /** Width and height after the edit, for layout. */
 export function editedSize(w: number, h: number, e?: PhotoEdit): { w: number; h: number } {
@@ -51,12 +59,12 @@ export function editFilter(e?: PhotoEdit): string {
 
 /** Compact, attribute-safe form for published pages and cache keys. */
 export const editKey = (e?: PhotoEdit) => !e || isIdentity(e) ? '' :
-  [e.turn, e.flip ? 1 : 0, e.crop?.x ?? 0, e.crop?.y ?? 0, e.crop?.w ?? 1, e.crop?.h ?? 1, e.light, e.contrast, e.color].join(',');
+  [e.turn, e.flip ? 1 : 0, e.crop?.x ?? 0, e.crop?.y ?? 0, e.crop?.w ?? 1, e.crop?.h ?? 1, e.light, e.contrast, e.color, e.angle ?? 0].join(',');
 export function parseEditKey(s: string | undefined): PhotoEdit | undefined {
   if (!s) return undefined;
   const n = s.split(',').map(Number);
-  if (n.length !== 9 || n.some(x => !Number.isFinite(x))) return undefined;
-  return cleanEdit({ turn: n[0], flip: n[1] === 1, crop: { x: n[2], y: n[3], w: n[4], h: n[5] }, light: n[6], contrast: n[7], color: n[8] });
+  if ((n.length !== 9 && n.length !== 10) || n.some(x => !Number.isFinite(x))) return undefined;
+  return cleanEdit({ turn: n[0], flip: n[1] === 1, crop: { x: n[2], y: n[3], w: n[4], h: n[5] }, light: n[6], contrast: n[7], color: n[8], angle: n[9] ?? 0 });
 }
 
 /** Draw the photo turned, mirrored and cropped (geometry only). Returns the same blob when there is none. */
@@ -66,13 +74,15 @@ export async function renderGeometry(blob: Blob, e?: PhotoEdit): Promise<Blob> {
   try {
     const side = e!.turn === 90 || e!.turn === 270;
     const tw = side ? bmp.height : bmp.width, th = side ? bmp.width : bmp.height;   // turned size
+    const k = straightenScale(tw, th, e!.angle), sw = tw * k, sh = th * k;           // straightened, corners trimmed
     const c = e!.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-    const cw = Math.max(1, Math.round(tw * c.w)), ch = Math.max(1, Math.round(th * c.h));
+    const cw = Math.max(1, Math.round(sw * c.w)), ch = Math.max(1, Math.round(sh * c.h));
     const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch) : Object.assign(document.createElement('canvas'), { width: cw, height: ch });
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-    ctx.translate(-tw * c.x, -th * c.y);          // crop window
-    ctx.translate(tw / 2, th / 2);                // turn about the centre
-    ctx.rotate(e!.turn * Math.PI / 180);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(-sw * c.x, -sh * c.y);          // crop window
+    ctx.translate(sw / 2, sh / 2);                // turn about the centre
+    ctx.rotate((e!.turn + (e!.angle ?? 0)) * Math.PI / 180);
     if (e!.flip) ctx.scale(-1, 1);
     ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
     if ('convertToBlob' in canvas) return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });

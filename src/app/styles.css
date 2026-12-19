@@ -286,3 +286,4 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .pv-case-text .pv-move { position: absolute; top: 0; right: 0; font-size: 9px; padding: 1px 5px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); opacity: 0; transition: opacity .12s; cursor: pointer; }
 .pv-case-text:hover { outline: 1px dashed var(--accent, #1f3b2d); outline-offset: 2px; }
 .pv-case-text:hover .pv-move, .pv-case-text .pv-move:focus-visible { opacity: 1; }
+.pe-crop.grid { background-image: linear-gradient(rgba(255,255,255,.55) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.55) 1px, transparent 1px); background-size: 100% 16.66%, 16.66% 100%; }
