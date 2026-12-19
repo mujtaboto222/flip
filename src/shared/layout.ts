@@ -147,10 +147,44 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
     pages.push(...pairedPages(t, first, last, caseIndex));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
     for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex));
-    return pages;
+  } else {
+    for (const s of stages) pages.push(...stagePages(t, s, caseIndex));
   }
-  for (const s of stages) pages.push(...stagePages(t, s, caseIndex));
+  return applySwaps(pages, c);
+}
+
+/**
+ * The dentist's own moves in this portfolio: each swap exchanges two photo places, keeping the page geometry
+ * (photos are fitted into the place with "contain"). On aligned Before/After pages a place is the pair of
+ * facing slots, so a Before photo moves together with its After photo and the comparison stays aligned.
+ */
+function applySwaps(pages: Page[], c: ResolvedCase): Page[] {
+  if (!c.swaps?.length) return pages;
+  const master = new Map(c.stages.flatMap(s => s.photos.map(p => [p.assetId, p.masterAssetId] as const)));
+  const photo = pages.filter((p): p is Extract<Page, { kind: 'photos' }> => p.kind === 'photos');
+  const units: Cell[][] = [];
+  for (let i = 0; i < photo.length; i++) {
+    const p = photo[i]!, q = photo[i + 1];
+    if (p.pair === 'before' && q?.pair === 'after') { p.cells.forEach((cell, j) => units.push([cell, q.cells[j]!])); i++; }
+    else p.cells.forEach(cell => units.push([cell]));
+  }
+  const find = (id: string) => units.find(u => u.some(cell => cell.assetId && master.get(cell.assetId) === id));
+  for (const [a, b] of c.swaps) {
+    const ua = find(a), ub = find(b);
+    if (!ua || !ub || ua === ub) continue;
+    if (ua.length !== ub.length) {   // a pair and a single place: swap just the two photos named
+      const ca = ua.find(x => x.assetId && master.get(x.assetId) === a)!, cb = ub.find(x => x.assetId && master.get(x.assetId) === b)!;
+      swapContent(ca, cb);
+    } else ua.forEach((cell, k) => swapContent(cell, ub[k]!));
+  }
   return pages;
+}
+
+function swapContent(x: Cell, y: Cell) {
+  const a = { assetId: x.assetId, label: x.label, crop: x.crop }, b = { assetId: y.assetId, label: y.label, crop: y.crop };
+  Object.assign(x, b); Object.assign(y, a);
+  if (!x.crop) delete x.crop;
+  if (!y.crop) delete y.crop;
 }
 
 type Stage = ResolvedCase['stages'][number];

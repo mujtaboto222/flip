@@ -4,7 +4,7 @@ import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
 import { PAGE } from '../../shared/layout';
-import { isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { addSwap, isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { LABEL_NAMES } from '../../organizer';
@@ -166,8 +166,9 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Publish to see it as a page-turning book.</p>
-        <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library} />
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Click a photo, then another photo of the same case, to swap their places. Publish to see it as a page-turning book.</p>
+        <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
+          onSwap={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === caseId ? { ...c, override: addSwap(c.override, a, b) } : c) }))} />
       </section>
     </div>
   </>);
@@ -467,6 +468,7 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
           </div>
         );
       })}
+      {!!override.swaps?.length && <div><button className="btn" onClick={() => set(o => resetOverride(o, 'layout'))}>Reset photo places</button> <span className="small faint">{override.swaps.length} swap{override.swaps.length === 1 ? '' : 's'} made in the preview</span></div>}
       {isOverridden(override) && <div><button className="btn" onClick={() => set(() => resetOverride(override, 'all'))}>Reset this case to original</button></div>}
     </div>
   );
@@ -495,21 +497,34 @@ function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change 
 
 const PREVIEW_W = 250, SCALE = PREVIEW_W / PAGE.w;
 
-function BookPreview({ uid, pages, draft, profile, cases, library }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library }) {
+type Pick = { caseId: string; master: string } | null;
+interface SwapProps { picked: Pick; onPick: (caseId: string, master: string) => void }
+
+function BookPreview({ uid, pages, draft, profile, cases, library, onSwap }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onSwap: (caseId: string, a: string, b: string) => void }) {
+  // Swapping: the first click picks a photo, a click on another photo of the same case swaps their places.
+  const [picked, setPicked] = useState<Pick>(null);
+  const onPick = (caseId: string, master: string) => {
+    if (picked && picked.caseId === caseId && picked.master !== master) { onSwap(caseId, picked.master, master); setPicked(null); }
+    else setPicked(picked?.master === master ? null : { caseId, master });
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicked(null); };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  }, []);
   const spreads: BookPage[][] = [[pages[0]!]];
   for (let i = 1; i < pages.length; i += 2) spreads.push(pages.slice(i, i + 2));
   return (
     <div className="spreads" style={{ '--accent': draft.design.accent } as CSSProperties}>
       {spreads.map((s, i) => (
         <div key={i} className={`spread${i === 0 ? ' first' : ''}`}>
-          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} />)}
+          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} />)}
         </div>
       ))}
     </div>
   );
 }
 
-function PreviewPage({ uid, page, draft, profile, cases }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library }) {
+function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
   const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
   if (page.kind === 'cover' || page.kind === 'back') {
     return (
@@ -547,12 +562,19 @@ function PreviewPage({ uid, page, draft, profile, cases }: { uid: string; page: 
   return (
     <div className="pv-page" style={style}>
       <p className="pv-stage" style={{ left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
-      {page.cells.map((cell, k) => (
-        <div key={k} className="pv-cell" style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}>
+      {page.cells.map((cell, k) => {
+        const master = cell.assetId ? c?.resolved.stages.flatMap(st => st.photos).find(ph => ph.assetId === cell.assetId)?.masterAssetId : undefined;
+        const on = !!master && picked?.master === master;
+        const target = !!master && !!picked && picked.caseId === c?.caseId && !on;
+        return (
+        <div key={k} className={`pv-cell${master ? ' movable' : ''}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
+          {...(master && c ? { role: 'button', tabIndex: 0, 'aria-pressed': on, title: on ? 'Click another photo of this case to swap' : 'Click to move this photo',
+            onClick: () => onPick(c.caseId, master), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(c.caseId, master); } } } : {})}>
           {cell.assetId ? <Thumb uid={uid} assetId={cell.assetId} alt={LABEL_NAMES[cell.label] ?? ''} /> : null}
           {draft.design.captions && <span className="pv-cap">{LABEL_NAMES[cell.label]}</span>}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

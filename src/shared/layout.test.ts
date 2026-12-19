@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layoutCase, PAGE, SPECIALTY_TEMPLATES, type Cell, type Page } from './layout';
-import { resolveCase } from './overrides';
+import { addSwap, resetOverride, resolveCase } from './overrides';
 import { emptyCase, type CasePhoto } from './cases';
 import { LABEL_GROUP } from '../organizer/model';
 import { SPECIALTIES } from './config';
@@ -89,5 +89,28 @@ describe('determinism and snapshots', () => {
     const compact = photoPages(layoutCase(caseWith([photos(n)]), 'Orthodontics'))
       .map(p => `${p.part}/${p.parts}: ` + p.cells.map(c => `${c.label}@${Math.round(c.x)},${Math.round(c.y)} ${Math.round(c.w)}x${Math.round(c.h)}`).join(' | '));
     expect(compact).toMatchSnapshot();
+  });
+});
+
+describe('swaps from the portfolio editor', () => {
+  const before = photos(10, 1), after = photos(10, 2);
+  const master = { ...emptyCase(), stages: [{ id: 's0', name: 'Before', photos: before }, { id: 's1', name: 'After', photos: after }] };
+  const at = (pages: Page[], id: string) => { for (const [i, p] of photoPages(pages).entries()) { const j = p.cells.findIndex(c => c.assetId === id); if (j >= 0) return [i, j]; } return null; };
+  it('a swap on aligned pages moves the Before photo and its After photo together', () => {
+    const plain = layoutCase(resolveCase(master), 'Orthodontics');
+    const a = before[0]!.assetId, b = before[4]!.assetId;
+    const swapped = layoutCase(resolveCase(master, addSwap({}, a, b)), 'Orthodontics');
+    expect(at(swapped, a)).toEqual(at(plain, b));
+    expect(at(swapped, b)).toEqual(at(plain, a));
+    const pp = photoPages(swapped);
+    pp.filter(p => p.pair === 'before').forEach((bp, i) => {
+      const ap = pp.filter(p => p.pair === 'after')[i]!;
+      bp.cells.forEach((c, j) => expect(ap.cells[j]!.label).toBe(c.label));    // still aligned view for view
+    });
+  });
+  it('swapping the same two back cancels out; reset to original layout drops swaps', () => {
+    const a = before[0]!.assetId, b = before[4]!.assetId;
+    expect(addSwap(addSwap({}, a, b), b, a)).toEqual({});
+    expect(resetOverride(addSwap({}, a, b), 'layout')).toEqual({});
   });
 });

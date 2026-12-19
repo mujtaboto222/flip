@@ -3,7 +3,10 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/fi
 import { db } from '../../shared/firebase';
 import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
-import { LABEL_GROUP, LABEL_NAMES, OTHER, classifyUpright } from '../../organizer';
+import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer';
+
+/** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
+const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
 import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
@@ -277,7 +280,9 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
             onRename={name => editStage(s.id, x => ({ ...x, name }))}
             onMoveStage={dir => moveStage(si, dir)}
             onRemoveStage={() => edit(x => ({ ...x, stages: x.stages.filter(y => y.id !== s.id) }))}
-            onLabel={(i, label) => editStage(s.id, x => ({ ...x, photos: x.photos.map((p, k) => k === i ? { ...p, label, group: LABEL_GROUP[label] ?? 'other', sortedBy: 'manual' } : p) }))}
+            onGroup={(i, group) => editStage(s.id, x => ({ ...x, photos: x.photos.map((p, k) => k !== i || p.group === group ? p
+              // The detailed view (used for layout and Before/After pairing) stays when it fits the chosen group.
+              : { ...p, group, label: LABEL_GROUP[p.label] === group ? p.label : OTHER, sortedBy: 'manual' }) }))}
             onMovePhoto={(i, dir) => movePhoto(s.id, i, dir)}
             onToStage={(i, to) => toStage(s.id, i, to)}
             onRemovePhoto={i => editStage(s.id, x => ({ ...x, photos: x.photos.filter((_, k) => k !== i) }))}
@@ -314,7 +319,7 @@ function BackLink() {
 interface StageProps {
   uid: string; stage: CaseContent['stages'][number]; index: number; count: number; stages: CaseContent['stages']; uploads: Upload[];
   onFocus: () => void; onFiles: (f: File[]) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
-  onLabel: (i: number, l: string) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
+  onGroup: (i: number, g: Group) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
   onRemovePhoto: (i: number) => void; onArrange: () => void;
   turning: Set<string>; onTurn: (assetId: string, turn: 90 | 270) => void;
 }
@@ -341,16 +346,23 @@ function StageCard(p: StageProps) {
         {p.stage.photos.map((ph, i) => (
           <figure key={ph.assetId + i} className="photo">
             <div className={`turn-wrap${p.turning.has(ph.assetId) ? ' turning' : ''}`}>
-              <Thumb uid={p.uid} assetId={ph.assetId} alt={LABEL_NAMES[ph.label] ?? 'Photo'} />
+              <Thumb uid={p.uid} assetId={ph.assetId} alt={GROUPS.find(g => g[0] === ph.group)?.[1] ?? 'Photo'} />
               <div className="turn">
                 <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 270)} aria-label="Turn left" title="Turn left">⟲</button>
                 <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 90)} aria-label="Turn right" title="Turn right">⟳</button>
               </div>
             </div>
-            <select className={`label ${ph.sortedBy}`} value={ph.label} onChange={e => p.onLabel(i, e.target.value)} aria-label="Photo view"
-              title={ph.sortedBy === 'model' ? 'Sorted automatically; change if wrong' : ph.sortedBy === 'manual' ? 'Set by you' : 'Not sorted'}>
-              {Object.entries(LABEL_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            {(() => {
+              // One button that toggles through the three types; the organizer's detailed view stays hidden.
+              const at = GROUPS.findIndex(g => g[0] === ph.group), next = GROUPS[(at + 1) % GROUPS.length]!;
+              return (
+                <button className={`group-toggle ${ph.sortedBy} ${ph.group}`} onClick={() => p.onGroup(i, next[0])}
+                  aria-label={`Photo type: ${at >= 0 ? GROUPS[at]![1] : 'not set'}. Change to ${next[1]}`}
+                  title={(ph.sortedBy === 'model' ? 'Sorted automatically. ' : ph.sortedBy === 'manual' ? 'Set by you. ' : 'Not sorted yet. ') + `Click for ${next[1]}`}>
+                  <span>{at >= 0 ? GROUPS[at]![1] : 'Choose type'}</span><span className="cycle" aria-hidden="true">⇄</span>
+                </button>
+              );
+            })()}
             <div className="photo-actions">
               <button className="btn ghost" disabled={i === 0} onClick={() => p.onMovePhoto(i, -1)} aria-label="Move left">←</button>
               <button className="btn ghost" disabled={i === p.stage.photos.length - 1} onClick={() => p.onMovePhoto(i, 1)} aria-label="Move right">→</button>

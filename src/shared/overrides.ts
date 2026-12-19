@@ -25,11 +25,20 @@ export interface CaseOverride {
   replacements?: Record<string, string>;  // master asset id → asset id used only in this portfolio
   crops?: Record<string, Crop>;           // keyed by master asset id
   layoutId?: string;
+  swaps?: [string, string][];            // photo places swapped in the book, by master asset id, in order
 }
 
 export interface ResolvedPhoto extends CasePhoto { masterAssetId: string; crop?: Crop; replaced: boolean }
 export interface ResolvedStage { id: string; name: string; photos: ResolvedPhoto[] }
-export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; notices: string[] }
+export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; swaps?: [string, string][]; notices: string[] }
+
+/** Record a swap of two photo places; swapping the same pair back cancels it out. */
+export function addSwap(ov: CaseOverride, a: string, b: string): CaseOverride {
+  if (a === b) return ov;
+  const list = [...(ov.swaps ?? [])], last = list[list.length - 1];
+  if (last && ((last[0] === a && last[1] === b) || (last[0] === b && last[1] === a))) list.pop(); else list.push([a, b]);
+  return clean({ ...ov, swaps: list });
+}
 
 const GROUP_ORDER = ['extra-oral', 'intra-oral', 'x-ray', 'other'];
 
@@ -83,7 +92,8 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
     return { id: s.id, name: so.name ?? s.name, photos };
   });
 
-  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), notices };
+  const swaps = ov.swaps?.filter(([a, b]) => masterIds.has(a) && masterIds.has(b));
+  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), ...(swaps?.length ? { swaps } : {}), notices };
 }
 
 /** Drop references to photos and stages the master no longer has, so the stored override stays small. */
@@ -102,6 +112,7 @@ export function pruneOverride(master: CaseContent, ov: CaseOverride): CaseOverri
     hiddenStages: ov.hiddenStages?.filter(id => stageIds.has(id)),
     replacements: keep(ov.replacements, k => ids.has(k)),
     crops: keep(ov.crops, k => ids.has(k)),
+    swaps: ov.swaps?.filter(([a, b]) => ids.has(a) && ids.has(b)),
   });
 }
 
@@ -110,7 +121,7 @@ export type ResetTarget = { field: TextField } | { stage: string } | { photo: st
 /** "Reset to original" for one field, one stage, one photo (replacement and crop), the layout, or everything. */
 export function resetOverride(ov: CaseOverride, target: ResetTarget): CaseOverride {
   if (target === 'all') return {};
-  if (target === 'layout') { const { layoutId: _drop, ...rest } = ov; return clean(rest); }
+  if (target === 'layout') { const { layoutId: _drop, swaps: _swaps, ...rest } = ov; return clean(rest); }
   if ('field' in target) {
     const { [target.field]: _drop, ...text } = ov.text ?? {};
     return clean({ ...ov, text });
@@ -139,6 +150,7 @@ function clean(ov: CaseOverride): CaseOverride {
   if (nonEmpty(ov.replacements)) out.replacements = ov.replacements;
   if (nonEmpty(ov.crops)) out.crops = ov.crops;
   if (ov.layoutId) out.layoutId = ov.layoutId;
+  if (ov.swaps?.length) out.swaps = ov.swaps;
   return out;
 }
 
