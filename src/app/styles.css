@@ -119,6 +119,9 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .thumb { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--surface); border-radius: 4px; border: 1px solid var(--line); display: grid; place-items: center; font-size: var(--step--1); color: var(--ink-3); }
 .thumb.loading { animation: pulse 1.2s ease-in-out infinite; }
 .thumb.missing { color: var(--danger); }
+.thumb.uploading { position: relative; overflow: hidden; }
+.thumb.uploading img { width: 100%; height: 100%; object-fit: contain; opacity: .55; }
+.thumb.uploading .progress { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,.9); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 @keyframes pulse { 50% { opacity: .55; } }
 .photo .label { height: 30px; font-size: 12px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 6px; background: var(--bg); }
 .photo .label.none { border-color: #e6d3a8; background: #fdf9ef; }

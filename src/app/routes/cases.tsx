@@ -102,7 +102,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
 
 // ───────────────────────────── Case Builder ─────────────────────────────
 
-interface Upload { key: number; name: string; stageId: string; progress: number; error?: string }
+interface Upload { key: number; name: string; stageId: string; progress: number; preview?: string; error?: string }
 
 export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: string }) {
   const uid = session.user.uid;
@@ -140,21 +140,28 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   const editStage = (id: string, f: (s: CaseContent['stages'][number]) => CaseContent['stages'][number]) =>
     edit(x => ({ ...x, stages: x.stages.map(s => s.id === id ? f(s) : s) }));
 
-  // Photos: process → encrypt → upload → sort, one at a time, into the chosen stage.
+  // Photos: process (2 at a time) → preview → encrypt and upload (3 at a time) while the organizer sorts.
+  // Photos join the stage in the order they were added, whatever order they finish in.
   const addFiles = useCallback((files: File[], stageId: string) => {
     const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
     for (const file of images) {
       const key = ++uploadSeq.current;
       setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0 }]);
       const set = (p: Partial<Upload>) => setUploads(u => u.map(x => x.key === key ? { ...x, ...p } : x));
+      let sorting: Promise<{ label: string; sortedBy: CasePhoto['sortedBy'] }> | null = null;
+      const work = addPhoto(uid, file, f => set({ progress: Math.min(0.99, f) }), (photo, preview) => {
+        set({ preview });
+        sorting = classifyPhoto(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }))
+          .then(d => ({ label: d.label, sortedBy: 'model' as const }), e => {
+            setOrganizerNote(`${(e as Error).message} Label photos by hand for now.`);
+            return { label: OTHER, sortedBy: 'none' as const };
+          });
+      });
+      work.catch(() => undefined);
       queue.current = queue.current.then(async () => {
         try {
-          const { assetId, photo } = await addPhoto(uid, file, f => set({ progress: Math.min(0.99, f) }));
-          let label = OTHER, sortedBy: CasePhoto['sortedBy'] = 'none';
-          try {
-            const d = await classifyPhoto(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
-            label = d.label; sortedBy = 'model';
-          } catch (e) { setOrganizerNote(`${(e as Error).message} Label photos by hand for now.`); }
+          const { assetId, photo } = await work;
+          const { label, sortedBy } = await (sorting ?? Promise.resolve({ label: OTHER, sortedBy: 'none' as const }));
           const entry: CasePhoto = { assetId, label, group: LABEL_GROUP[label] ?? 'other', sortedBy, w: photo.view.w, h: photo.view.h };
           editStage(stageId, s => ({ ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) }));
           setUploads(u => u.filter(x => x.key !== key));
@@ -328,7 +335,9 @@ function StageCard(p: StageProps) {
         ))}
         {p.uploads.map(u => (
           <figure key={u.key} className="photo pending">
-            <div className={`thumb ${u.error ? 'missing' : 'loading'}`}>{u.error ? '!' : `${Math.round(u.progress * 100)}%`}</div>
+            {u.preview && !u.error
+              ? <div className="thumb uploading"><img src={u.preview} alt="" /><span className="progress">{Math.round(u.progress * 100)}%</span></div>
+              : <div className={`thumb ${u.error ? 'missing' : 'loading'}`}>{u.error ? '!' : 'Preparing…'}</div>}
             <figcaption className={`small ${u.error ? 'error-text' : 'faint'}`}>{u.error ?? u.name}</figcaption>
           </figure>
         ))}

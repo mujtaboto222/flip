@@ -43,11 +43,26 @@ export async function createCase() {
 }
 export const deleteCase = (caseId: string) => httpsCallable(functions, 'deleteCase')({ caseId });
 
-/** Process, encrypt and upload one photo. Returns the asset id and the plaintext sizes kept locally. */
-export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number) => void): Promise<{ assetId: string; photo: Processed }> {
+// At most 3 photos upload at once: several in flight hide each request's round trip to the EU,
+// without one slow connection starving the rest.
+const UPLOADS = 3;
+let uploading = 0;
+const uploadWaiting: (() => void)[] = [];
+async function uploadSlot<T>(f: () => Promise<T>): Promise<T> {
+  while (uploading >= UPLOADS) await new Promise<void>(r => uploadWaiting.push(r));
+  uploading++;
+  try { return await f(); } finally { uploading--; uploadWaiting.shift()?.(); }
+}
+
+/**
+ * Process, encrypt and upload one photo. onReady gets a local preview as soon as the photo is processed,
+ * before its upload starts. Returns the asset id and the plaintext sizes kept locally.
+ */
+export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number) => void, onReady?: (photo: Processed, previewUrl: string) => void): Promise<{ assetId: string; photo: Processed }> {
   const photo = await processPhoto(file);
-  const assetId = await uploadEncrypted({ functions, storage }, uid, masterKey(), photo, onProgress);
   const url = URL.createObjectURL(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+  onReady?.(photo, url);
+  const assetId = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo, onProgress));
   urls.set(`${assetId}|thumb`, Promise.resolve(url));
   return { assetId, photo };
 }
