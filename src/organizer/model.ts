@@ -82,3 +82,14 @@ export function decide(logits: ArrayLike<number>, m: Pick<ModelManifest, 'labels
   const label = best.p >= m.threshold && known ? best.label : OTHER;
   return { label, group: label === OTHER ? 'other' : LABEL_GROUP[label]!, confidence: best.p, top: ranked.slice(0, 3) };
 }
+
+/** Confidence a turned photo needs, and how much it must beat the photo as it is, to be turned. */
+export const TURN_MIN = 0.6, TURN_MARGIN = 0.25;
+
+export function pickTurn<T extends number>(decisions: Decision[], turns: readonly T[]): { decision: Decision; turn: T } {
+  let best = 0;
+  for (let i = 1; i < decisions.length; i++) if (decisions[i]!.confidence > decisions[best]!.confidence) best = i;
+  const asIs = decisions[0]!, d = decisions[best]!;
+  const turn = best !== 0 && d.label !== OTHER && d.confidence >= TURN_MIN && d.confidence - asIs.confidence >= TURN_MARGIN;
+  return turn ? { decision: d, turn: turns[best]! } : { decision: asIs, turn: turns[0]! };
+}

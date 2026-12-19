@@ -29,23 +29,36 @@ function load(base: string) {
   return ready;
 }
 
-async function classify(image: Blob, base: string) {
+/** Classify the image as if turned clockwise by each of `turns` degrees. */
+async function classify(image: Blob, base: string, turns: number[]) {
   const { session, m } = await load(base);
   const bmp = await createImageBitmap(image, { imageOrientation: 'from-image' });
   try {
-    const c = new OffscreenCanvas(m.size, m.size), ctx = c.getContext('2d')!;
-    const r = sourceRect(bmp.width, bmp.height, m.resize);
-    ctx.drawImage(bmp, r.sx, r.sy, r.sw, r.sh, 0, 0, m.size, m.size);
-    const data = toTensor(ctx.getImageData(0, 0, m.size, m.size).data, m.size, m.mean, m.std);
-    const out = await session.run({ [m.input]: new ort.Tensor('float32', data, [1, 3, m.size, m.size]) });
-    return decide(out[m.output]!.data as Float32Array, m);
+    const out = [];
+    for (const turn of turns) out.push(await one(session, m, bmp, turn));
+    return out;
   } finally {
     bmp.close();
   }
 }
 
-self.onmessage = async (e: MessageEvent<{ id: number; image: Blob; base: string }>) => {
-  const { id, image, base } = e.data;
-  try { (self as unknown as Worker).postMessage({ id, ok: true, result: await classify(image, base) }); }
+async function one(session: ort.InferenceSession, m: ModelManifest, bmp: ImageBitmap, turn: number) {
+  {
+    // Turn first (the input is the small thumbnail, so this is cheap), then crop and scale as usual.
+    const side = turn === 90 || turn === 270;
+    const t = new OffscreenCanvas(side ? bmp.height : bmp.width, side ? bmp.width : bmp.height), tc = t.getContext('2d')!;
+    tc.translate(t.width / 2, t.height / 2); tc.rotate(turn * Math.PI / 180); tc.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    const c = new OffscreenCanvas(m.size, m.size), ctx = c.getContext('2d')!;
+    const r = sourceRect(t.width, t.height, m.resize);
+    ctx.drawImage(t, r.sx, r.sy, r.sw, r.sh, 0, 0, m.size, m.size);
+    const data = toTensor(ctx.getImageData(0, 0, m.size, m.size).data, m.size, m.mean, m.std);
+    const out = await session.run({ [m.input]: new ort.Tensor('float32', data, [1, 3, m.size, m.size]) });
+    return decide(out[m.output]!.data as Float32Array, m);
+  }
+}
+
+self.onmessage = async (e: MessageEvent<{ id: number; image: Blob; base: string; turns?: number[] }>) => {
+  const { id, image, base, turns } = e.data;
+  try { (self as unknown as Worker).postMessage({ id, ok: true, result: await classify(image, base, turns ?? [0]) }); }
   catch (err) { (self as unknown as Worker).postMessage({ id, ok: false, message: err instanceof Error ? err.message : 'Sorting failed.' }); }
 };

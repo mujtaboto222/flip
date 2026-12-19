@@ -42,17 +42,45 @@ async function encode(bitmap: ImageBitmap, edge: number, quality: number): Promi
   return { bytes, mime: 'image/jpeg', w, h };
 }
 
+export type Turn = 0 | 90 | 180 | 270;
+export const TURNS: readonly Turn[] = [0, 90, 180, 270];
+
+// EXIF orientations without mirroring, by clockwise turn. A JPEG original is turned by rewriting this tag,
+// so its image data stays bit-for-bit.
+const ORIENT_BY_TURN: Record<Turn, number> = { 0: 1, 90: 6, 180: 3, 270: 8 };
+const TURN_BY_ORIENT: Record<number, Turn> = { 1: 0, 6: 90, 3: 180, 8: 270 };
+
+/** Turn a decoded image clockwise by a multiple of 90 degrees. */
+async function turned(bitmap: ImageBitmap, turn: Turn): Promise<ImageBitmap> {
+  if (!turn) return bitmap;
+  const side = turn !== 180;
+  const c = canvas(side ? bitmap.height : bitmap.width, side ? bitmap.width : bitmap.height);
+  const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+  if (!ctx) throw new ImageError('This browser cannot process images.');
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(turn * Math.PI / 180);
+  ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+  const out = await createImageBitmap(c);
+  bitmap.close();
+  return out;
+}
+
 /** Original without metadata. JPEG and PNG are kept bit-for-bit in their image data; others are re-encoded. */
-async function original(input: Uint8Array, bitmap: ImageBitmap): Promise<Variant> {
+async function original(input: Uint8Array, bitmap: ImageBitmap, turn: Turn): Promise<Variant> {
   const kind = sniff(input), w = bitmap.width, h = bitmap.height;
   try {
-    if (kind === 'jpeg') return { bytes: withOrientation(stripJpeg(input), jpegOrientation(input)), mime: 'image/jpeg', w, h };
-    if (kind === 'png') return { bytes: stripPng(input), mime: 'image/png', w, h };
+    if (kind === 'jpeg') {
+      const o = jpegOrientation(input), base = TURN_BY_ORIENT[o];
+      if (!turn) return { bytes: withOrientation(stripJpeg(input), o), mime: 'image/jpeg', w, h };
+      if (base !== undefined) return { bytes: withOrientation(stripJpeg(input), ORIENT_BY_TURN[((base + turn) % 360) as Turn]), mime: 'image/jpeg', w, h };
+    }
+    if (kind === 'png' && !turn) return { bytes: stripPng(input), mime: 'image/png', w, h };
   } catch { /* damaged container: fall through to a clean re-encode */ }
   return encode(bitmap, Math.max(w, h), PIPELINE.originalQuality);
 }
 
-export async function processImage(blob: Blob): Promise<Processed> {
+/** Process a photo, turned clockwise by `turn` degrees on top of its own EXIF rotation. */
+export async function processImage(blob: Blob, turn: Turn = 0): Promise<Processed> {
   if (blob.size > PIPELINE.maxInputBytes) throw new ImageError('This photo is larger than 60 MB.');
   const input = new Uint8Array(await blob.arrayBuffer());
   const kind = sniff(input);
@@ -60,7 +88,9 @@ export async function processImage(blob: Blob): Promise<Processed> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(new Blob([input as BlobPart]), { imageOrientation: 'from-image' });
-  } catch {
+    if (bitmap.width * bitmap.height <= PIPELINE.maxPixels) bitmap = await turned(bitmap, turn);
+  } catch (e) {
+    if (e instanceof ImageError) throw e;
     throw new ImageError(kind === 'heic'
       ? 'This browser cannot open HEIC photos. Export them as JPEG, or use Safari.'
       : 'This image could not be opened. It may be damaged.');
@@ -70,7 +100,7 @@ export async function processImage(blob: Blob): Promise<Processed> {
     const [thumb, view, orig] = [
       await encode(bitmap, PIPELINE.thumbEdge, PIPELINE.thumbQuality),
       await encode(bitmap, PIPELINE.viewEdge, PIPELINE.viewQuality),
-      await original(input, bitmap),
+      await original(input, bitmap, turn),
     ];
     if (orig.bytes.length > PIPELINE.caps.original) throw new ImageError('This photo is larger than 40 MB after processing.');
     if (view.bytes.length > PIPELINE.caps.view || thumb.bytes.length > PIPELINE.caps.thumb) throw new ImageError('This image could not be reduced enough.');

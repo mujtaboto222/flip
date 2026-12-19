@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkManifest, decide, LABEL_GROUP, softmax, sourceRect, toTensor } from './model';
+import { pickTurn } from './model';
 
 const LABELS = ['frontal-smile', 'frontal-rest', 'profile', 'upper-occlusal', 'lower-occlusal', 'lateral-right', 'lateral-left', 'frontal', 'lateral-ceph', 'opg'];
 
@@ -31,5 +32,21 @@ describe('photo organizer decisions', () => {
   it('refuses a missing or malformed manifest', () => {
     expect(() => checkManifest({})).toThrow(/not installed/);
     expect(() => checkManifest({ file: '../x.onnx', sha256: 'a'.repeat(64) })).toThrow();
+  });
+});
+
+describe('pickTurn', () => {
+  const d = (label: string, confidence: number) => ({ label, group: 'other' as const, confidence, top: [] });
+  const turns = [0, 90, 180, 270] as const;
+  it('keeps the photo as it is unless a turn is clearly better', () => {
+    expect(pickTurn([d('opg', 0.7), d('opg', 0.8), d('opg', 0.3), d('opg', 0.2)], turns).turn).toBe(0);
+    expect(pickTurn([d('other', 0.3), d('opg', 0.55), d('x', 0.1), d('x', 0.1)], turns).turn).toBe(0);
+  });
+  it('turns when the model is far surer of a turned photo', () => {
+    const r = pickTurn([d('other', 0.3), d('x', 0.2), d('x', 0.1), d('frontal-smile', 0.9)], turns);
+    expect(r).toMatchObject({ turn: 270, decision: { label: 'frontal-smile' } });
+  });
+  it('never turns towards Other', () => {
+    expect(pickTurn([d('a', 0.2), d('other', 0.95), d('x', 0.1), d('x', 0.1)], turns).turn).toBe(0);
   });
 });

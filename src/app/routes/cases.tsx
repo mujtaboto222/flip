@@ -3,8 +3,8 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/fi
 import { db } from '../../shared/firebase';
 import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
-import { LABEL_GROUP, LABEL_NAMES, OTHER, classifyPhoto } from '../../organizer';
-import { addPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
+import { LABEL_GROUP, LABEL_NAMES, OTHER, classifyUpright } from '../../organizer';
+import { addPhoto, turnPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
@@ -114,6 +114,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'consent'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [turning, setTurning] = useState<Set<string>>(new Set());
   const [organizerNote, setOrganizerNote] = useState<string | null>(null);
   const [consentTicked, setConsentTicked] = useState(false);
   const activeStage = useRef<string | null>(null);
@@ -140,7 +141,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   const editStage = (id: string, f: (s: CaseContent['stages'][number]) => CaseContent['stages'][number]) =>
     edit(x => ({ ...x, stages: x.stages.map(s => s.id === id ? f(s) : s) }));
 
-  // Photos: process (2 at a time) → preview → encrypt and upload (3 at a time) while the organizer sorts.
+  // Photos: process (2 at a time) → preview → sort and turn upright → encrypt and upload (3 at a time).
   // Photos join the stage in the order they were added, whatever order they finish in.
   const addFiles = useCallback((files: File[], stageId: string) => {
     const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
@@ -148,20 +149,21 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       const key = ++uploadSeq.current;
       setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0 }]);
       const set = (p: Partial<Upload>) => setUploads(u => u.map(x => x.key === key ? { ...x, ...p } : x));
-      let sorting: Promise<{ label: string; sortedBy: CasePhoto['sortedBy'] }> | null = null;
-      const work = addPhoto(uid, file, f => set({ progress: Math.min(0.99, f) }), (photo, preview) => {
-        set({ preview });
-        sorting = classifyPhoto(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }))
-          .then(d => ({ label: d.label, sortedBy: 'model' as const }), e => {
-            setOrganizerNote(`${(e as Error).message} Label photos by hand for now.`);
-            return { label: OTHER, sortedBy: 'none' as const };
-          });
-      });
+      // The organizer sorts the photo and turns it upright (if clearly needed) before it is uploaded.
+      let sorted: { label: string; sortedBy: CasePhoto['sortedBy'] } = { label: OTHER, sortedBy: 'none' };
+      const work = addPhoto(uid, file, f => set({ progress: Math.min(0.99, f) }), (_photo, preview) => set({ preview }),
+        photo => classifyUpright(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime })).then(r => {
+          sorted = { label: r.decision.label, sortedBy: 'model' };
+          return r.turn;
+        }, e => {
+          setOrganizerNote(`${(e as Error).message} Label photos by hand for now.`);
+          return 0 as const;
+        }));
       work.catch(() => undefined);
       queue.current = queue.current.then(async () => {
         try {
           const { assetId, photo } = await work;
-          const { label, sortedBy } = await (sorting ?? Promise.resolve({ label: OTHER, sortedBy: 'none' as const }));
+          const { label, sortedBy } = sorted;
           const entry: CasePhoto = { assetId, label, group: LABEL_GROUP[label] ?? 'other', sortedBy, w: photo.view.w, h: photo.view.h };
           editStage(stageId, s => ({ ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) }));
           setUploads(u => u.filter(x => x.key !== key));
@@ -184,7 +186,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   if (loadError) return (<><header className="page-head"><h1>Case</h1></header><p className="notice error">{loadError}</p><p style={{ marginTop: 16 }}><BackLink /></p></>);
   if (!c || !loaded) return <p className="muted">Decrypting case…</p>;
 
-  const busyUploading = uploads.some(u => u.progress < 1 && !u.error);
+  const busyUploading = uploads.some(u => u.progress < 1 && !u.error) || turning.size > 0;
   const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id));
   const needsConsent = addedSinceSave.length > 0 || (!loaded.row.consentId && caseAssetIds(c).length > 0);
 
@@ -205,6 +207,19 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       setLoaded({ ...loaded, row: { ...loaded.row, assetIds, contentVersion, consentId } });
       setDirty(false); setState('saved');
     } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
+  };
+
+  // Turning replaces the photo with a turned copy (photos are immutable once encrypted and uploaded).
+  const turnOne = async (assetId: string, turn: 90 | 270) => {
+    setTurning(t => new Set(t).add(assetId));
+    try {
+      const r = await turnPhoto(uid, assetId, turn);
+      edit(x => ({ ...x, stages: x.stages.map(st => ({ ...st, photos: st.photos.map(ph => ph.assetId === assetId ? { ...ph, assetId: r.assetId, w: r.photo.view.w, h: r.photo.view.h } : ph) })) }));
+    } catch (e) {
+      setError(fnMessage(e, 'Could not turn the photo. Try again.'));
+    } finally {
+      setTurning(t => { const n = new Set(t); n.delete(assetId); return n; });
+    }
   };
 
   const movePhoto = (stageId: string, i: number, dir: -1 | 1) => editStage(stageId, s => {
@@ -262,7 +277,9 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
             onMovePhoto={(i, dir) => movePhoto(s.id, i, dir)}
             onToStage={(i, to) => toStage(s.id, i, to)}
             onRemovePhoto={i => editStage(s.id, x => ({ ...x, photos: x.photos.filter((_, k) => k !== i) }))}
-            onArrange={() => arrange(s.id)} />
+            onArrange={() => arrange(s.id)}
+            turning={turning}
+            onTurn={(assetId, turn) => turnOne(assetId, turn)} />
         ))}
         {c.stages.length < L.stages && <div><button className="btn" onClick={() => edit(x => ({ ...x, stages: [...x.stages, { id: newStageId(), name: x.stages.length === 1 ? 'After' : 'Progress', photos: [] }] }))}>Add stage</button></div>}
       </section>
@@ -295,6 +312,7 @@ interface StageProps {
   onFocus: () => void; onFiles: (f: File[]) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
   onLabel: (i: number, l: string) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
   onRemovePhoto: (i: number) => void; onArrange: () => void;
+  turning: Set<string>; onTurn: (assetId: string, turn: 90 | 270) => void;
 }
 
 function StageCard(p: StageProps) {
@@ -318,7 +336,13 @@ function StageCard(p: StageProps) {
       <div className="photo-grid">
         {p.stage.photos.map((ph, i) => (
           <figure key={ph.assetId + i} className="photo">
-            <Thumb uid={p.uid} assetId={ph.assetId} alt={LABEL_NAMES[ph.label] ?? 'Photo'} />
+            <div className={`turn-wrap${p.turning.has(ph.assetId) ? ' turning' : ''}`}>
+              <Thumb uid={p.uid} assetId={ph.assetId} alt={LABEL_NAMES[ph.label] ?? 'Photo'} />
+              <div className="turn">
+                <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 270)} aria-label="Turn left" title="Turn left">⟲</button>
+                <button disabled={p.turning.has(ph.assetId)} onClick={() => p.onTurn(ph.assetId, 90)} aria-label="Turn right" title="Turn right">⟳</button>
+              </div>
+            </div>
             <select className={`label ${ph.sortedBy}`} value={ph.label} onChange={e => p.onLabel(i, e.target.value)} aria-label="Photo view"
               title={ph.sortedBy === 'model' ? 'Sorted automatically; change if wrong' : ph.sortedBy === 'manual' ? 'Set by you' : 'Not sorted'}>
               {Object.entries(LABEL_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

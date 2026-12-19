@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, storage } from '../../shared/firebase';
 import { readEncrypted, uploadEncrypted, type AssetRecord, type VariantName } from '../../shared/assets';
 import { createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
-import { processPhoto, type Processed } from '../../media';
+import { processPhoto, type Processed, type Turn } from '../../media';
 import { masterKey, onLock } from './vault';
 
 export interface CaseRow { id: string; specialty: string; assetIds: string[]; contentVersion: number; consentId: string | null; updatedAt: Date | null; enc: string; wrappedCK: string }
@@ -55,16 +55,35 @@ async function uploadSlot<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Process, encrypt and upload one photo. onReady gets a local preview as soon as the photo is processed,
- * before its upload starts. Returns the asset id and the plaintext sizes kept locally.
+ * Process, encrypt and upload one photo. onReady gets a local preview as soon as the photo is processed.
+ * chooseTurn (the organizer) may turn it upright before anything is uploaded; onReady then fires again.
+ * Returns the asset id and the plaintext sizes kept locally.
  */
-export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number) => void, onReady?: (photo: Processed, previewUrl: string) => void): Promise<{ assetId: string; photo: Processed }> {
-  const photo = await processPhoto(file);
-  const url = URL.createObjectURL(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number) => void,
+  onReady?: (photo: Processed, previewUrl: string) => void, chooseTurn?: (photo: Processed) => Promise<Turn>): Promise<{ assetId: string; photo: Processed }> {
+  let photo = await processPhoto(file);
+  let url = preview(photo);
   onReady?.(photo, url);
+  const turn = chooseTurn ? await chooseTurn(photo).catch(() => 0 as const) : 0;
+  if (turn) {
+    photo = await processPhoto(file, turn);
+    URL.revokeObjectURL(url); url = preview(photo);
+    onReady?.(photo, url);
+  }
   const assetId = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo, onProgress));
   urls.set(`${assetId}|thumb`, Promise.resolve(url));
   return { assetId, photo };
+}
+
+const preview = (photo: Processed) => URL.createObjectURL(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+
+/** Turn an uploaded photo clockwise: its original is decrypted here, turned, and uploaded as a new photo. */
+export async function turnPhoto(uid: string, assetId: string, turn: Turn): Promise<{ assetId: string; photo: Processed }> {
+  const original = await (await fetch(await imageUrl(uid, assetId, 'original'))).blob();
+  const photo = await processPhoto(original, turn);
+  const id = await uploadSlot(() => uploadEncrypted({ functions, storage }, uid, masterKey(), photo));
+  urls.set(`${id}|thumb`, Promise.resolve(preview(photo)));
+  return { assetId: id, photo };
 }
 
 // Decrypted image URLs, per session. Cleared (and revoked) when the vault locks or the user signs out.

@@ -1,9 +1,9 @@
 // Process photos in workers when the browser supports it (OffscreenCanvas), else on the page.
 // Two workers, one photo each: enough to keep uploads busy, while decoding several 40-megapixel
 // photos at once could exhaust memory.
-import { ImageError, processImage, type Processed } from './pipeline';
+import { ImageError, processImage, type Processed, type Turn } from './pipeline';
 
-export { ImageError, PIPELINE, type Processed, type Variant } from './pipeline';
+export { ImageError, PIPELINE, TURNS, type Processed, type Turn, type Variant } from './pipeline';
 
 const POOL = 2;
 type Slot = { worker: Worker | null; busy: boolean };
@@ -42,13 +42,13 @@ async function take(): Promise<Slot> {
 }
 function release(slot: Slot) { slot.busy = false; waiting.shift()?.(); }
 
-export async function processPhoto(file: Blob): Promise<Processed> {
+export async function processPhoto(file: Blob, turn: Turn = 0): Promise<Processed> {
   const slot = await take();
   try {
     const w = getWorker(slot);
-    if (!w) return await processImage(file);
+    if (!w) return await processImage(file, turn);
     const id = ++seq;
     (w as Worker & { mine?: Set<number> }).mine?.add(id);
-    return await new Promise<Processed>((resolve, reject) => { pending.set(id, { resolve, reject }); w.postMessage({ id, file }); });
+    return await new Promise<Processed>((resolve, reject) => { pending.set(id, { resolve, reject }); w.postMessage({ id, file, turn }); });
   } finally { release(slot); }
 }
