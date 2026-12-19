@@ -7,6 +7,7 @@ import { fromB64url, newContentKey, openJson, sealJson, toB64url, unwrapContent,
 import { newAssetId } from './assets';
 import type { Group } from '../organizer/model';
 import { cleanEdit, type PhotoEdit } from './edit';
+import { cleanMasked, type Masked } from './privacy';
 
 export interface CasePhoto {
   assetId: string;
@@ -15,6 +16,7 @@ export interface CasePhoto {
   sortedBy: 'model' | 'manual' | 'none';
   w: number; h: number;   // of the view size, for layout before decrypting
   edit?: PhotoEdit;       // basic edits (turn, mirror, crop, light), applied when shown
+  masked?: Masked;        // assetId is a covered copy of masked.from (privacy covers baked in)
 }
 export interface Stage { id: string; name: string; photos: CasePhoto[] }
 export interface CaseContent {
@@ -51,7 +53,7 @@ export function cleanCase(c: Partial<CaseContent>): CaseContent {
     name: clip(s?.name, L.stageName) || 'Stage',
     photos: (Array.isArray(s?.photos) ? s.photos : []).slice(0, L.photosPerStage)
       .filter(p => typeof p?.assetId === 'string' && /^[A-Za-z0-9]{20}$/.test(p.assetId))
-      .map(p => { const edit = cleanEdit(p.edit); return { assetId: p.assetId, label: clip(p.label, 40) || 'other', group: p.group ?? 'other', sortedBy: p.sortedBy ?? 'none', w: Number(p.w) || 1, h: Number(p.h) || 1, ...(edit ? { edit } : {}) }; }),
+      .map(p => { const edit = cleanEdit(p.edit), masked = cleanMasked(p.masked); return { assetId: p.assetId, label: clip(p.label, 40) || 'other', group: p.group ?? 'other', sortedBy: p.sortedBy ?? 'none', w: Number(p.w) || 1, h: Number(p.h) || 1, ...(edit ? { edit } : {}), ...(masked ? { masked } : {}) }; }),
   }));
   return {
     v: 1, title: clip(c.title, L.title), summary: clip(c.summary, L.summary), diagnosis: clip(c.diagnosis, L.diagnosis),
@@ -62,7 +64,8 @@ export function cleanCase(c: Partial<CaseContent>): CaseContent {
   };
 }
 
-export const caseAssetIds = (c: CaseContent) => [...new Set(c.stages.flatMap(s => s.photos.map(p => p.assetId)))];
+// Includes uncovered originals of covered photos (kept for the owner; never published).
+export const caseAssetIds = (c: CaseContent) => [...new Set(c.stages.flatMap(s => s.photos.flatMap(p => p.masked ? [p.assetId, p.masked.from] : [p.assetId])))];
 
 const ckLabel = (caseId: string) => `ck|${caseId}`;
 const contentLabel = (caseId: string) => `case|${caseId}|content`;

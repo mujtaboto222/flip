@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { imageBlob } from '../lib/cases';
 import { cleanEdit, editFilter, NO_EDIT, renderGeometry, type EditCrop, type PhotoEdit } from '../../shared/edit';
+import { toSource, toView, type Mask, type Masked } from '../../shared/privacy';
 
 type Handle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'new';
 const FULL: EditCrop = { x: 0, y: 0, w: 1, h: 1 };
@@ -12,15 +13,34 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // A crop drawn on the turned photo, carried along when the photo is turned again.
 export const turnCrop = (c: EditCrop, cw: boolean): EditCrop => cw ? { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w } : { x: c.y, y: 1 - (c.x + c.w), w: c.h, h: c.w };
 
-export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: string; assetId: string; edit?: PhotoEdit; onSave: (e: PhotoEdit | undefined) => void; onClose: () => void }) {
+type Tool = 'crop' | Mask['kind'];
+
+/**
+ * covers: offer privacy covers (case editor only). The editor then opens the uncovered photo (masked.from)
+ * and onSave gets the covers too; a book shows only the covered copy, so covers cannot be undone by a viewer.
+ */
+export function PhotoEditor({ uid, assetId, edit, masked, covers, onSave, onClose }: {
+  uid: string; assetId: string; edit?: PhotoEdit; masked?: Masked; covers?: boolean;
+  onSave: (e: PhotoEdit | undefined, masks: Mask[]) => void; onClose: () => void;
+}) {
+  const sourceId = covers ? masked?.from ?? assetId : assetId;
+  const [masks, setMasks] = useState<Mask[]>(() => covers ? masked?.masks ?? [] : []);
+  const [tool, setTool] = useState<Tool>('crop');
+  const [size, setSize] = useState<{ W: number; H: number } | null>(null);
+  const [draft, setDraft] = useState<EditCrop | null>(null);
   const [e, setE] = useState<PhotoEdit>(() => ({ ...NO_EDIT, ...edit }));
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);
   const [blob, setBlob] = useState<Blob | null>(null), [straightening, setStraightening] = useState(false);
   const crop = e.crop ?? FULL;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ h: Handle; x0: number; y0: number; c0: EditCrop } | null>(null);
+  const cover = useRef<{ x: number; y: number } | null>(null);
 
-  useEffect(() => { imageBlob(uid, assetId, 'view').then(setBlob, () => setFailed(true)); }, [uid, assetId]);
+  useEffect(() => {
+    imageBlob(uid, sourceId, 'view').then(async b => {
+      const bmp = await createImageBitmap(b); setSize({ W: bmp.width, H: bmp.height }); bmp.close(); setBlob(b);
+    }).catch(() => setFailed(true));
+  }, [uid, sourceId]);
   // The photo turned and mirrored (not cropped: the crop is drawn over it).
   useEffect(() => {
     if (!blob) return;
@@ -45,9 +65,12 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
     ev.preventDefault(); ev.stopPropagation();
     box.current!.setPointerCapture(ev.pointerId);
     const p = at(ev);
+    if (tool !== 'crop' && h === 'new') { cover.current = p; setDraft({ x: p.x, y: p.y, w: 0, h: 0 }); return; }
     drag.current = { h, x0: p.x, y0: p.y, c0: h === 'new' ? { x: p.x, y: p.y, w: 0, h: 0 } : crop };
   };
   const move = (ev: RPointerEvent) => {
+    const o = cover.current;
+    if (o) { const p = at(ev); setDraft({ x: Math.min(o.x, p.x), y: Math.min(o.y, p.y), w: Math.abs(p.x - o.x), h: Math.abs(p.y - o.y) }); return; }
     const d = drag.current;
     if (!d) return;
     const p = at(ev), dx = p.x - d.x0, dy = p.y - d.y0, c = d.c0;
@@ -63,6 +86,11 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
     set({ crop: n });
   };
   const up = () => {
+    if (cover.current) {
+      cover.current = null;
+      if (draft && size && draft.w > 0.01 && draft.h > 0.01 && tool !== 'crop') setMasks(m => [...m, { ...toSource(draft, size.W, size.H, e), kind: tool }].slice(0, 40));
+      setDraft(null); return;
+    }
     const d = drag.current; drag.current = null;
     if (d?.h === 'new' && e.crop && (e.crop.w < MIN || e.crop.h < MIN)) set({ crop: d.c0.w ? d.c0 : undefined });
   };
@@ -77,9 +105,14 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
       <div className="pe-panel">
         <div className="pe-stage">
           {failed ? <p className="error-text">This photo could not be opened.</p> : !src ? <p className="muted">Opening photo…</p> : (
-            <div className="pe-box" ref={box} onPointerDown={down('new')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+            <div className={`pe-box${tool !== 'crop' ? ' covering' : ''}`} ref={box} onPointerDown={down('new')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
               <img src={src} alt="Photo being edited" draggable={false} style={{ filter: editFilter(e) || undefined }} />
-              <div className={`pe-crop${straightening ? ' grid' : ''}`} style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
+              {size && masks.map((m, i) => { const v = toView(m, size.W, size.H, e); return (
+                <div key={i} className={`pe-mask ${m.kind}`} style={{ left: pct(v.x), top: pct(v.y), width: pct(v.w), height: pct(v.h) }}>
+                  <button type="button" className="pe-mask-x" title="Remove this cover" aria-label="Remove this cover" onPointerDown={ev => ev.stopPropagation()} onClick={() => setMasks(ms => ms.filter((_, k) => k !== i))}>×</button>
+                </div>); })}
+              {draft && <div className={`pe-mask ${tool} draft`} style={{ left: pct(draft.x), top: pct(draft.y), width: pct(draft.w), height: pct(draft.h) }} />}
+              <div className={`pe-crop${straightening ? ' grid' : ''}${tool !== 'crop' ? ' off' : ''}`} style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
                 {(['nw', 'ne', 'sw', 'se'] as const).map(h => <span key={h} className={`pe-h ${h}`} onPointerDown={down(h)} />)}
               </div>
             </div>
@@ -92,7 +125,15 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
             <button className="btn" onClick={mirror} aria-pressed={e.flip} title="Mirror (for photos taken in a mirror)">⇋ Mirror</button>
             <button className="btn" disabled={!e.crop} onClick={() => set({ crop: undefined })}>Clear crop</button>
           </div>
-          <p className="small faint">Drag on the photo to crop; drag the box or its corners to adjust.</p>
+          {covers && <div className="row pe-row" role="group" aria-label="Drag on the photo to">
+            <span className="small">Drag to:</span>
+            <button className="btn" aria-pressed={tool === 'crop'} onClick={() => setTool('crop')}>Crop</button>
+            <button className="btn" aria-pressed={tool === 'pixel'} onClick={() => setTool('pixel')} title="Cover eyes, faces or names with coarse pixels">▦ Pixelate area</button>
+            <button className="btn" aria-pressed={tool === 'bar'} onClick={() => setTool('bar')} title="Cover with a solid black bar">▬ Black bar</button>
+            {masks.length > 0 && <button className="btn ghost" onClick={() => setMasks([])}>Remove covers</button>}
+          </div>}
+          <p className="small faint">{tool === 'crop' ? 'Drag on the photo to crop; drag the box or its corners to adjust.'
+            : 'Drag over eyes, faces or names to cover them. Books and PDFs only ever get the covered copy.'}</p>
           <label className="pe-slider"><span>Straighten<em>{(e.angle ?? 0) > 0 ? '+' : ''}{(e.angle ?? 0).toFixed(1)}°</em></span>
             <input type="range" min={-20} max={20} step={0.5} value={e.angle ?? 0} onChange={ev => set({ angle: Number(ev.target.value) })}
               onPointerDown={() => setStraightening(true)} onPointerUp={() => setStraightening(false)} onDoubleClick={() => set({ angle: 0 })} /></label>
@@ -100,10 +141,10 @@ export function PhotoEditor({ uid, assetId, edit, onSave, onClose }: { uid: stri
           {slider('contrast', 'Contrast')}
           {slider('color', 'Colour')}
           <div className="row pe-row">
-            <button className="btn ghost" onClick={() => setE({ ...NO_EDIT })}>Reset all</button>
+            <button className="btn ghost" onClick={() => { setE({ ...NO_EDIT }); setMasks([]); }}>Reset all</button>
             <div className="spacer" />
             <button className="btn ghost" onClick={onClose}>Cancel</button>
-            <button className="btn primary" onClick={() => onSave(cleanEdit(e))}>Save</button>
+            <button className="btn primary" onClick={() => onSave(cleanEdit(e), masks)}>Save</button>
           </div>
         </div>
       </div>

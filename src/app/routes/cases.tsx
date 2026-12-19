@@ -7,10 +7,11 @@ import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
-import { addPhoto, createCase, deleteCase, editedUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
+import { addCovered, addPhoto, createCase, deleteCase, editedUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { cleanEdit, editFilter, editKey, NO_EDIT, type PhotoEdit } from '../../shared/edit';
 import { PhotoEditor, turnCrop } from './photo-editor';
+import { cleanMasked, type Mask, type Masked } from '../../shared/privacy';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
 
@@ -151,6 +152,26 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h);
   }, [dirty, uploads, originalsLeft]);
 
+  // Save the editor: the edit applies at once; new or changed covers make a new covered copy first.
+  const [covering, setCovering] = useState(0);
+  const savePhotoEdit = async (stageId: string, was: string, ph: CasePhoto, e: PhotoEdit | undefined, masks: Mask[]) => {
+    const put = (p: Partial<CasePhoto> & { masked?: Masked | undefined }) => editStage(stageId, s => ({ ...s, photos: s.photos.map(x => {
+      if (x.assetId !== was) return x;
+      const { edit: _e, masked: _m, ...rest } = { ...x, ...p };
+      return { ...rest, ...(e ? { edit: e } : {}), ...(p.masked ? { masked: p.masked } : {}) };
+    }) }));
+    const from = ph.masked?.from ?? ph.assetId;
+    if (!masks.length) return put({ assetId: from, masked: undefined });
+    if (ph.masked && JSON.stringify(ph.masked.masks) === JSON.stringify(masks)) return put({ masked: ph.masked });
+    setCovering(n => n + 1); setError(null);
+    try {
+      const made = await addCovered(uid, from, masks);
+      put({ assetId: made.assetId, masked: cleanMasked({ from, masks }), w: made.w, h: made.h });
+    } catch (err) {
+      setError(fnMessage(err, 'The covered copy could not be saved: the connection dropped. Try again.'));
+    } finally { setCovering(n => n - 1); }
+  };
+
   const edit = (f: (x: CaseContent) => CaseContent) => { setC(x => x && f(x)); setDirty(true); setState('idle'); };
   const editStage = (id: string, f: (s: CaseContent['stages'][number]) => CaseContent['stages'][number]) =>
     edit(x => ({ ...x, stages: x.stages.map(s => s.id === id ? f(s) : s) }));
@@ -200,8 +221,10 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
   if (loadError) return (<><header className="page-head"><h1>Case</h1></header><p className="notice error">{loadError}</p><p style={{ marginTop: 16 }}><BackLink /></p></>);
   if (!c || !loaded) return <p className="muted">Decrypting case…</p>;
 
-  const busyUploading = uploads.some(u => u.progress < 1 && !u.error);
-  const consented = (id: string) => loaded.row.assetIds.includes(id) && !!loaded.row.consentId;
+  const busyUploading = uploads.some(u => u.progress < 1 && !u.error) || covering > 0;
+  // A covered copy is consented when the photo it was made from is.
+  const coveredFrom = new Map(c.stages.flatMap(s => s.photos).flatMap(p => p.masked ? [[p.assetId, p.masked.from] as const] : []));
+  const consented = (id: string): boolean => (loaded.row.assetIds.includes(id) && !!loaded.row.consentId) || (coveredFrom.has(id) && consented(coveredFrom.get(id)!));
   const addedSinceSave = caseAssetIds(c).filter(id => !loaded.row.assetIds.includes(id) && !consented(id));
   const needsConsent = addedSinceSave.length > 0 || (!loaded.row.consentId && caseAssetIds(c).length > 0);
 
@@ -269,8 +292,8 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     {organizerNote && <p className="notice" style={{ marginBottom: 16 }}>{organizerNote}</p>}
     {editing && (() => {
       const ph = c.stages.find(x => x.id === editing.stageId)?.photos[editing.i];
-      return ph && <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} onClose={() => setEditing(null)}
-        onSave={edit => { editStage(editing.stageId, x => ({ ...x, photos: x.photos.map((p, k) => k !== editing.i ? p : (({ edit: _old, ...rest }) => edit ? { ...rest, edit } : rest)(p)) })); setEditing(null); }} />;
+      return ph && <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} masked={ph.masked} covers onClose={() => setEditing(null)}
+        onSave={(edit, masks) => { const at = editing; setEditing(null); void savePhotoEdit(at.stageId, ph.assetId, ph, edit, masks); }} />;
     })()}
     {originalsLeft > 0 && <p className="small faint originals-note" role="status">Saving full-size originals in the background ({originalsLeft} left). You can keep working; keep this tab open until it finishes.</p>}
 

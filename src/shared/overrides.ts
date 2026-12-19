@@ -52,22 +52,28 @@ export function setPairs(ov: CaseOverride, pairs: [string | null, string | null]
 
 /** This portfolio's own edit of one photo; same as the case's edit (or none) removes the override. */
 export function setPhotoEdit(ov: CaseOverride, master: CaseContent, masterId: string, edit: PhotoEdit | undefined): CaseOverride {
-  const caseEdit = master.stages.flatMap(s => s.photos).find(p => p.assetId === masterId)?.edit;
+  const caseEdit = master.stages.flatMap(s => s.photos).find(p => photoKey(p) === masterId)?.edit;
   const { [masterId]: _old, ...rest } = ov.edits ?? {};
   const same = JSON.stringify(cleanEdit(edit) ?? null) === JSON.stringify(cleanEdit(caseEdit) ?? null);
   return clean({ ...ov, edits: same ? rest : { ...rest, [masterId]: cleanEdit(edit) ?? null } });
 }
+
+/**
+ * A portfolio refers to a master photo by its key: the uncovered photo's id, which stays the same when
+ * privacy covers are added, changed or removed (each change makes a new covered copy with a new id).
+ */
+export const photoKey = (p: Pick<CasePhoto, 'assetId' | 'masked'>) => p.masked?.from ?? p.assetId;
 
 const GROUP_ORDER = ['extra-oral', 'intra-oral', 'x-ray', 'other'];
 
 /** Master photos in this portfolio's order: explicit order first, then new master photos placed by group. */
 function orderPhotos(master: CasePhoto[], order: string[] | undefined): CasePhoto[] {
   if (!order?.length) return master;
-  const byId = new Map(master.map(p => [p.assetId, p]));
+  const byId = new Map(master.map(p => [photoKey(p), p]));
   const out = order.map(id => byId.get(id)).filter((p): p is CasePhoto => !!p);
-  const placed = new Set(out.map(p => p.assetId));
+  const placed = new Set(out.map(p => photoKey(p)));
   for (const p of master) {
-    if (placed.has(p.assetId)) continue;
+    if (placed.has(photoKey(p))) continue;
     // After the last photo of the same group; if none, before the first photo of a later group; else at the end.
     let at = -1;
     for (let i = 0; i < out.length; i++) if (out[i]!.group === p.group) at = i + 1;
@@ -77,14 +83,14 @@ function orderPhotos(master: CasePhoto[], order: string[] | undefined): CasePhot
       at = later < 0 ? out.length : later;
     }
     out.splice(at, 0, p);
-    placed.add(p.assetId);
+    placed.add(photoKey(p));
   }
   return out;
 }
 
 export function resolveCase(master: CaseContent, ov: CaseOverride = {}): ResolvedCase {
   const notices: string[] = [];
-  const masterIds = new Set(master.stages.flatMap(s => s.photos.map(p => p.assetId)));
+  const masterIds = new Set(master.stages.flatMap(s => s.photos.map(p => photoKey(p))));
   const stageIds = new Set(master.stages.map(s => s.id));
 
   const text = Object.fromEntries(TEXT_FIELDS.map(f => [f, ov.text?.[f] ?? master[f]])) as Record<TextField, string>;
@@ -102,13 +108,13 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
   const stages = master.stages.filter(s => !hiddenStages.has(s.id)).map(s => {
     const so = ov.stages?.[s.id] ?? {};
     const hidden = new Set(so.hidden ?? []);
-    const photos = orderPhotos(s.photos, so.order).filter(p => !hidden.has(p.assetId)).map(p => {
-      const rep = ov.replacements?.[p.assetId];
-      const crop = ov.crops?.[p.assetId];
-      const own = ov.edits && p.assetId in ov.edits ? ov.edits[p.assetId] : undefined;   // null: this portfolio removed the edit
+    const photos = orderPhotos(s.photos, so.order).filter(p => !hidden.has(photoKey(p))).map(p => {
+      const rep = ov.replacements?.[photoKey(p)];
+      const crop = ov.crops?.[photoKey(p)];
+      const own = ov.edits && photoKey(p) in ov.edits ? ov.edits[photoKey(p)] : undefined;   // null: this portfolio removed the edit
       const { edit: masterEdit, ...base } = p;
       const edit = own === undefined ? masterEdit : own ?? undefined;
-      return { ...base, masterAssetId: p.assetId, assetId: rep ?? p.assetId, replaced: !!rep, ...(crop ? { crop } : {}), ...(edit ? { edit } : {}) };
+      return { ...base, masterAssetId: photoKey(p), assetId: rep ?? p.assetId, replaced: !!rep, ...(crop ? { crop } : {}), ...(edit ? { edit } : {}) };
     });
     return { id: s.id, name: so.name ?? s.name, photos };
   });
@@ -120,7 +126,7 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
 
 /** Drop references to photos and stages the master no longer has, so the stored override stays small. */
 export function pruneOverride(master: CaseContent, ov: CaseOverride): CaseOverride {
-  const ids = new Set(master.stages.flatMap(s => s.photos.map(p => p.assetId)));
+  const ids = new Set(master.stages.flatMap(s => s.photos.map(p => photoKey(p))));
   const stageIds = new Set(master.stages.map(s => s.id));
   const keep = <T>(r: Record<string, T> | undefined, ok: (k: string) => boolean) =>
     r && Object.fromEntries(Object.entries(r).filter(([k]) => ok(k)));

@@ -6,6 +6,7 @@ import { auth, db, functions, storage } from '../../shared/firebase';
 import { readEncrypted, uploadEncryptedStaged, type AssetRecord, type VariantName } from '../../shared/assets';
 import { createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
 import { processPhoto, type Processed, type Turn } from '../../media';
+import { bakeMasks, type Mask } from '../../shared/privacy';
 import { masterKey, onLock } from './vault';
 import { editKey, hasGeometry, renderGeometry, type PhotoEdit } from '../../shared/edit';
 
@@ -144,6 +145,20 @@ export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number)
   blobs.set(`${assetId}|thumb`, new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
   blobs.set(`${assetId}|view`, new Blob([photo.view.bytes as BlobPart], { type: photo.view.mime }));
   return { assetId, photo };
+}
+
+/**
+ * Privacy covers: bake the covers into a new encrypted copy made from the uncovered photo's large view size.
+ * The uncovered photo is left as it is (still encrypted) so the covers can be changed or removed later.
+ */
+export async function addCovered(uid: string, fromAssetId: string, masks: Mask[]): Promise<{ assetId: string; w: number; h: number }> {
+  const baked = await bakeMasks(await imageBlob(uid, fromAssetId, 'view'), masks);
+  const photo = await processPhoto(baked);
+  const assetId = await stage(uid, photo);
+  urls.set(`${assetId}|thumb`, Promise.resolve(preview(photo)));
+  blobs.set(`${assetId}|thumb`, new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));
+  blobs.set(`${assetId}|view`, new Blob([photo.view.bytes as BlobPart], { type: photo.view.mime }));
+  return { assetId, w: photo.view.w, h: photo.view.h };
 }
 
 const preview = (photo: Processed) => URL.createObjectURL(new Blob([photo.thumb.bytes as BlobPart], { type: photo.thumb.mime }));

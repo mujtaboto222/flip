@@ -4,7 +4,7 @@ import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
 import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
-import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
@@ -497,7 +497,7 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
             <label className="check"><input type="checkbox" checked={!stageHidden} onChange={() => toggleStage(s.id)} /><span>{s.name} <span className="faint small">({s.photos.length})</span></span></label>
             {!stageHidden && s.photos.length > 0 && <div className="mini-grid">
               {s.photos.map(p => (
-                <button key={p.assetId} className={`mini${hidden.has(p.assetId) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, p.assetId)} aria-pressed={!hidden.has(p.assetId)} title={`${GROUP_NAMES[p.group] ?? 'Photo'}: ${hidden.has(p.assetId) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
+                <button key={p.assetId} className={`mini${hidden.has(photoKey(p)) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, photoKey(p))} aria-pressed={!hidden.has(photoKey(p))} title={`${GROUP_NAMES[p.group] ?? 'Photo'}: ${hidden.has(photoKey(p)) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
                   <Thumb uid={uid} assetId={p.assetId} alt={GROUP_NAMES[p.group] ?? 'Photo'} edit={p.edit} />
                 </button>
               ))}

@@ -1,7 +1,7 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19, evening)
-Phases 2 to 4 done (except 2.7 activity widgets, 2.10 brand/legal config, 3.8 privacy tools). Phase 5: 5.1 publish, 5.2 sharing modes and 5.3 flipbook viewer done and tested in a real browser against the emulators. 5.4–5.8 done as well. Next: deploy to dev (owner approved 2026-12-19), then Phase 6.
+Phases 2 to 4 done (except 2.7 activity widgets, 2.10 brand/legal config; 3.8 privacy covers done 2026-12-19 late). Phase 5: 5.1 publish, 5.2 sharing modes and 5.3 flipbook viewer done and tested in a real browser against the emulators. 5.4–5.8 done as well. Next: deploy to dev (owner approved 2026-12-19), then Phase 6.
 Code: private GitHub repo mujtaboto222/flip (branch main) is the source of truth; cloud session pushes there. The owner's PC folder `Desktop\My Apps\Dental portfolio` has 2 local commits (model + flipbook copies) not pushed; pull/rebase it before working there.
 Real photo model: public/models/photo-type.onnx (sha256 fbe66f3b…, checked against public/models/photo-type.json at load).
 Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
