@@ -26,11 +26,12 @@ export interface CaseOverride {
   crops?: Record<string, Crop>;           // keyed by master asset id
   layoutId?: string;
   swaps?: [string, string][];            // photo places swapped in the book, by master asset id, in order
+  pairs?: [string | null, string | null][];  // the dentist's Before/After arrangement, by master asset id
 }
 
 export interface ResolvedPhoto extends CasePhoto { masterAssetId: string; crop?: Crop; replaced: boolean }
 export interface ResolvedStage { id: string; name: string; photos: ResolvedPhoto[] }
-export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; swaps?: [string, string][]; notices: string[] }
+export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; swaps?: [string, string][]; pairs?: [string | null, string | null][]; notices: string[] }
 
 /** Record a swap of two photo places; swapping the same pair back cancels it out. */
 export function addSwap(ov: CaseOverride, a: string, b: string): CaseOverride {
@@ -38,6 +39,12 @@ export function addSwap(ov: CaseOverride, a: string, b: string): CaseOverride {
   const list = [...(ov.swaps ?? [])], last = list[list.length - 1];
   if (last && ((last[0] === a && last[1] === b) || (last[0] === b && last[1] === a))) list.pop(); else list.push([a, b]);
   return clean({ ...ov, swaps: list });
+}
+
+/** Store a hand-made Before/After arrangement; it replaces older swaps of those photos. */
+export function setPairs(ov: CaseOverride, pairs: [string | null, string | null][]): CaseOverride {
+  const ids = new Set(pairs.flat().filter((x): x is string => !!x));
+  return clean({ ...ov, pairs, swaps: ov.swaps?.filter(([a, b]) => !ids.has(a) && !ids.has(b)) });
 }
 
 const GROUP_ORDER = ['extra-oral', 'intra-oral', 'x-ray', 'other'];
@@ -93,7 +100,8 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
   });
 
   const swaps = ov.swaps?.filter(([a, b]) => masterIds.has(a) && masterIds.has(b));
-  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), ...(swaps?.length ? { swaps } : {}), notices };
+  const pairs = ov.pairs?.map(([a, b]) => [a && masterIds.has(a) ? a : null, b && masterIds.has(b) ? b : null] as [string | null, string | null]).filter(([a, b]) => a || b);
+  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), ...(swaps?.length ? { swaps } : {}), ...(pairs?.length ? { pairs } : {}), notices };
 }
 
 /** Drop references to photos and stages the master no longer has, so the stored override stays small. */
@@ -113,6 +121,7 @@ export function pruneOverride(master: CaseContent, ov: CaseOverride): CaseOverri
     replacements: keep(ov.replacements, k => ids.has(k)),
     crops: keep(ov.crops, k => ids.has(k)),
     swaps: ov.swaps?.filter(([a, b]) => ids.has(a) && ids.has(b)),
+    pairs: ov.pairs?.map(([a, b]) => [a && ids.has(a) ? a : null, b && ids.has(b) ? b : null] as [string | null, string | null]).filter(([a, b]) => a || b),
   });
 }
 
@@ -121,7 +130,7 @@ export type ResetTarget = { field: TextField } | { stage: string } | { photo: st
 /** "Reset to original" for one field, one stage, one photo (replacement and crop), the layout, or everything. */
 export function resetOverride(ov: CaseOverride, target: ResetTarget): CaseOverride {
   if (target === 'all') return {};
-  if (target === 'layout') { const { layoutId: _drop, swaps: _swaps, ...rest } = ov; return clean(rest); }
+  if (target === 'layout') { const { layoutId: _drop, swaps: _swaps, pairs: _pairs, ...rest } = ov; return clean(rest); }
   if ('field' in target) {
     const { [target.field]: _drop, ...text } = ov.text ?? {};
     return clean({ ...ov, text });
@@ -151,6 +160,7 @@ function clean(ov: CaseOverride): CaseOverride {
   if (nonEmpty(ov.crops)) out.crops = ov.crops;
   if (ov.layoutId) out.layoutId = ov.layoutId;
   if (ov.swaps?.length) out.swaps = ov.swaps;
+  if (ov.pairs?.length) out.pairs = ov.pairs;
   return out;
 }
 

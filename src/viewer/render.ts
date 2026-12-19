@@ -81,8 +81,9 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     const name = captionOf(c);
     const crop = c.crop ? ` data-crop="${[c.crop.x, c.crop.y, c.crop.w, c.crop.h].map(n => +n.toFixed(4)).join(',')}"` : '';
     const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop} alt="${esc(name)}" draggable="false">` : '';
+    if (!img) return '';   // an empty Before/After place stays as white space
     const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
-    return `<figure class="cell" data-slot="${slot}" style="${box}">${img}${cap}</figure>`;
+    return `<figure class="cell" data-slot="${c.slot ?? slot}" style="${box}">${img}${cap}</figure>`;
   }).join('');
   const title = `${esc(page.title)}${page.parts > 1 ? ` <span class="part">${page.part}/${page.parts}</span>` : ''}`;
   const pair = page.pair ? ` data-pair="${page.pair}"` : '';

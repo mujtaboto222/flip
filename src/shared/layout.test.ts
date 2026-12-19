@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { layoutCase, PAGE, SPECIALTY_TEMPLATES, type Cell, type Page } from './layout';
-import { addSwap, resetOverride, resolveCase } from './overrides';
+import { casePairs, layoutCase, PAGE, SPECIALTY_TEMPLATES, type Cell, type Page } from './layout';
+import { addSwap, resetOverride, resolveCase, setPairs } from './overrides';
 import { emptyCase, type CasePhoto } from './cases';
 import { LABEL_GROUP } from '../organizer/model';
 import { SPECIALTIES } from './config';
@@ -20,13 +20,13 @@ function photos(n: number, seed = n): CasePhoto[] {
 const caseWith = (stages: CasePhoto[][]) => resolveCase({ ...emptyCase(), stages: stages.map((p, i) => ({ id: `s${i}`, name: `Stage ${i}`, photos: p })) });
 const photoPages = (pages: Page[]) => pages.filter((p): p is Extract<Page, { kind: 'photos' }> => p.kind === 'photos');
 
-function checkPage(cells: Cell[]) {
+function checkPage(cells: Cell[], minSide = 110) {
   for (const c of cells) {
     expect(c.x).toBeGreaterThanOrEqual(PAGE.marginX - 0.01);
     expect(c.x + c.w).toBeLessThanOrEqual(PAGE.w - PAGE.marginX + 0.01);
     expect(c.y).toBeGreaterThanOrEqual(PAGE.top - 0.01);
     expect(c.y + c.h).toBeLessThanOrEqual(PAGE.h - PAGE.bottom + 0.01);
-    expect(Math.min(c.w, c.h)).toBeGreaterThan(110);          // readable on a phone page
+    expect(Math.min(c.w, c.h)).toBeGreaterThan(minSide);      // readable on a phone page
   }
   for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
     const a = cells[i]!, b = cells[j]!;
@@ -73,11 +73,14 @@ describe('before/after alignment', () => {
     const pp = photoPages(layoutCase(caseWith([dup, aft]), 'Orthodontics'));
     expect(pp.every(p => p.pair)).toBe(true);
     const bs = pp.filter(p => p.pair === 'before'), as = pp.filter(p => p.pair === 'after');
-    bs.forEach((b, i) => expect(as[i]!.cells.map(c => [c.label, c.x, c.y, c.w, c.h])).toEqual(b.cells.map(c => [c.label, c.x, c.y, c.w, c.h])));
+    // Facing places share their centre (each photo is fitted to its own shape inside the place).
+    const centre = (c: Cell) => [c.slot, Math.round(c.x + c.w / 2), Math.round(c.y + c.h / 2)];
+    bs.forEach((b, i) => expect(as[i]!.cells.map(centre)).toEqual(b.cells.map(centre)));
     const where = (id: string) => { for (const [i, p] of pp.entries()) { const j = p.cells.findIndex(c => c.assetId === id); if (j >= 0) return [Math.floor(i / 2), j]; } return null; };
     expect(where('oth1'.padEnd(20, 'x'))).toEqual(where('oth2'.padEnd(20, 'x')));
     expect(where('dup'.padEnd(20, 'x'))).toEqual(where('dupa'.padEnd(20, 'x')));
-    expect(pp.map(p => p.pair)).toEqual(pp.map((_, i) => i % 2 ? 'after' : 'before'));   // before, after, before, after
+    expect(pp.map(p => p.pair)).toEqual(['before', 'after']);   // one spread: never Before, After, Before
+    for (const p of pp) checkPage(p.cells, 90);                  // 12 places on one page: a little smaller
     expect(photoPages(layoutCase(caseWith([before, after]), 'Endodontics')).some(p => p.pair)).toBe(false);
   });
 });
@@ -108,6 +111,23 @@ describe('swaps from the portfolio editor', () => {
       const ap = pp.filter(p => p.pair === 'after')[i]!;
       bp.cells.forEach((c, j) => expect(ap.cells[j]!.label).toBe(c.label));    // still aligned view for view
     });
+  });
+  it('the dentist can move any single photo to any place, empty ones included', () => {
+    const aft = photos(10, 2).map(p => ({ ...p, assetId: 'a' + p.assetId.slice(1) }));
+    const master = { ...emptyCase(), stages: [{ id: 's0', name: 'Before', photos: before }, { id: 's1', name: 'After', photos: aft }] };
+    const plain = layoutCase(resolveCase(master), 'Orthodontics');
+    const rows = casePairs(resolveCase(master), 'Orthodontics')!.map(r => r.map(p => p?.masterAssetId ?? null) as [string | null, string | null]);
+    // Move the first After photo next to the third Before photo, and leave its old place empty.
+    const [a0] = rows[0]!.slice(1), a2 = rows[2]![1];
+    rows[2]![1] = a0!; rows[0]![1] = a2!;
+    const moved = layoutCase(resolveCase(master, setPairs({}, rows)), 'Orthodontics');
+    expect(at(moved, a0!)).toEqual(at(plain, a2!));
+    expect(at(moved, before[0]!.assetId)).toEqual(at(plain, before[0]!.assetId));    // the Before photo stayed
+    rows[2]![1] = null;
+    const emptied = photoPages(layoutCase(resolveCase(master, setPairs({}, rows)), 'Orthodontics'));
+    expect(emptied[1]!.cells.filter(c => !c.assetId)).toHaveLength(1);
+    expect(emptied.flatMap(p => p.cells.map(c => c.assetId)).filter(Boolean)).toHaveLength(20);   // the emptied photo is appended, not lost
+    expect(resetOverride(setPairs({}, rows), 'layout')).toEqual({});
   });
   it('swapping the same two back cancels out; reset to original layout drops swaps', () => {
     const a = before[0]!.assetId, b = before[4]!.assetId;

@@ -3,8 +3,8 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
-import { PAGE } from '../../shared/layout';
-import { addSwap, isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { casePairs, PAGE } from '../../shared/layout';
+import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
@@ -183,9 +183,18 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Click a photo, then another photo of the same case, to swap their places. Use Preview flipbook to turn the pages.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Use Preview flipbook to turn the pages.</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
-          onSwap={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === caseId ? { ...c, override: addSwap(c.override, a, b) } : c) }))} />
+          onMove={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => {
+            if (c.caseId !== caseId) return c;
+            if (a.master && b.master) return { ...c, override: addSwap(c.override, a.master, b.master) };
+            const m = library.get(caseId);
+            const rows = m && casePairs(resolveCase(m.content, c.override), m.row.specialty)?.map(r => r.map(p => p?.masterAssetId ?? null) as [string | null, string | null]);
+            if (!rows || a.slot === undefined || b.slot === undefined) return c;
+            const x = rows[a.slot]![a.side!], y = rows[b.slot]![b.side!];
+            rows[a.slot]![a.side!] = y; rows[b.slot]![b.side!] = x;
+            return { ...c, override: setPairs(c.override, rows) };
+          }) }))} />
       </section>
     </div>
   </>);
@@ -514,15 +523,20 @@ function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change 
 
 const PREVIEW_W = 250, SCALE = PREVIEW_W / PAGE.w;
 
-type Pick = { caseId: string; master: string } | null;
-interface SwapProps { picked: Pick; onPick: (caseId: string, master: string) => void }
+// A place in the preview: a Before/After place (slot and side) or, on other pages, the photo in it.
+type Place = { slot?: number; side?: 0 | 1; master?: string };
+type Pick = { caseId: string; place: Place } | null;
+const samePlace = (a: Place, b: Place) => a.master ? a.master === b.master : a.slot === b.slot && a.side === b.side;
+const sameKind = (a: Place, b: Place) => (a.slot === undefined) === (b.slot === undefined);
+interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void }
 
-function BookPreview({ uid, pages, draft, profile, cases, library, onSwap }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onSwap: (caseId: string, a: string, b: string) => void }) {
-  // Swapping: the first click picks a photo, a click on another photo of the same case swaps their places.
+function BookPreview({ uid, pages, draft, profile, cases, library, onMove }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onMove: (caseId: string, a: Place, b: Place) => void }) {
+  // Moving: pick a photo (click or drag), then click or drop on another place of the same case; the two swap.
   const [picked, setPicked] = useState<Pick>(null);
-  const onPick = (caseId: string, master: string) => {
-    if (picked && picked.caseId === caseId && picked.master !== master) { onSwap(caseId, picked.master, master); setPicked(null); }
-    else setPicked(picked?.master === master ? null : { caseId, master });
+  const onPick = (caseId: string, place: Place, filled: boolean) => {
+    if (picked && picked.caseId === caseId && sameKind(picked.place, place) && !samePlace(picked.place, place)) { onMove(caseId, picked.place, place); setPicked(null); }
+    else if (filled && !(picked && samePlace(picked.place, place))) setPicked({ caseId, place });
+    else setPicked(null);
   };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicked(null); };
@@ -586,14 +600,23 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
       <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: 62 * SCALE } : { left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
       {page.cells.map((cell, k) => {
         const master = cell.assetId ? c?.resolved.stages.flatMap(st => st.photos).find(ph => ph.assetId === cell.assetId)?.masterAssetId : undefined;
-        const on = !!master && picked?.master === master;
-        const target = !!master && !!picked && picked.caseId === c?.caseId && !on;
+        const place: Place | null = page.pair && cell.slot !== undefined ? { slot: cell.slot, side: page.pair === 'before' ? 0 : 1 } : master ? { master } : null;
+        if (!place || !c) return null;
+        const filled = !!cell.assetId;
+        const on = !!picked && picked.caseId === c.caseId && samePlace(picked.place, place);
+        const target = !!picked && picked.caseId === c.caseId && sameKind(picked.place, place) && !on;
+        const go = () => onPick(c.caseId, place, filled);
         return (
-        <div key={k} className={`pv-cell${master ? ' movable' : ''}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
-          {...(master && c ? { role: 'button', tabIndex: 0, 'aria-pressed': on, title: on ? 'Click another photo of this case to swap' : 'Click to move this photo',
-            onClick: () => onPick(c.caseId, master), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(c.caseId, master); } } } : {})}>
-          {cell.assetId ? <Thumb uid={uid} assetId={cell.assetId} alt={captionOf(cell)} /> : null}
-          {draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
+        <div key={k} className={`pv-cell${filled ? ' movable' : ' empty'}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
+          role="button" tabIndex={filled || target ? 0 : -1} aria-pressed={on} aria-label={filled ? `${captionOf(cell)} photo` : 'Empty place'}
+          title={on ? 'Now click or drop on another place of this case' : filled ? 'Drag, or click, to move this photo' : 'Empty place: move a photo here'}
+          draggable={filled}
+          onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); if (!on) go(); }}
+          onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+          onDrop={e => { e.preventDefault(); if (target) go(); }}
+          onClick={go} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
+          {filled ? <Thumb uid={uid} assetId={cell.assetId!} alt={captionOf(cell)} /> : null}
+          {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
         );
       })}

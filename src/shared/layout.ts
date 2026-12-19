@@ -42,7 +42,7 @@ export const SPECIALTY_TEMPLATES: Record<string, Template> = {
 };
 export const templateFor = (specialty: string) => SPECIALTY_TEMPLATES[specialty] ?? BASE_TEMPLATE;
 
-export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop'] }
+export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number }
 export type Page =
   | { kind: 'case-intro'; caseIndex: number }
   | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true };
@@ -144,7 +144,7 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
   const first = stages[0], last = stages[stages.length - 1];
 
   if (t.beforeAfter && first && last && first !== last) {
-    pages.push(...pairedPages(t, first, last, caseIndex));
+    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
     for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex));
   } else {
@@ -161,7 +161,62 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
   const hasText = (['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const).some(k => c.text[k]?.trim());
   if (!pages.length) pages.push({ kind: 'case-intro', caseIndex });
   else if (hasText) pages.push({ kind: 'case-intro', caseIndex });
-  return applySwaps(pages, c);
+  return fitPhotos(applySwaps(pages, c), c);
+}
+
+/** Shrink each filled cell to its photo's own shape (centred in its place), so photos never sit in a box. */
+function fitPhotos(pages: Page[], c: ResolvedCase): Page[] {
+  const aspect = new Map(c.stages.flatMap(s => s.photos.map(p => [p.assetId, aspectOf(p)] as const)));
+  for (const p of pages) if (p.kind === 'photos') for (const cell of p.cells) {
+    const a = cell.assetId ? aspect.get(cell.assetId) : undefined;
+    if (!a) continue;
+    const w = Math.min(cell.w, cell.h * a), h = w / a;
+    cell.x = r2(cell.x + (cell.w - w) / 2); cell.y = r2(cell.y + (cell.h - h) / 2); cell.w = r2(w); cell.h = r2(h);
+  }
+  return pages;
+}
+
+export type PairRow = [ResolvedPhoto | null, ResolvedPhoto | null];
+
+/**
+ * The Before/After places of a case, in book order, as [Before place, After place] rows. The dentist's own
+ * arrangement (CaseOverride.pairs) comes first; photos it does not mention are paired by view and appended.
+ * Null when this case has no Before/After spread.
+ */
+export function casePairs(c: ResolvedCase, specialty: string): PairRow[] | null {
+  const t = templateFor(specialty);
+  const stages = c.stages.filter(s => s.photos.length);
+  const first = stages[0], last = stages[stages.length - 1];
+  return t.beforeAfter && first && last && first !== last ? pairList(t, first, last, c) : null;
+}
+
+function pairList(t: Template, first: Stage, last: Stage, c: ResolvedCase): PairRow[] {
+  const byMaster = new Map([...first.photos, ...last.photos].map(p => [p.masterAssetId, p]));
+  const used = new Set<string>(), out: PairRow[] = [];
+  const take = (id: string | null) => {
+    if (!id || used.has(id)) return null;
+    const p = byMaster.get(id) ?? null;
+    if (p) used.add(id);
+    return p;
+  };
+  for (const [x, y] of c.pairs ?? []) {
+    const a = take(x), b = take(y);
+    if (a || b) out.push([a, b]);
+  }
+  // Everything not placed by hand: paired by view, in the template's view order.
+  const a = slotKeys(first.photos.filter(p => !used.has(p.masterAssetId))), b = slotKeys(last.photos.filter(p => !used.has(p.masterAssetId)));
+  const rank = (l: string) => { const i = t.labelOrder.indexOf(l); return i < 0 ? t.labelOrder.length : i; };
+  const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => {
+    const [lx, kx] = x.split('#'), [ly, ky] = y.split('#');
+    return rank(lx!) - rank(ly!) || Number(kx) - Number(ky);
+  });
+  for (const k of keys) out.push([a.get(k) ?? null, b.get(k) ?? null]);
+  // Older portfolios stored moves as swaps of whole Before/After places.
+  for (const [x, y] of c.swaps ?? []) {
+    const i = out.findIndex(r => r.some(p => p?.masterAssetId === x)), j = out.findIndex(r => r.some(p => p?.masterAssetId === y));
+    if (i >= 0 && j >= 0 && i !== j) [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
 }
 
 /**
@@ -174,11 +229,7 @@ function applySwaps(pages: Page[], c: ResolvedCase): Page[] {
   const master = new Map(c.stages.flatMap(s => s.photos.map(p => [p.assetId, p.masterAssetId] as const)));
   const photo = pages.filter((p): p is Extract<Page, { kind: 'photos' }> => p.kind === 'photos');
   const units: Cell[][] = [];
-  for (let i = 0; i < photo.length; i++) {
-    const p = photo[i]!, q = photo[i + 1];
-    if (p.pair === 'before' && q?.pair === 'after') { p.cells.forEach((cell, j) => units.push([cell, q.cells[j]!])); i++; }
-    else p.cells.forEach(cell => units.push([cell]));
-  }
+  for (const p of photo) if (!p.pair) p.cells.forEach(cell => units.push([cell]));   // Before/After places are arranged in pairList
   const find = (id: string) => units.find(u => u.some(cell => cell.assetId && master.get(cell.assetId) === id));
   for (const [a, b] of c.swaps) {
     const ua = find(a), ub = find(b);
@@ -209,28 +260,36 @@ function slotKeys(ps: ResolvedPhoto[]): Map<string, ResolvedPhoto> {
   return out;
 }
 
-function pairedPages(t: Template, first: Stage, last: Stage, caseIndex: number): Page[] {
-  const a = slotKeys(first.photos), b = slotKeys(last.photos);
-  const rank = (l: string) => { const i = t.labelOrder.indexOf(l); return i < 0 ? t.labelOrder.length : i; };
-  const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => {
-    const [lx, kx] = x.split('#'), [ly, ky] = y.split('#');
-    return rank(lx!) - rank(ly!) || Number(kx) - Number(ky);
-  });
-  // Each slot takes the Before photo's shape, else the After photo's. The slot key rides in assetId.
-  const slots: Item[] = keys.map(k => { const p = (a.get(k) ?? b.get(k))!; return { ...items([p])[0]!, assetId: k }; });
-  const geometry = paginate(t, toRows(t, slots));
+/** Most places that still fit one page: a case's Before/After comparison stays on one spread. */
+const ONE_SPREAD = 20;
+
+function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number): Page[] {
+  // Each place takes the Before photo's shape, else the After photo's. The place number rides in assetId.
+  const slots: Item[] = rows.map(([a, b], i) => ({ ...items([(a ?? b)!])[0]!, assetId: String(i) }));
+  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots)];
   const out: Page[] = [];
   geometry.forEach((cells, i) => {
-    const side = (stage: Stage, photos: Map<string, ResolvedPhoto>, pair: 'before' | 'after'): Page => ({
+    const side = (stage: Stage, s: 0 | 1, pair: 'before' | 'after'): Page => ({
       kind: 'photos', caseIndex, stageId: stage.id, title: stage.name, part: i + 1, parts: geometry.length, pair,
-      cells: cells.map(({ crop: _slotCrop, assetId: key, ...g }) => {
-        const p = photos.get(key!);
-        return { ...g, assetId: p?.assetId ?? null, ...(p ? { group: p.group } : {}), ...(p?.crop ? { crop: p.crop } : {}) };
+      cells: cells.map(({ crop: _slotCrop, assetId: n, ...g }) => {
+        const slot = Number(n), p = rows[slot]![s];
+        return { ...g, slot, assetId: p?.assetId ?? null, label: p?.label ?? g.label, ...(p ? { group: p.group } : {}), ...(p?.crop ? { crop: p.crop } : {}) };
       }),
     });
-    out.push(side(first, a, 'before'), side(last, b, 'after'));
+    out.push(side(first, 0, 'before'), side(last, 1, 'after'));
   });
   return out;
+}
+
+/** All places on one page: try a few row widths and keep the one that gives the photos the most room. */
+function onePage(t: Template, slots: Item[]): Cell[] {
+  let best: Cell[] = [], area = -1;
+  for (let m = t.maxPerRow; m <= Math.max(4, t.maxPerRow); m++) {
+    const cells = place(toRows({ ...t, maxPerRow: m }, slots));
+    const a = cells.reduce((s, c) => s + c.w * c.h, 0);
+    if (a > area * 1.08) { best = cells; area = a; }   // a wider row must clearly win
+  }
+  return best;
 }
 
 function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number): Page[] {
