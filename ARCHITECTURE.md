@@ -121,7 +121,7 @@ Ids are random and immutable; slugs are separate. Plaintext is limited to what r
 Storage: `u/{uid}/a/{assetId}/{variant}.bin` (ciphertext only, `application/octet-stream`), `u/{uid}/m/{pid}/{vid}.bin` (published manifests). Rules: owner write to own prefix, `application/octet-stream` only, and each object's size must equal the size registered (and quota-charged) by `registerAsset`. Reads: owner only. Viewers use signed URLs.
 
 ### 4.1 Master case + overrides
-- Draft rendering = `master case ⊕ portfolio override`. Overrides are per field: `title`, `description`, `selectedImageIds`, `order`, `hidden`, `crop{assetId→rect}`, `replacements{assetId→assetId}`, `layoutId`.
+- Draft rendering = `master case ⊕ portfolio override` (`src/shared/overrides.ts`). Overrides: text fields (title, summary, diagnosis, treatment, duration, outcome), per stage `name`/`order`/`hidden`, `hiddenStages`, `replacements{masterAssetId→assetId}`, `crops{masterAssetId→rect}`, `layoutId`. Selection is expressed as hidden photos, so new master photos still appear. Tags always follow the master; private notes never reach a portfolio.
 - Rules: an overridden field never follows the master; non-overridden fields always do. New master images are appended to their group (after any explicit order). Master-deleted images drop out of the draft and the editor shows a notice. "Reset to original" removes the override object.
 - Master edit → client batch sets `hasUnpublishedChanges=true` on every published portfolio whose `caseIds` contains it; published versions are untouched.
 - Material clinical change (images added/replaced) bumps `contentVersion` and requires a new consent record before save.

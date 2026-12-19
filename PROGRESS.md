@@ -35,6 +35,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 3.9 override model with 24 tests (70 unit tests total).
 - 2026-12-19: 3.6 Case Builder + 3.7 Case Library. Browser walkthrough (create, upload 2 photos, relabel, move stage, consent save, text-only save, reload/decrypt, library search, delete) passes; also with a stand-in model in /models. Tests: 46 unit + 29 emulator.
 - 2026-12-19: 3.5 Photo Organizer plumbing with a stand-in model; real model pending (B6).
 - 2026-12-19: 3.4 encrypted upload + storage quota. Tests: 38 unit + 29 emulator. Rules republished to dev (asset create moved server-side; Storage size binding).

@@ -1,0 +1,145 @@
+// Per-portfolio overrides of a master case (ARCHITECTURE §4.1). A portfolio stores only what it
+// changed; everything else follows the master case. Rules:
+//  - An overridden field never follows the master; a field without an override always does.
+//  - New master photos appear in the portfolio, placed after the last photo of the same view group.
+//  - Photos or stages deleted from the master drop out, and the editor gets a notice.
+//  - Private notes never reach a portfolio.
+//  - "Reset to original" removes an override (one field, one stage, or everything).
+import type { CaseContent, CasePhoto } from './cases';
+
+export const TEXT_FIELDS = ['title', 'summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
+export type TextField = typeof TEXT_FIELDS[number];
+
+export interface Crop { x: number; y: number; w: number; h: number }   // fractions of the photo, 0..1
+
+export interface StageOverride {
+  name?: string;
+  order?: string[];          // master asset ids in the chosen order
+  hidden?: string[];         // master asset ids hidden in this portfolio
+}
+
+export interface CaseOverride {
+  text?: Partial<Record<TextField, string>>;
+  stages?: Record<string, StageOverride>;
+  hiddenStages?: string[];
+  replacements?: Record<string, string>;  // master asset id → asset id used only in this portfolio
+  crops?: Record<string, Crop>;           // keyed by master asset id
+  layoutId?: string;
+}
+
+export interface ResolvedPhoto extends CasePhoto { masterAssetId: string; crop?: Crop; replaced: boolean }
+export interface ResolvedStage { id: string; name: string; photos: ResolvedPhoto[] }
+export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; notices: string[] }
+
+const GROUP_ORDER = ['extra-oral', 'intra-oral', 'x-ray', 'other'];
+
+/** Master photos in this portfolio's order: explicit order first, then new master photos placed by group. */
+function orderPhotos(master: CasePhoto[], order: string[] | undefined): CasePhoto[] {
+  if (!order?.length) return master;
+  const byId = new Map(master.map(p => [p.assetId, p]));
+  const out = order.map(id => byId.get(id)).filter((p): p is CasePhoto => !!p);
+  const placed = new Set(out.map(p => p.assetId));
+  for (const p of master) {
+    if (placed.has(p.assetId)) continue;
+    // After the last photo of the same group; if none, before the first photo of a later group; else at the end.
+    let at = -1;
+    for (let i = 0; i < out.length; i++) if (out[i]!.group === p.group) at = i + 1;
+    if (at < 0) {
+      const rank = GROUP_ORDER.indexOf(p.group);
+      const later = out.findIndex(q => GROUP_ORDER.indexOf(q.group) > rank);
+      at = later < 0 ? out.length : later;
+    }
+    out.splice(at, 0, p);
+    placed.add(p.assetId);
+  }
+  return out;
+}
+
+export function resolveCase(master: CaseContent, ov: CaseOverride = {}): ResolvedCase {
+  const notices: string[] = [];
+  const masterIds = new Set(master.stages.flatMap(s => s.photos.map(p => p.assetId)));
+  const stageIds = new Set(master.stages.map(s => s.id));
+
+  const text = Object.fromEntries(TEXT_FIELDS.map(f => [f, ov.text?.[f] ?? master[f]])) as Record<TextField, string>;
+
+  const referenced = new Set<string>([
+    ...Object.values(ov.stages ?? {}).flatMap(s => [...(s.order ?? []), ...(s.hidden ?? [])]),
+    ...Object.keys(ov.replacements ?? {}), ...Object.keys(ov.crops ?? {}),
+  ]);
+  const gone = [...referenced].filter(id => !masterIds.has(id)).length;
+  if (gone) notices.push(`${gone} photo${gone === 1 ? ' was' : 's were'} removed from the master case and no longer appear here.`);
+  const goneStages = [...new Set([...Object.keys(ov.stages ?? {}), ...(ov.hiddenStages ?? [])])].filter(id => !stageIds.has(id)).length;
+  if (goneStages) notices.push(`${goneStages} stage${goneStages === 1 ? ' was' : 's were'} removed from the master case.`);
+
+  const hiddenStages = new Set(ov.hiddenStages ?? []);
+  const stages = master.stages.filter(s => !hiddenStages.has(s.id)).map(s => {
+    const so = ov.stages?.[s.id] ?? {};
+    const hidden = new Set(so.hidden ?? []);
+    const photos = orderPhotos(s.photos, so.order).filter(p => !hidden.has(p.assetId)).map(p => {
+      const rep = ov.replacements?.[p.assetId];
+      const crop = ov.crops?.[p.assetId];
+      return { ...p, masterAssetId: p.assetId, assetId: rep ?? p.assetId, replaced: !!rep, ...(crop ? { crop } : {}) };
+    });
+    return { id: s.id, name: so.name ?? s.name, photos };
+  });
+
+  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), notices };
+}
+
+/** Drop references to photos and stages the master no longer has, so the stored override stays small. */
+export function pruneOverride(master: CaseContent, ov: CaseOverride): CaseOverride {
+  const ids = new Set(master.stages.flatMap(s => s.photos.map(p => p.assetId)));
+  const stageIds = new Set(master.stages.map(s => s.id));
+  const keep = <T>(r: Record<string, T> | undefined, ok: (k: string) => boolean) =>
+    r && Object.fromEntries(Object.entries(r).filter(([k]) => ok(k)));
+  const stages = keep(ov.stages, k => stageIds.has(k));
+  for (const k of Object.keys(stages ?? {})) {
+    const s = stages![k]!;
+    stages![k] = { ...s, ...(s.order ? { order: s.order.filter(id => ids.has(id)) } : {}), ...(s.hidden ? { hidden: s.hidden.filter(id => ids.has(id)) } : {}) };
+  }
+  return clean({
+    ...ov, stages,
+    hiddenStages: ov.hiddenStages?.filter(id => stageIds.has(id)),
+    replacements: keep(ov.replacements, k => ids.has(k)),
+    crops: keep(ov.crops, k => ids.has(k)),
+  });
+}
+
+export type ResetTarget = { field: TextField } | { stage: string } | { photo: string } | 'layout' | 'all';
+
+/** "Reset to original" for one field, one stage, one photo (replacement and crop), the layout, or everything. */
+export function resetOverride(ov: CaseOverride, target: ResetTarget): CaseOverride {
+  if (target === 'all') return {};
+  if (target === 'layout') { const { layoutId: _drop, ...rest } = ov; return clean(rest); }
+  if ('field' in target) {
+    const { [target.field]: _drop, ...text } = ov.text ?? {};
+    return clean({ ...ov, text });
+  }
+  if ('stage' in target) {
+    const { [target.stage]: _drop, ...stages } = ov.stages ?? {};
+    return clean({ ...ov, stages, hiddenStages: ov.hiddenStages?.filter(id => id !== target.stage) });
+  }
+  const { [target.photo]: _r, ...replacements } = ov.replacements ?? {};
+  const { [target.photo]: _c, ...crops } = ov.crops ?? {};
+  return clean({ ...ov, replacements, crops });
+}
+
+/** Remove empty parts, so "no override" is always stored as {}. */
+function clean(ov: CaseOverride): CaseOverride {
+  const out: CaseOverride = {};
+  const nonEmpty = (o: object | undefined) => !!o && Object.keys(o).length > 0;
+  if (nonEmpty(ov.text)) out.text = ov.text;
+  if (ov.stages) {
+    const st = Object.fromEntries(Object.entries(ov.stages)
+      .map(([k, s]) => [k, Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0)))] as const)
+      .filter(([, s]) => nonEmpty(s)));
+    if (nonEmpty(st)) out.stages = st;
+  }
+  if (ov.hiddenStages?.length) out.hiddenStages = ov.hiddenStages;
+  if (nonEmpty(ov.replacements)) out.replacements = ov.replacements;
+  if (nonEmpty(ov.crops)) out.crops = ov.crops;
+  if (ov.layoutId) out.layoutId = ov.layoutId;
+  return out;
+}
+
+export const isOverridden = (ov: CaseOverride | undefined) => !!ov && Object.keys(clean(ov)).length > 0;

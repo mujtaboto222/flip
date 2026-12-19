@@ -32,7 +32,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [~] 3.6 Case Builder (paste/drag/upload, stages, reorder, replace, delete, crop, consent). P0. Dep 3.4, 3.5. Done: paste/drag/choose upload per stage, automatic sorting with manual correction (fallback to manual when the model is missing), stages add/rename/reorder/remove, photo reorder/move/remove, Arrange by view, clinical text fields + private notes, consent recorded per content version when photos are added. Case key bound to a client-chosen case id. Remaining: replace-in-place and crop (with 3.8 privacy tools).
 - [~] 3.7 Case Library (search/filter/sort client-side after decrypt, duplicate, delete with reference warnings). P0. Done: decrypt-then-search by title/tags/specialty, specialty filter, sort, delete (refused while a portfolio uses the case). Remaining: duplicate.
 - [ ] 3.8 Privacy tools: crop, face mask, redaction (local). P1.
-- [ ] 3.9 Overrides model + Reset to Original + propagation flags. P0. **Opus** design review. AC: spec 43 propagation/isolation tests.
+- [~] 3.9 Overrides model + Reset to Original + propagation flags. P0. **Opus** design review. AC: spec 43 propagation/isolation tests. Done: src/shared/overrides.ts (text, stage name/order/hidden, hidden stages, photo replacement, crop, layout; reset per field/stage/photo/layout/all; prune), 24 propagation/isolation tests. Remaining: storing overrides in the portfolio draft and the `hasUnpublishedChanges` flag on master edit (needs portfolios, Phase 4).
 
 ## Phase 4: Portfolio creation
 - [ ] 4.1 Layout engine (rule-based, no distortion, auto pages, BA alignment). P0. AC: snapshot tests for 1–20 images per specialty.
