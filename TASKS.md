@@ -24,7 +24,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [ ] 2.10 Config for brand name, legal versions. P1. Haiku.
 
 ## Phase 3: Clinical content
-- [ ] 3.1 Crypto module (MK, RK, passphrase, device key, wrap/unwrap, AES-GCM with AAD) + test vectors. P0. **Opus**. AC: unit tests, no key in logs, IV uniqueness test.
+- [~] 3.1 Crypto module (MK, RK, passphrase, device key, wrap/unwrap, AES-GCM with AAD) + test vectors. Done: AEAD, wrapping, recovery key, vault, share keys (18 tests). Remaining: device key in IndexedDB. P0. **Opus**. AC: unit tests, no key in logs, IV uniqueness test.
 - [ ] 3.2 Recovery setup + new-device unlock UX. P0. Dep 3.1. AC: recovery works on clean browser profile with no admin help.
 - [ ] 3.3 Image pipeline worker: decode, EXIF strip, optimized + original + thumb variants, size estimate. P0. AC: no EXIF in output, aspect ratio preserved.
 - [ ] 3.4 Encrypted upload + asset docs + quota. P0. Dep 3.1, 3.3. AC: Storage contains only ciphertext (automated check).

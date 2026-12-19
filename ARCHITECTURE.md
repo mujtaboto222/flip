@@ -51,6 +51,8 @@ Environments: two Firebase projects, `<name>-dev` and `<name>-prod` (plus local 
 
 ## 3. Encryption and key design
 
+Implemented in `src/crypto/` (18 unit tests). Key wrapping also uses AES-GCM (`wrapKey`/`unwrapKey`) with an AAD label per slot, e.g. `dek|<assetId>`, `share|<pid>|<vid>|<assetId>`, `mk|<vaultId>|recovery`, so a wrapped key cannot be replayed into another slot. `keyCheck` is a random vault id fixed for the vault's life. Recovery and passphrase secrets go through HKDF / PBKDF2-SHA-256 (600k) before use.
+
 Principles: AES-256-GCM everywhere with a fresh random 96-bit IV per encryption; AAD binds each ciphertext to its id (`assetId|variant|version` or `docPath|field`) so blobs cannot be swapped. Keys are random 256-bit from `crypto.getRandomValues`. No custom algorithms. Nothing plaintext-clinical or any unwrapped key ever goes to Firebase, logs or analytics.
 
 ### 3.1 Key hierarchy
