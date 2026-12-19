@@ -1,47 +1,18 @@
 // Plan limits through the real callable Functions (Functions + Auth + Firestore emulators, real rules).
 // Acceptance for task 2.9: going around the Functions with direct client writes fails.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
-import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, sendEmailVerification, signOut } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { deleteApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, signOut } from 'firebase/auth';
+import { doc, getDoc, getFirestore, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { adminSet, callFn, code, emulatorApp, newDentist as makeDentist } from './helpers';
 
-const PROJECT = 'demo-dental-portfolio';
 let app: FirebaseApp;
 const ENC = btoa('ciphertext-placeholder-for-tests');
 const WRAP = btoa('wrapped-key-placeholder');
-
-beforeAll(() => {
-  app = initializeApp({ apiKey: 'demo', projectId: PROJECT, authDomain: `${PROJECT}.firebaseapp.com` }, 'lim-' + Date.now());
-  connectAuthEmulator(getAuth(app), 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(getFirestore(app), '127.0.0.1', 8080);
-  connectFunctionsEmulator(getFunctions(app, 'europe-west1'), '127.0.0.1', 5001);
-});
+beforeAll(() => { app = emulatorApp('lim'); });
 afterAll(() => deleteApp(app));
-
-const call = <T = unknown>(name: string, data: unknown) => httpsCallable<unknown, T>(getFunctions(app, 'europe-west1'), name)(data).then(r => r.data);
-const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: { code?: string }) => e.code ?? 'error');
-
-async function newDentist(verify = true) {
-  const auth = getAuth(app);
-  const email = `lim${Date.now()}${Math.random().toString(36).slice(2, 6)}@example.com`;
-  const { user } = await createUserWithEmailAndPassword(auth, email, 'smile-2026-portfolio');
-  if (verify) {
-    await sendEmailVerification(user);
-    const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/oobCodes`)).json() as { oobCodes: { email: string; oobLink: string; requestType: string }[] };
-    await fetch(codes.oobCodes.filter(c => c.email === email && c.requestType === 'VERIFY_EMAIL').pop()!.oobLink);
-    await user.reload(); await user.getIdToken(true);
-  }
-  return user;
-}
-
-// Admin-only write (stands in for the PayPal webhook) through the emulator's owner bypass.
-async function adminSet(path: string, fields: Record<string, unknown>) {
-  const enc = (v: unknown): unknown => typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() } : { stringValue: String(v) };
-  const body = { fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, enc(v)])) };
-  const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  expect(r.ok).toBe(true);
-}
+const call = <T = unknown>(name: string, data: unknown) => callFn<T>(app, name, data);
+const newDentist = (verify = true) => makeDentist(app, verify);
 
 describe('case and portfolio limits', () => {
   it('free plan: 5 cases even with parallel calls; delete frees a slot', async () => {

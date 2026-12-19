@@ -103,10 +103,10 @@ describe('keys and consents', () => {
     await assertFails(updateDoc(doc(alice(), 'consents/k1'), { accepted: false }));
     await assertFails(deleteDoc(doc(alice(), 'consents/k1')));
   });
-  it('assets are created with my ownerId only and are immutable', async () => {
-    await assertFails(setDoc(doc(alice(), 'assets/a1'), { ownerId: 'bob', variants: {}, wrappedDEK: 'w', createdAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(alice(), 'assets/a1'), { ownerId: 'alice', variants: {}, wrappedDEK: 'w', refCount: 99, createdAt: serverTimestamp() }));
-    await assertSucceeds(setDoc(doc(alice(), 'assets/a1'), { ownerId: 'alice', variants: {}, wrappedDEK: 'w', createdAt: serverTimestamp() }));
+  it('assets cannot be created or changed by clients (quota lives in registerAsset)', async () => {
+    await assertFails(setDoc(doc(alice(), 'assets/a1'), { ownerId: 'alice', variants: {}, wrappedDEK: 'w', createdAt: serverTimestamp() }));
+    await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), 'assets/a1'), { ownerId: 'alice', variants: {}, wrappedDEK: 'w' }); });
+    await assertSucceeds(getDoc(doc(alice(), 'assets/a1')));
     await assertFails(updateDoc(doc(alice(), 'assets/a1'), { wrappedDEK: 'x' }));
     await assertFails(getDoc(doc(bob(), 'assets/a1')));
   });

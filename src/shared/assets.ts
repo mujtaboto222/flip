@@ -1,0 +1,57 @@
+// Encrypted photo storage. Each photo gets its own key (DEK), wrapped by the master key; every size
+// is sealed with AES-256-GCM bound to its asset id and size name. Firebase receives ciphertext,
+// byte counts and dimensions only. Firebase instances are passed in so tests run this exact code.
+import type { Functions } from 'firebase/functions';
+import { httpsCallable } from 'firebase/functions';
+import type { FirebaseStorage } from 'firebase/storage';
+import { getBytes, ref, uploadBytesResumable } from 'firebase/storage';
+import { fromB64url, newContentKey, open, seal, toB64url, unwrapContent, wrap } from '../crypto';
+
+export const VARIANTS = ['thumb', 'view', 'original'] as const;
+export type VariantName = typeof VARIANTS[number];
+export interface PlainVariant { bytes: Uint8Array; w: number; h: number }
+export interface AssetRecord { ownerId: string; wrappedDEK: string; variants: Record<VariantName, { bytes: number; w: number; h: number }> }
+
+const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+export function newAssetId(): string {
+  const r = crypto.getRandomValues(new Uint8Array(20));
+  return Array.from(r, b => ALNUM[b % 62]).join('');   // 62-way modulo bias is irrelevant for an id
+}
+
+export const assetPath = (uid: string, assetId: string, v: VariantName) => `u/${uid}/a/${assetId}/${v}.bin`;
+const dekLabel = (assetId: string) => `dek|${assetId}`;
+const blobLabel = (assetId: string, v: VariantName) => `asset|${assetId}|${v}`;
+
+export interface Deps { functions: Functions; storage: FirebaseStorage }
+
+/** Encrypt, register (quota check) and upload one processed photo. Returns its asset id. */
+export async function uploadEncrypted(
+  deps: Deps, uid: string, masterKey: CryptoKey, photo: Record<VariantName, PlainVariant>,
+  onProgress?: (fraction: number) => void,
+): Promise<string> {
+  const assetId = newAssetId();
+  const dek = await newContentKey();
+  const wrappedDEK = toB64url(await wrap(dek, masterKey, dekLabel(assetId)));
+  const sealed = {} as Record<VariantName, Uint8Array>;
+  for (const v of VARIANTS) sealed[v] = await seal(dek, photo[v].bytes, blobLabel(assetId, v));
+
+  const variants = Object.fromEntries(VARIANTS.map(v => [v, { bytes: sealed[v].length, w: photo[v].w, h: photo[v].h }]));
+  await httpsCallable(deps.functions, 'registerAsset')({ assetId, wrappedDEK, variants });
+
+  const total = VARIANTS.reduce((n, v) => n + sealed[v].length, 0);
+  const done: Record<string, number> = {};
+  await Promise.all(VARIANTS.map(v => new Promise<void>((resolve, reject) => {
+    const task = uploadBytesResumable(ref(deps.storage, assetPath(uid, assetId, v)), sealed[v], { contentType: 'application/octet-stream' });
+    task.on('state_changed',
+      s => { done[v] = s.bytesTransferred; onProgress?.(Object.values(done).reduce((a, b) => a + b, 0) / total); },
+      reject, () => resolve());
+  })));
+  return assetId;
+}
+
+/** Download and decrypt one size of a photo. */
+export async function readEncrypted(deps: Pick<Deps, 'storage'>, uid: string, assetId: string, record: Pick<AssetRecord, 'wrappedDEK'>, masterKey: CryptoKey, v: VariantName): Promise<Uint8Array> {
+  const dek = await unwrapContent(fromB64url(record.wrappedDEK), masterKey, dekLabel(assetId));
+  const sealed = new Uint8Array(await getBytes(ref(deps.storage, assetPath(uid, assetId, v))));
+  return open(dek, sealed, blobLabel(assetId, v));
+}

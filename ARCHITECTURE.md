@@ -105,7 +105,7 @@ Ids are random and immutable; slugs are separate. Plaintext is limited to what r
 | `users/{uid}/private/keys` | salts, iterations, version | wrappedMK_rk, wrappedMK_pass | owner |
 | `profiles/{uid}` | professional profile (not clinical) | — | owner |
 | `cases/{caseId}` | ownerId, specialty, assetIds[], consentVersion, contentVersion, timestamps | `enc`: title, notes, groups/stages, labels, order (CK); `wrappedCK` (MK) | owner (create via function for limits) |
-| `assets/{assetId}` | ownerId, variants {thumb, view, original}: path, bytes, w, h; sha256 of ciphertext; refCount | `wrappedDEK` (MK) | owner create; refCount server-only |
+| `assets/{assetId}` | ownerId, variants {thumb, view, original}: bytes (ciphertext), w, h; refCount | `wrappedDEK` (MK) | `registerAsset` Function (quota check in a transaction); immutable |
 | `portfolios/{pid}` | ownerId, type, templateId, slug, caseIds[], status, activeVersion, hasUnpublishedChanges, sharingMode, timestamps | `encDraft` (PDK): sections, overrides, text; `wrappedPDK` | owner; publish fields server-only |
 | `portfolios/{pid}/versions/{vid}` | createdAt, assetRefs[] (ids only), manifestPath, bytes | manifest in Storage (VK) | server only, immutable |
 | `shares/{pid}` | mode, activeVersion, proofHash, pwSalt, watermark flag, suspended | wrappedVK (PSK) | server only |
@@ -118,7 +118,7 @@ Ids are random and immutable; slugs are separate. Plaintext is limited to what r
 | `paypalEvents/{eventId}` | processed flag, type | — | server only (idempotency) |
 | `reports/{id}`, `auditLogs/{id}`, `config/branding`, `config/legal` | refs, actions, versions | — | server/admin |
 
-Storage: `u/{uid}/a/{assetId}/{variant}.bin` (ciphertext only, `application/octet-stream`), `u/{uid}/m/{pid}/{vid}.bin` (published manifests). Rules: owner write to own prefix, size caps per variant, content-type check, quota check via `firestore.get(usage)`. Reads: owner only. Viewers use signed URLs.
+Storage: `u/{uid}/a/{assetId}/{variant}.bin` (ciphertext only, `application/octet-stream`), `u/{uid}/m/{pid}/{vid}.bin` (published manifests). Rules: owner write to own prefix, `application/octet-stream` only, and each object's size must equal the size registered (and quota-charged) by `registerAsset`. Reads: owner only. Viewers use signed URLs.
 
 ### 4.1 Master case + overrides
 - Draft rendering = `master case ⊕ portfolio override`. Overrides are per field: `title`, `description`, `selectedImageIds`, `order`, `hidden`, `crop{assetId→rect}`, `replacements{assetId→assetId}`, `layoutId`.

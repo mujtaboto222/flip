@@ -8,14 +8,14 @@ import { effectivePlanId, mergePlan, type Plan } from './plans.js';
 
 // App Check is enforced in deployed Functions. The emulator has no App Check tokens.
 const enforceAppCheck = process.env.FUNCTIONS_EMULATOR !== 'true';
-const opts = { region: REGION, enforceAppCheck, cors: true };
+export const opts = { region: REGION, enforceAppCheck, cors: true };
 
 const SPECIALTY_MAX = 60, TITLE_MAX = 120;
 const ENC_MAX = 600_000, WRAPPED_MAX = 512; // base64 characters
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const PORTFOLIO_TYPES = ['clinical', 'professional', 'flexible'] as const;
 
-function caller(req: CallableRequest): string {
+export function caller(req: CallableRequest): string {
   const auth = req.auth;
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const t = auth.token;
@@ -25,12 +25,12 @@ function caller(req: CallableRequest): string {
   return auth.uid;
 }
 
-function obj(data: unknown): Record<string, unknown> {
+export function obj(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpsError('invalid-argument', 'Bad request.');
   return data as Record<string, unknown>;
 }
 
-function b64(v: unknown, max: number, name: string): string {
+export function b64(v: unknown, max: number, name: string): string {
   if (typeof v !== 'string' || v.length < 4 || v.length > max || !BASE64.test(v)) {
     throw new HttpsError('invalid-argument', `${name} is missing or too large.`);
   }
@@ -46,7 +46,7 @@ function id(v: unknown): string {
   return v;
 }
 
-async function planFor(tx: Transaction, uid: string): Promise<Plan> {
+export async function planFor(tx: Transaction, uid: string): Promise<Plan> {
   const db = getFirestore();
   const [sub, susp] = await Promise.all([tx.get(db.doc(`subscriptions/${uid}`)), tx.get(db.doc(`suspensions/${uid}`))]);
   if (susp.exists) throw new HttpsError('permission-denied', 'This account is suspended.');
@@ -55,7 +55,7 @@ async function planFor(tx: Transaction, uid: string): Promise<Plan> {
   return mergePlan(planId, override.data());
 }
 
-function count(usage: Record<string, unknown> | undefined, key: string): number {
+export function count(usage: Record<string, unknown> | undefined, key: string): number {
   const n = usage?.[key];
   return typeof n === 'number' && n > 0 ? n : 0;
 }

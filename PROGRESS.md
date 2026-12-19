@@ -1,7 +1,7 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19)
-Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock; next: image pipeline, encrypted upload, Photo Organizer, Case Builder).
+Phase 2 nearly done: auth flows, onboarding, app shell, Professional Profile editor, plan limits in Functions. Remaining: 2.7 activity widgets (need cases/analytics), 2.10 brand/legal config. Phase 3 in progress (done: device key, vault setup/unlock, image pipeline, encrypted upload; next:, encrypted upload, Photo Organizer, Case Builder).
 Code: owner's PC `Desktop\My Apps\Dental Portfolio` (local git). Working copy also in the cloud session at /home/user/dental-portfolio. The PC copy is behind (last synced at the crypto commit); newer commits are in project files `portfolio-platform/dental-portfolio.bundle`.
 Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
 Rules: firestore.rules (incl. profile field allow-list) and storage.rules are live on dental-portfolio-dev (published via console 2026-12-19). Functions and indexes are not deployed yet.
@@ -33,6 +33,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 3.4 encrypted upload + storage quota. Tests: 38 unit + 29 emulator. Rules republished to dev (asset create moved server-side; Storage size binding).
 - 2026-12-19: 3.3 image pipeline. Note: phone JPEGs can carry Motion Photo video or extra pictures after the image end; the stripper cuts everything after EOI.
 - 2026-12-19: 3.1 device key + 3.2 vault setup/unlock screens. Browser walkthrough (signup → verify → profile → vault → reload → sign out → wrong passphrase → recovery key unlock → locked after reload) passes. Tests: 33 unit + 25 emulator.
 - 2026-12-19: 2.9 plan limits: create/delete case and portfolio callables with transactional usage counters; firestore profile rule republished to dev. Tests: 29 unit + 24 emulator passing.

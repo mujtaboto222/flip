@@ -46,13 +46,10 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
-    // One encrypted image (all its variants). Immutable once written; reference counts are server-only.
+    // One encrypted image (all its variants). Registered by the registerAsset Function, which checks the
+    // plan's storage quota; immutable afterwards. Storage accepts only the exact sizes registered here.
     match /assets/{assetId} {
       allow read: if ownsDoc();
-      allow create: if signedIn() && verified() && notSuspended()
-        && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['ownerId', 'variants', 'wrappedDEK', 'createdAt'])
-        && request.resource.data.createdAt == request.time;
     }
 
     // Portfolios: the owner edits the encrypted draft; slug, sharing and publish fields are server-only.
