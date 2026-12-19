@@ -46,6 +46,13 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19 (evening, owner feedback round on dev): live on dental-portfolio-dev Hosting through f7c58b7.
+  - Speed: Firestore persistent cache, encrypted-photo cache, decrypt once per session (cases, portfolios, profile), batched asset records; uploads ready after thumb+view with originals in the background; registerAsset retry.
+  - Photos: auto-upright at upload; non-destructive editor (turn, straighten, mirror, crop, light/contrast/colour) stored as `CasePhoto.edit` and applied everywhere; Intra/Extra-oral/Radiograph toggle only (detailed views hidden).
+  - Book: one Before|After spread per case, free single-photo moves (`CaseOverride.pairs`), photos fitted to shape with rounded corners, magazine text flow (standfirst, labelled columns), Text optimized / Image optimized (portfolio default + per case), text above/below photos, click photo for a larger view, Preview flipbook before publishing, book volume.
+  - Fixes: CSP connect-src for cloudfunctions; no fetch of blob: URLs (CSP).
+  - PayPal (6.1) coded and emulator-tested but not deployed; pricing left for the very end (owner).
+  - Tests: 313 unit + 39 emulator.
 - 2026-12-19: 5.4–5.8: compare slider, custom addresses, QR (SVG/PNG), embed code, owner PDF. Tests: 292 unit + 36 emulator; browser walkthrough passes (incl. embed from another origin and an 8-page PDF).
 - 2026-12-19: Phase 5.1–5.3. Publish (immutable versions, atomic pointer, slug), sharing modes (private link, link + password, public), replace link, unpublish, rate-limited wrong attempts, signed URLs for ciphertext only. Viewer: StPageFlip (npm page-flip 2.0.7, MIT) with OrthoBoard's settings, edge clicks, keys, contents links, zoom, lazy decrypt of nearby pages only, blob URL revocation. Real photo model added. Tests: 292 unit + 35 emulator; browser walkthrough (publish, open, decrypt, phone, password, old link refused, unpublish) passes.
 - 2026-12-19: 4.3/4.4 Portfolio Builder + encrypted autosave; book composer keeps Before/After on one spread. Browser walkthrough passes. Tests: 287 unit + 29 emulator. Phase 5 (publish, viewer, sharing) next; needs the flipbook files from the PC (smile-preview) or a fresh viewer.
