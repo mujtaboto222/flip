@@ -3,7 +3,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
-import { CASE_TEXT, casePairs, PAGE, type CaseTextKey } from '../../shared/layout';
+import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
 import { addSwap, isOverridden, resetOverride, resolveCase, setPairs, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
@@ -183,8 +183,9 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Use Preview flipbook to turn the pages.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Hover the case text to move it above or below the photos. Use Preview flipbook to turn the pages.</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
+          onTextAt={(caseId, at) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== caseId ? c : { ...c, override: (({ textAt: _t, ...rest }) => at === 'above' ? { ...rest, textAt: 'above' as const } : rest)(c.override) }) }))}
           onMove={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => {
             if (c.caseId !== caseId) return c;
             if (a.master && b.master) return { ...c, override: addSwap(c.override, a.master, b.master) };
@@ -494,7 +495,17 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
           </div>
         );
       })}
-      {!!override.swaps?.length && <div><button className="btn" onClick={() => set(o => resetOverride(o, 'layout'))}>Reset photo places</button> <span className="small faint">{override.swaps.length} swap{override.swaps.length === 1 ? '' : 's'} made in the preview</span></div>}
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <label className="field" style={{ flex: '1 1 160px' }}><span>Layout for this case</span>
+          <select className="input" value={override.layoutId ?? ''} onChange={e => set(o => { const { layoutId: _l, ...rest } = o; return e.target.value ? { ...rest, layoutId: e.target.value } : rest; })}>
+            <option value="">Portfolio default</option>{LAYOUT_MODES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select></label>
+        <label className="field" style={{ flex: '1 1 160px' }}><span>Case text</span>
+          <select className="input" value={override.textAt ?? 'below'} onChange={e => set(o => { const { textAt: _t, ...rest } = o; return e.target.value === 'above' ? { ...rest, textAt: 'above' } : rest; })}>
+            <option value="below">Below the photos</option><option value="above">Above the photos</option>
+          </select></label>
+      </div>
+      {!!(override.swaps?.length || override.pairs?.length) && <div><button className="btn" onClick={() => set(o => resetOverride(o, 'layout'))}>Reset photo places</button> <span className="small faint">Photos moved in the preview go back to the automatic arrangement.</span></div>}
       {isOverridden(override) && <div><button className="btn" onClick={() => set(() => resetOverride(override, 'all'))}>Reset this case to original</button></div>}
     </div>
   );
@@ -514,6 +525,15 @@ function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change 
       <div className="field"><span>Accent colour</span>
         <div className="row">{ACCENTS.map(a => <button key={a} className={`swatch${d.accent === a ? ' on' : ''}`} style={{ background: a }} aria-label={`Accent ${a}`} aria-pressed={d.accent === a} onClick={() => change(x => ({ ...x, design: { ...x.design, accent: a } }))} />)}</div>
       </div>
+      <fieldset className="field layout-modes"><span>Page layout</span>
+        {LAYOUT_MODES.map(([id, name, hint]) => (
+          <label key={id} className={`type-card${d.layout === id ? ' on' : ''}`}>
+            <input type="radio" name="layout-mode" checked={d.layout === id} onChange={() => change(x => ({ ...x, design: { ...x.design, layout: id } }))} />
+            <strong>{name}</strong><span className="small faint">{hint}</span>
+          </label>
+        ))}
+        <span className="small faint">Each case can choose its own in the Cases tab.</span>
+      </fieldset>
       <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
     </div>
   );
@@ -528,9 +548,9 @@ type Place = { slot?: number; side?: 0 | 1; master?: string };
 type Pick = { caseId: string; place: Place } | null;
 const samePlace = (a: Place, b: Place) => a.master ? a.master === b.master : a.slot === b.slot && a.side === b.side;
 const sameKind = (a: Place, b: Place) => (a.slot === undefined) === (b.slot === undefined);
-interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void }
+interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void; onTextAt: (caseId: string, at: 'above' | 'below') => void }
 
-function BookPreview({ uid, pages, draft, profile, cases, library, onMove }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onMove: (caseId: string, a: Place, b: Place) => void }) {
+function BookPreview({ uid, pages, draft, profile, cases, library, onMove, onTextAt }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library; onMove: (caseId: string, a: Place, b: Place) => void; onTextAt: SwapProps['onTextAt'] }) {
   // Moving: pick a photo (click or drag), then click or drop on another place of the same case; the two swap.
   const [picked, setPicked] = useState<Pick>(null);
   const onPick = (caseId: string, place: Place, filled: boolean) => {
@@ -548,7 +568,7 @@ function BookPreview({ uid, pages, draft, profile, cases, library, onMove }: { u
     <div className="spreads" style={{ '--accent': draft.design.accent } as CSSProperties}>
       {spreads.map((s, i) => (
         <div key={i} className={`spread${i === 0 ? ' first' : ''}`}>
-          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} />)}
+          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} onTextAt={onTextAt} />)}
         </div>
       ))}
     </div>
@@ -566,7 +586,7 @@ function CaseText({ text, fields }: { text: Record<TextField, string>; fields: r
   </>);
 }
 
-function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
+function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextAt }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library } & SwapProps) {
   const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
   if (page.kind === 'cover' || page.kind === 'back') {
     return (
@@ -611,6 +631,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
       <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: 62 * SCALE } : { left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
       {page.text && c && (
         <div className={`pv-case-text cols-${page.text.cols}`} style={{ left: page.text.x * SCALE, top: page.text.y * SCALE, width: page.text.w * SCALE, height: page.text.h * SCALE }}>
+          <button className="pv-move" onClick={() => onTextAt(c.caseId, page.text!.at === 'above' ? 'below' : 'above')} title="Move the case text">{page.text.at === 'above' ? '↓ Move text below photos' : '↑ Move text above photos'}</button>
           <CaseText text={c.resolved.text} fields={page.text.fields} />
         </div>
       )}

@@ -8,7 +8,7 @@ exports[`determinism and snapshots > orthodontic record sheet with 1 photos 1`] 
 
 exports[`determinism and snapshots > orthodontic record sheet with 3 photos 1`] = `
 [
-  "1/1: frontal-smile@70,499 278x366 | frontal-rest@364,499 251x366 | profile@631,499 299x366",
+  "1/1: frontal-smile@129,144 382x503 | frontal-rest@526,144 345x503 | profile@263,663 475x580",
 ]
 `;
 
@@ -20,13 +20,13 @@ exports[`determinism and snapshots > orthodontic record sheet with 6 photos 1`] 
 
 exports[`determinism and snapshots > orthodontic record sheet with 10 photos 1`] = `
 [
-  "1/1: frontal-smile@95,120 243x363 | frontal-rest@354,120 302x363 | profile@672,120 232x363 | lateral-right@95,499 268x189 | frontal@379,499 259x189 | lateral-left@655,499 250x189 | upper-occlusal@96,704 372x300 | lower-occlusal@484,704 420x300 | opg@96,1020 493x223 | lateral-ceph@605,1020 299x223",
+  "1/1: frontal-smile@104,144 238x355 | frontal-rest@357,144 295x355 | profile@668,144 227x355 | lateral-right@104,515 262x185 | frontal@382,515 254x185 | lateral-left@651,515 244x185 | upper-occlusal@105,716 364x293 | lower-occlusal@484,716 411x293 | opg@105,1024 483x219 | lateral-ceph@603,1024 292x219",
 ]
 `;
 
 exports[`determinism and snapshots > orthodontic record sheet with 20 photos 1`] = `
 [
-  "1/3: frontal-smile@96,120 254x362 | frontal-rest@365,120 236x362 | profile@617,120 287x362 | lateral-right@96,498 256x196 | frontal@367,498 298x196 | lateral-left@681,498 223x196 | upper-occlusal@96,710 394x273 | lower-occlusal@506,710 398x273 | opg@96,998 473x245 | lateral-ceph@585,998 319x245",
+  "1/3: frontal-smile@104,144 248x354 | frontal-rest@368,144 231x354 | profile@615,144 281x354 | lateral-right@104,514 250x191 | frontal@370,514 292x191 | lateral-left@677,514 219x191 | upper-occlusal@105,721 385x267 | lower-occlusal@506,721 390x267 | opg@105,1004 463x239 | lateral-ceph@583,1004 312x239",
   "2/3: other@70,198 860x575 | frontal-smile@70,789 263x376 | frontal-rest@349,789 311x376 | profile@676,789 254x376",
   "3/3: lateral-right@70,192 290x208 | frontal@376,192 289x208 | lateral-left@682,192 248x208 | upper-occlusal@70,416 429x300 | lower-occlusal@515,416 415x300 | opg@70,733 860x438",
 ]

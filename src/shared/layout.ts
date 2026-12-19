@@ -47,7 +47,7 @@ export interface Cell { assetId: string | null; label: string; group?: CasePhoto
 export const CASE_TEXT = ['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
 export type CaseTextKey = typeof CASE_TEXT[number];
 /** Case text set into a photo page's free space, magazine style. cols: body text in 1 or 2 columns. */
-export interface TextBlock { fields: CaseTextKey[]; x: number; y: number; w: number; h: number; cols: 1 | 2 }
+export interface TextBlock { fields: CaseTextKey[]; x: number; y: number; w: number; h: number; cols: 1 | 2; at?: 'above' | 'below' }
 export type Page =
   | { kind: 'case-intro'; caseIndex: number; fields?: CaseTextKey[] }   // fields: what did not fit beside the photos (all when absent)
   | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock };
@@ -79,8 +79,9 @@ function toRows(t: Template, items: Item[]): Item[][] {
 /** Height of a row justified to the full width (each photo keeps its aspect ratio). */
 const rowHeight = (row: Item[]) => (BOX.w - PAGE.gap * (row.length - 1)) / row.reduce((s, i) => s + i.aspect, 0);
 // A single photo may not take more than 60% of the page height, so pages keep breathing room.
-const cappedHeight = (row: Item[]) => Math.min(rowHeight(row), BOX.h * 0.6);
-const stackHeight = (rows: Item[][], scale: number) => rows.reduce((s, r) => s + cappedHeight(r) * scale, 0) + PAGE.gap * (rows.length - 1);
+// (Image-optimized pages allow a larger single "hero" photo.)
+const cappedHeight = (row: Item[], cap = 0.6) => Math.min(rowHeight(row), BOX.h * cap);
+const stackHeight = (rows: Item[][], scale: number, cap = 0.6) => rows.reduce((s, r) => s + cappedHeight(r, cap) * scale, 0) + PAGE.gap * (rows.length - 1);
 
 /** Pack rows onto pages: shrink down to minScale before breaking; then place and centre each row. */
 function paginate(t: Template, rows: Item[][]): Cell[][] {
@@ -92,7 +93,7 @@ function paginate(t: Template, rows: Item[][]): Cell[][] {
     cur.push(r);
   }
   if (cur.length) pages.push(cur);
-  return balance(rows, pages.length, fits).map(place);
+  return balance(rows, pages.length, fits).map(rs => place(rs));
 }
 
 /** Same number of pages as greedy packing, but rows split so the fullest page is as light as possible
@@ -114,14 +115,14 @@ function balance(rows: Item[][], k: number, fits: (rs: Item[][]) => boolean): It
   return out;
 }
 
-function place(rows: Item[][]): Cell[] {
-  const natural = stackHeight(rows, 1);
+function place(rows: Item[][], cap = 0.6): Cell[] {
+  const natural = stackHeight(rows, 1, cap);
   const scale = Math.min(1, (BOX.h - PAGE.gap * (rows.length - 1)) / (natural - PAGE.gap * (rows.length - 1)));
-  const total = stackHeight(rows, scale);
+  const total = stackHeight(rows, scale, cap);
   let y = BOX.y + (BOX.h - total) / 2;
   const cells: Cell[] = [];
   for (const row of rows) {
-    const h = cappedHeight(row) * scale;
+    const h = cappedHeight(row, cap) * scale;
     const width = row.reduce((s, i) => s + i.aspect * h, 0) + PAGE.gap * (row.length - 1);
     let x = BOX.x + (BOX.w - width) / 2;
     for (const it of row) {
@@ -135,6 +136,18 @@ function place(rows: Item[][]): Cell[] {
 }
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * How a case's spread is set:
+ *  - 'text'  (text optimized): the case text sits on the photo spread; photos shrink as needed to make room.
+ *  - 'image' (image optimized): photos as large as the page allows; the text gets its own page after them.
+ * Either way, a page without text gets the arrangement that gives the photos the most room.
+ */
+export type LayoutMode = 'text' | 'image';
+export const LAYOUT_MODES: [LayoutMode, string, string][] = [
+  ['text', 'Text optimized', 'Case text sits beside the photos on the same spread, like a magazine; photos make room.'],
+  ['image', 'Image optimized', 'Photos as large as the page allows; the case text follows on its own page.'],
+];
+
 const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p.assetId, label: p.label, group: p.group, aspect: aspectOf(p), crop: p.crop, ...(p.edit ? { edit: p.edit } : {}) }));
 
 /**
@@ -143,18 +156,20 @@ const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p
  * and the After page. Views repeat or "other" photos pair in the order they appear; a view missing on one
  * side leaves its slot empty. Too many views for one page continue on further aligned spreads.
  */
-export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): Page[] {
+export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0, portfolioMode: LayoutMode = 'text'): Page[] {
   const t = templateFor(specialty);
+  const mode: LayoutMode = c.layoutId === 'image' || c.layoutId === 'text' ? c.layoutId : portfolioMode;
+  const cap = mode === 'image' ? 0.78 : 0.6;
   const pages: Page[] = [];
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
 
   if (t.beforeAfter && first && last && first !== last) {
-    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex));
+    pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
-    for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex));
+    for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex, cap));
   } else {
-    for (const s of stages) pages.push(...stagePages(t, s, caseIndex));
+    for (const s of stages) pages.push(...stagePages(t, s, caseIndex, cap));
   }
   // The case title heads its first photo page (both pages of a Before/After pair, so they stay alike).
   const firstPhotos = pages[0];
@@ -168,13 +183,27 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
   // there gets a text page after the photos. A case without photos starts with its text page.
   const filled = CASE_TEXT.filter(k => c.text[k]?.trim());
   if (!pages.length) { pages.push({ kind: 'case-intro', caseIndex }); return pages; }
-  const left = flowText(pages, c, filled);
+  const left = mode === 'image' ? filled : flowText(pages, c, filled, c.textAt ?? 'below');
+  clearHeading(pages);
   if (left.length) pages.push({ kind: 'case-intro', caseIndex, ...(left.length < filled.length ? { fields: left } : {}) });
   return pages;
 }
 
+/** Keep photos clear of the case title band on the first spread (facing pages move alike). */
+function clearHeading(pages: Page[]) {
+  const heads = pages.filter((p): p is Extract<Page, { kind: 'photos' }> => p.kind === 'photos' && !!p.heading && !p.text);
+  const cells = heads.flatMap(p => p.cells);
+  if (!cells.length) return;
+  const top = Math.min(...cells.map(c => c.y)), bottom = Math.max(...cells.map(c => c.y + c.h));
+  const want = BOX.y + M.headClear;
+  if (top >= want) return;
+  const s = Math.min(1, (BOX.y + BOX.h - want) / (bottom - top)), cx = BOX.x + BOX.w / 2;
+  const y0 = want + ((BOX.y + BOX.h - want) - (bottom - top) * s) / 2;
+  for (const c of cells) { c.x = r2(cx + (c.x - cx) * s); c.y = r2(y0 + (c.y - top) * s); c.w = r2(c.w * s); c.h = r2(c.h * s); }
+}
+
 // Text metrics in layout units (the viewer's CSS uses the same sizes: 10 units = 1cqw).
-export const TEXT_METRICS = { gap: 48, lead: 30, leadLine: 1.38, body: 23, bodyLine: 1.5, label: 54, para: 14, meta: 46, colGap: 44, minPhotoScale: 0.62 } as const;
+export const TEXT_METRICS = { headClear: 24, gap: 48, lead: 30, leadLine: 1.38, body: 23, bodyLine: 1.5, label: 54, para: 14, meta: 46, colGap: 44, minPhotoScale: 0.5 } as const;
 const M = TEXT_METRICS;
 const lineCount = (s: string, width: number, font: number, charEm: number) =>
   s.split(/\n+/).reduce((n, p) => n + Math.max(1, Math.ceil(p.trim().length * font * charEm / width)), 0);
@@ -197,7 +226,7 @@ export function textHeight(text: Partial<Record<CaseTextKey, string>>, fields: C
  * Photos move to the top of the page and may shrink (both facing pages alike) to make room.
  * Returns the fields that did not fit.
  */
-function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[]): CaseTextKey[] {
+function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[], at: 'above' | 'below'): CaseTextKey[] {
   if (!fields.length) return [];
   const first = pages[0], second = pages[1];
   if (first?.kind !== 'photos') return fields;
@@ -206,29 +235,35 @@ function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[]): CaseTe
     ? [{ page: first, want: fields.filter(k => k === 'summary' || k === 'diagnosis' || k === 'treatment') },
        { page: second as Extract<Page, { kind: 'photos' }>, want: fields.filter(k => k === 'duration' || k === 'outcome') }]
     : [{ page: first, want: fields }];
-  const blocks = targets.map(t => t.page.cells);
-  const top = Math.min(...blocks.flat().map(x => x.y)), bottom = Math.max(...blocks.flat().map(x => x.y + x.h));
-  const free = (s: number) => BOX.y + BOX.h - (BOX.y + (bottom - top) * s) - M.gap;
-  // Fit as many fields as possible (in reading order) at the largest photo scale that holds them.
+  const all = targets.flatMap(t => t.page.cells);
+  const top = Math.min(...all.map(x => x.y)), bottom = Math.max(...all.map(x => x.y + x.h));
+  const area = { y: BOX.y + M.headClear, h: BOX.h - M.headClear };
+  const free = (s: number) => area.h - (bottom - top) * s - M.gap;
   const fits = (want: CaseTextKey[], s: number) => !want.length || textHeight(c.text, want, BOX.w).h <= free(s);
-  let scale = 1;
+  // Fit as many fields as possible (in reading order; one too long goes to the text page), at the largest
+  // photo scale that holds them. Facing pages keep the same photo scale and position.
   const placed = targets.map(t => {
     const take: CaseTextKey[] = [];
-    for (const k of t.want) if (fits([...take, k], M.minPhotoScale)) take.push(k);   // a field too long for here goes to the text page
+    for (const k of t.want) if (fits([...take, k], M.minPhotoScale)) take.push(k);
     return take;
   });
-  while (scale > M.minPhotoScale && !placed.every(w => fits(w, scale))) scale = Math.max(M.minPhotoScale, scale - 0.02);
   if (!placed.some(w => w.length)) return fields;
-  // Move (and shrink) the photo block to the top, keeping it centred across the page.
+  let scale = 1;
+  while (scale > M.minPhotoScale && !placed.every(w => fits(w, scale))) scale = Math.max(M.minPhotoScale, scale - 0.02);
+  const photosH = (bottom - top) * scale;
+  const textH = Math.max(...placed.map(w => w.length ? textHeight(c.text, w, BOX.w).h : 0));
+  // Below: photos at the top, text under them. Above: text first, photos under it.
+  const photoTop = at === 'above' ? area.y + textH + M.gap : area.y;
+  const textTop = at === 'above' ? area.y : area.y + photosH + M.gap;
   const cx = BOX.x + BOX.w / 2;
   for (const t of targets) for (const cell of t.page.cells) {
-    cell.x = r2(cx + (cell.x - cx) * scale); cell.y = r2(BOX.y + (cell.y - top) * scale);
+    cell.x = r2(cx + (cell.x - cx) * scale); cell.y = r2(photoTop + (cell.y - top) * scale);
     cell.w = r2(cell.w * scale); cell.h = r2(cell.h * scale);
   }
-  const y = BOX.y + (bottom - top) * scale + M.gap;
   targets.forEach((t, i) => {
     const want = placed[i]!;
-    if (want.length) t.page.text = { fields: want, x: BOX.x, y: r2(y), w: BOX.w, h: r2(BOX.y + BOX.h - y), cols: textHeight(c.text, want, BOX.w).cols };
+    const h = at === 'above' ? textH : area.y + area.h - textTop;
+    if (want.length) t.page.text = { fields: want, x: BOX.x, y: r2(textTop), w: BOX.w, h: r2(h), cols: textHeight(c.text, want, BOX.w).cols, at };
   });
   const done = new Set(placed.flat());
   return fields.filter(k => !done.has(k));
@@ -335,10 +370,10 @@ function slotKeys(ps: ResolvedPhoto[]): Map<string, ResolvedPhoto> {
 /** Most places that still fit one page: a case's Before/After comparison stays on one spread. */
 const ONE_SPREAD = 20;
 
-function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number): Page[] {
+function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], caseIndex: number, cap = 0.6): Page[] {
   // Each place takes the Before photo's shape, else the After photo's. The place number rides in assetId.
   const slots: Item[] = rows.map(([a, b], i) => ({ ...items([(a ?? b)!])[0]!, assetId: String(i) }));
-  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots)];
+  const geometry = rows.length > ONE_SPREAD ? paginate(t, toRows(t, slots)) : [onePage(t, slots, cap)];
   const out: Page[] = [];
   geometry.forEach((cells, i) => {
     const side = (stage: Stage, s: 0 | 1, pair: 'before' | 'after'): Page => ({
@@ -354,17 +389,18 @@ function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], ca
 }
 
 /** All places on one page: try a few row widths and keep the one that gives the photos the most room. */
-function onePage(t: Template, slots: Item[]): Cell[] {
+function onePage(t: Template, slots: Item[], cap = 0.6): Cell[] {
   let best: Cell[] = [], area = -1;
-  for (let m = t.maxPerRow; m <= Math.max(4, t.maxPerRow); m++) {
-    const cells = place(toRows({ ...t, maxPerRow: m }, slots));
+  for (let m = 1; m <= Math.max(4, t.maxPerRow); m++) {
+    const cells = place(toRows({ ...t, maxPerRow: m }, slots), cap);
     const a = cells.reduce((s, c) => s + c.w * c.h, 0);
     if (a > area * 1.08) { best = cells; area = a; }   // a wider row must clearly win
   }
   return best;
 }
 
-function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number): Page[] {
-  const cells = paginate(t, toRows(t, items(s.photos)));
+function stagePages(t: Template, s: ResolvedCase['stages'][number], caseIndex: number, cap = 0.6): Page[] {
+  let cells = paginate(t, toRows(t, items(s.photos)));
+  if (cells.length === 1) cells = [onePage(t, items(s.photos), cap)];   // one page: the roomiest arrangement
   return cells.map((c, i) => ({ kind: 'photos', caseIndex, stageId: s.id, title: s.name, part: i + 1, parts: cells.length, cells: c }));
 }

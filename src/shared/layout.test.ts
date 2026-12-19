@@ -160,4 +160,17 @@ describe('case text beside the photos (magazine layout)', () => {
     expect(intro && intro.kind === 'case-intro' && intro.fields).toContain('diagnosis');
     expect(photoPages(pages)[0]!.text?.fields ?? []).not.toContain('diagnosis');
   });
+  it('image optimized keeps the spread for photos; text can sit above the photos', () => {
+    const img = layoutCase(resolveCase(master, { layoutId: 'image' }), 'Orthodontics');
+    expect(photoPages(img).every(p => !p.text)).toBe(true);
+    expect(img.find(p => p.kind === 'case-intro')).toBeTruthy();
+    const txt = photoPages(layoutCase(resolveCase(master), 'Orthodontics'))[0]!;
+    const area = (p: { cells: Cell[] }) => p.cells.reduce((a, c) => a + c.w * c.h, 0);
+    expect(area(photoPages(img)[0]!)).toBeGreaterThan(area(txt));
+    expect(photoPages(layoutCase(resolveCase(master), 'Orthodontics', 0, 'image'))[0]!.text).toBeUndefined();   // portfolio default
+    const above = photoPages(layoutCase(resolveCase(master, { textAt: 'above' }), 'Orthodontics'))[0]!;
+    expect(above.text!.at).toBe('above');
+    expect(above.text!.y + above.text!.h).toBeLessThanOrEqual(Math.min(...above.cells.map(c => c.y)));
+    checkPage(above.cells, 60);
+  });
 });

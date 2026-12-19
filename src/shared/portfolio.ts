@@ -22,7 +22,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean }
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' }
 export const ACCENTS = ['#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
 export interface PortfolioCase { caseId: string; override: CaseOverride }
@@ -46,7 +46,7 @@ export function defaultSections(type: PortfolioType): Section[] {
 }
 
 export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
-  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'linen', accent: ACCENTS[0], captions: true } };
+  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'linen', accent: ACCENTS[0], captions: true, layout: 'text' } };
 }
 
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -68,6 +68,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       cover: (['linen', 'noir', 'plain'] as const).includes(design.cover as CoverStyle) ? design.cover as CoverStyle : 'linen',
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
+      layout: design.layout === 'image' ? 'image' : 'text',
     },
   };
 }

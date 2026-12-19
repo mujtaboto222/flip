@@ -11,10 +11,10 @@ describe('portfolio drafts', () => {
   it('cleans unknown sections, duplicate cases and bad design values', () => {
     const d = cleanDraft({ title: 'T', sections: [{ id: 'a', kind: 'evil' as never, enabled: true }, { id: 'b', kind: 'about', enabled: true }],
       cases: [{ caseId: 'A'.repeat(20), override: {} }, { caseId: 'A'.repeat(20), override: {} }, { caseId: 'bad', override: {} }],
-      design: { cover: 'neon' as never, accent: 'javascript:alert(1)', captions: false } }, 'flexible');
+      design: { cover: 'neon' as never, accent: 'javascript:alert(1)', captions: false, layout: 'text' } }, 'flexible');
     expect(d.sections.map(s => s.kind)).toEqual(['about']);
     expect(d.cases).toHaveLength(1);
-    expect(d.design).toEqual({ cover: 'linen', accent: '#1f3b2d', captions: false });
+    expect(d.design).toEqual({ cover: 'linen', accent: '#1f3b2d', captions: false, layout: 'text' });
   });
   it('seals and opens bound to the portfolio id', async () => {
     const mk = await newMasterKey(), pdk = await newContentKey();

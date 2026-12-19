@@ -278,3 +278,11 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .pe-slider input { width: 100%; }
 .originals-note { margin: 0 0 12px; }
 @media (max-width: 760px) { .pe-panel { grid-template-columns: 1fr; overflow: auto; } }
+.layout-modes { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.layout-modes > span:first-child { font-size: 13px; color: var(--ink-2); }
+.layout-modes .type-card { padding: 10px 12px; gap: 2px; position: relative; }
+.layout-modes .type-card input { position: absolute; opacity: 0; pointer-events: none; }
+.pv-case-text { cursor: pointer; }
+.pv-case-text .pv-move { position: absolute; top: 0; right: 0; font-size: 9px; padding: 1px 5px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); opacity: 0; transition: opacity .12s; cursor: pointer; }
+.pv-case-text:hover { outline: 1px dashed var(--accent, #1f3b2d); outline-offset: 2px; }
+.pv-case-text:hover .pv-move, .pv-case-text .pv-move:focus-visible { opacity: 1; }
