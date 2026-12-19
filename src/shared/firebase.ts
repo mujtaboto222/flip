@@ -4,14 +4,11 @@ import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
+import { FIREBASE_PROJECTS, type FirebaseEnv } from './firebase-projects';
+
 const env = import.meta.env;
-export const app = initializeApp({
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  appId: env.VITE_FIREBASE_APP_ID,
-});
+const target = (env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv;
+export const app = initializeApp(FIREBASE_PROJECTS[target]);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
