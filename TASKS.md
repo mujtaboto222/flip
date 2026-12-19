@@ -9,7 +9,7 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [x] 1.3 Stack, encryption, data model, entitlements drafted. AC: ARCHITECTURE.md §2–5.
 - [x] 1.4 Owner answers blockers B1–B5 (PROGRESS.md).
 - [x] 1.5 Read flipbook source (read-only) and finalize reuse plan. AC: ARCHITECTURE §1.2.
-- [ ] 1.6 Threat model draft (`docs/THREAT_MODEL.md`). Opus. AC: covers IDOR, key leak, subscription bypass, storage abuse, frontend supply chain.
+- [x] 1.6 Threat model draft (`docs/THREAT_MODEL.md`): IDOR, key leak, subscription bypass, storage abuse, public endpoints, admin/insider, supply chain, patient privacy; launch gates listed in its section 4.
 
 ## Phase 2: Foundation (Sonnet unless noted)
 - [x] 2.1 Repo scaffold: Vite+React+TS builder, viewer entry, functions (TS), emulators, lint, Vitest, CI. P0. Dep 1.4. AC: `npm test` + emulators start.
@@ -56,4 +56,5 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 - [~] 6.6 Legal pages + acceptance: /privacy and /terms drafts matching how the service works (marked as drafts under review); acceptance recorded at onboarding (users.legal with versions + server time, rules-checked) and asked again when LEGAL versions rise. Launch gates: lawyer review; operator name, contact and governing law; account deletion must actually remove data within 30 days as the policy says; sweep unused encrypted copies.
 
 ## Phase 7: Hardening (Opus for audits)
+- [ ] 7.0 Launch gates from docs/THREAT_MODEL.md §4: viewer on its own origin; GC of unused encrypted copies with quota correction; per-portfolio bandwidth caps; App Check enforcement on Firestore/Storage + Auth email-enumeration protection (console); full account deletion; independent review.
 - [ ] 7.1 All spec §43 acceptance tests automated. 7.2 Security + encryption audit. 7.3 Performance + mobile viewer. 7.4 Accessibility. 7.5 Docs and launch checklist.
