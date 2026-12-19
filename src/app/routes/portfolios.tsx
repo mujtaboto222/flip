@@ -11,6 +11,8 @@ import { GROUP_NAMES, captionOf } from '../../organizer';
 import { listCases, type CaseRow } from '../lib/cases';
 import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
+import { openFlipPreview } from '../lib/flip-preview';
+import { BRAND } from '../../shared/config';
 import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
 import { navigate } from '../lib/router';
@@ -72,11 +74,9 @@ export function PortfolioList({ session }: { session: SignedIn }) {
               <h3>{r.title || 'Untitled portfolio'}</h3>
               <p className="small muted">{[PORTFOLIO_TYPES.find(t => t.id === r.type)?.name, `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
             </a>
-            <div className="row small">
-              {confirmDelete === r.id
-                ? <><span className="muted">Delete?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></>
-                : <button className="btn ghost" onClick={() => setConfirmDelete(r.id)}>Delete…</button>}
-            </div>
+            {confirmDelete === r.id
+              ? <div className="row small confirm-delete"><span className="muted">Delete this portfolio?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
+              : <button className="card-x" onClick={() => setConfirmDelete(r.id)} aria-label="Delete this portfolio" title="Delete">×</button>}
           </article>
         ))}
       </div>
@@ -137,6 +137,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     return m ? [{ caseId: pc.caseId, specialty: m.row.specialty, resolved: resolveCase(m.content, pc.override) }] : [];
   }), [draft, library]);
   const pages = useMemo(() => draft ? composeBook(draft, bookCases) : [], [draft, bookCases]);
+  const plan = usePlan();
 
   if (loadError) return (<><header className="page-head"><h1>Portfolio</h1></header><p className="notice error">{loadError}</p></>);
   if (!draft || !base || !library) return <p className="muted">Decrypting portfolio…</p>;
@@ -149,6 +150,10 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         <input className="title-input" maxLength={L.title} value={draft.title} placeholder="Untitled portfolio" onChange={e => change(d => ({ ...d, title: e.target.value }))} aria-label="Portfolio title" />
       </div>
       <span className="small muted" role="status">{saveState === 'saved' ? 'Saved, encrypted' : saveState === 'saving' ? 'Saving…' : saveState === 'pending' ? 'Editing…' : 'Not saved: check your connection'}</span>
+      <button className="btn" onClick={() => {
+        const { body, assetIds } = buildManifest(draft, profile, bookCases, pages);
+        openFlipPreview(uid, body, assetIds, plan && !plan.watermark ? null : BRAND.watermark);
+      }} title="Turn the pages of this portfolio as visitors will, before publishing">Preview flipbook</button>
       <button className={`btn${base.row.activeVersion && !base.row.hasUnpublishedChanges ? '' : ' primary'}`} onClick={() => setTab('publish')}>{base.row.activeVersion ? 'Share' : 'Publish'}</button>
     </header>
     {missing > 0 && <p className="notice" style={{ marginBottom: 16 }}>{missing} case{missing === 1 ? ' was' : 's were'} deleted from your library and no longer appear here.</p>}
@@ -166,7 +171,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Click a photo, then another photo of the same case, to swap their places. Publish to see it as a page-turning book.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Click a photo, then another photo of the same case, to swap their places. Use Preview flipbook to turn the pages.</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
           onSwap={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === caseId ? { ...c, override: addSwap(c.override, a, b) } : c) }))} />
       </section>

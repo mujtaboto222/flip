@@ -122,13 +122,14 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     }
   }, true);
   const back = () => book.getOrientation() === 'portrait' ? book.turnToPage(Math.max(0, book.getCurrentPageIndex() - 1)) : book.flipPrev();
-  addEventListener('keydown', (e: KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); book.flipNext(); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); back(); }
     if (e.key === 'Home') book.turnToPage(0);
     if (e.key === 'End') book.turnToPage(book.getPageCount() - 1);
-  });
+  };
+  addEventListener('keydown', onKey);
 
   let turnCb: ((i: number) => void) | null = null;
   const onTurn = () => turnCb?.(book.getCurrentPageIndex());
@@ -136,7 +137,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     book, next: () => book.flipNext(), prev: back, goTo: (i: number) => book.flip(i),
     onTurn: (cb: (i: number) => void) => { turnCb = cb; cb(book.getCurrentPageIndex()); },
     count: m.pages.length, caseStarts: starts,
-    destroy() { book.destroy(); for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); },
+    destroy() { removeEventListener('keydown', onKey); book.destroy(); vol.remove(); for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); },
     zoomUrl: (assetId: string) => urls.get(assetId),
   };
 }

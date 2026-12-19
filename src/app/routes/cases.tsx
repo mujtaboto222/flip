@@ -96,11 +96,9 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
                 <p className="small muted">{[row.specialty, `${photos} photo${photos === 1 ? '' : 's'}`, row.updatedAt?.toLocaleDateString()].filter(Boolean).join(' · ')}</p>
                 {content && content.tags.length > 0 && <p className="tags">{content.tags.map(t => <span key={t}>{t}</span>)}</p>}
               </a>
-              <div className="row small">
-                {confirmDelete === row.id
-                  ? <><span className="muted">Delete this case?</span><button className="btn danger" onClick={() => remove(row.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></>
-                  : <button className="btn ghost" onClick={() => setConfirmDelete(row.id)}>Delete…</button>}
-              </div>
+              {confirmDelete === row.id
+                ? <div className="row small confirm-delete"><span className="muted">Delete this case?</span><button className="btn danger" onClick={() => remove(row.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
+                : <button className="card-x" onClick={() => setConfirmDelete(row.id)} aria-label="Delete this case" title="Delete">×</button>}
             </article>
           );
         })}
