@@ -1,0 +1,25 @@
+/* Theme font: Segoe UI (light for display, regular/semibold for text). Windows has Segoe UI installed;
+   other systems get Selawik, Microsoft's open (SIL OFL) metric-compatible stand-in, served from /fonts.
+   "Folio Display" draws every heading in the light weight; "Folio Text" is the body family. */
+@font-face { font-family: "Folio Display"; font-weight: 100 450; font-display: swap;
+  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/selawkl.woff2) format("woff2"); }
+@font-face { font-family: "Folio Display"; font-weight: 100 450; font-style: italic; font-display: swap;
+  src: local("Segoe UI Light Italic"), local("SegoeUI-LightItalic"), url(/fonts/selawkl.woff2) format("woff2"); }
+@font-face { font-family: "Folio Display"; font-weight: 451 900; font-display: swap;
+  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/selawksb.woff2) format("woff2"); }
+
+@font-face { font-family: "Folio Text"; font-weight: 100 320; font-display: swap;
+  src: local("Segoe UI Light"), local("SegoeUI-Light"), url(/fonts/selawkl.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 321 380; font-display: swap;
+  src: local("Segoe UI Semilight"), local("SegoeUI-Semilight"), url(/fonts/selawksl.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 381 480; font-display: swap;
+  src: local("Segoe UI"), local("SegoeUI"), url(/fonts/selawk.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 381 480; font-style: italic; font-display: swap;
+  src: local("Segoe UI Italic"), local("SegoeUI-Italic"), url(/fonts/selawk.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 481 650; font-display: swap;
+  src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), url(/fonts/selawksb.woff2) format("woff2"); }
+@font-face { font-family: "Folio Text"; font-weight: 651 900; font-display: swap;
+  src: local("Segoe UI Bold"), local("SegoeUI-Bold"), url(/fonts/selawkb.woff2) format("woff2"); }
+
+/* Brand colours for the app and the public site (a portfolio's own accent is chosen per book). */
+:root { --brand: #1f3b2d; --brand-hover: #183024; --brand-tint: #eef4f0; }

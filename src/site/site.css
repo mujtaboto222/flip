@@ -1,16 +1,16 @@
 /* Public site. The demo book uses the viewer's own styles (viewer.css, book.css). */
 #site { min-height: 100%; }
-.s-page { display: flex; flex-direction: column; min-height: 100vh; background: #fbfaf8; }
+.s-page { display: flex; flex-direction: column; min-height: 100vh; background: #fff; }
 .s-page main { flex: 1; }
 .s-sp { flex: 1; }
 .s-top, .s-foot { display: flex; align-items: center; gap: 22px; padding: 18px clamp(16px, 5vw, 64px); }
 .s-top a, .s-foot a { color: var(--ink-2); text-decoration: none; font-size: 14px; }
 .s-top a:hover, .s-foot a:hover { color: var(--ink); }
 .s-brand { font: 400 21px/1 var(--serif) !important; color: var(--ink) !important; }
-.s-btn { display: inline-block; background: #1f3b2d; color: #fff !important; padding: 9px 16px; border-radius: 7px; text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; }
-.s-btn:hover { background: #173023; }
+.s-btn { display: inline-block; background: var(--brand); color: #fff !important; padding: 9px 16px; border-radius: 7px; text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.s-btn:hover { background: var(--brand-hover); }
 .s-btn.big { padding: 13px 22px; font-size: 16px; }
-.s-link { color: #1f3b2d; font-weight: 500; text-decoration: none; }
+.s-link { color: var(--brand); font-weight: 500; text-decoration: none; }
 .s-link:hover { text-decoration: underline; }
 .s-muted { color: var(--ink-3); font-size: 14px; }
 .s-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: var(--ink-3); margin: 0 0 14px; }
@@ -20,7 +20,7 @@
 .s-lead { font-size: 18px; color: var(--ink-2); max-width: 34em; margin: 0 0 26px; }
 .s-cta { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
 .s-note { color: var(--ink-3); font-size: 13px; margin-top: 18px; }
-.s-hero-book { height: clamp(340px, 42vw, 560px); border-radius: 14px; background: #f1eee8; overflow: hidden; }
+.s-hero-book { height: clamp(340px, 42vw, 560px); border-radius: 14px; background: #fff; border: 1px solid var(--line); overflow: hidden; }
 .s-hero-book #hero-book { height: 100%; }
 .s-hero-book .bar .t { font-size: 14px; }
 
@@ -31,10 +31,10 @@
 .s-steps h2, .s-fine h2 { font: 400 28px/1.2 var(--serif); margin: 0 0 18px; }
 .s-steps ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; padding: 0; margin: 0; list-style: none; counter-reset: s; }
 .s-steps li { counter-increment: s; color: var(--ink-2); }
-.s-steps li::before { content: counter(s); display: block; font: 400 34px/1 var(--serif); color: #1f3b2d; margin-bottom: 10px; }
+.s-steps li::before { content: counter(s); display: block; font: 400 34px/1 var(--serif); color: var(--brand); margin-bottom: 10px; }
 .s-steps strong { color: var(--ink); }
 .s-fine p { max-width: 52em; color: var(--ink-2); }
-.s-fine a, .s-legal a { color: #1f3b2d; }
+.s-fine a, .s-legal a { color: var(--brand); }
 .s-foot { border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
 
 .s-legal { max-width: 760px; padding: 24px clamp(16px, 5vw, 64px) 64px; margin: 0 auto; width: 100%; box-sizing: border-box; }

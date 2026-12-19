@@ -3,6 +3,7 @@ import { BRAND, LEGAL } from '../shared/config';
 import { renderReader } from '../viewer/reader';
 import { demoBook } from './demo';
 import { LEGAL_PAGES } from './legal';
+import '../shared/fonts.css';
 import '../viewer/book.css';
 import '../viewer/viewer.css';
 import './site.css';

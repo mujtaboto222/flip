@@ -2,8 +2,8 @@
    so the same page HTML looks the same in both. */
 .book {
   --ink: #1c1b19; --ink-2: #57534e; --ink-3: #8a847d; --line: #e7e5e2;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Folio Display", "Segoe UI", system-ui, sans-serif;
+  --sans: "Folio Text", "Segoe UI", system-ui, sans-serif;
 }
 /* Book pages: 1000 layout units = 100cqw of the page */
 .book .page { background: #fff; overflow: hidden; container-type: inline-size; }   /* the page is the size container, so .pg's own sizes scale too */
@@ -32,7 +32,7 @@
 .book .case-head .eyebrow { margin: 0 0 .8cqw; font: 500 1.5cqw/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
 .book .case-head h2 { margin: 0; font: 400 3.6cqw/1.1 var(--serif); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book .stage .part { font: 400 2cqw var(--sans); color: var(--ink-3); }
-.book .cell { position: absolute; margin: 0; overflow: hidden; background: #f6f5f3; border-radius: .9cqw; }
+.book .cell { position: absolute; margin: 0; overflow: hidden; background: #f5f5f7; border-radius: .9cqw; }
 .book .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; user-select: none; -webkit-user-drag: none; cursor: zoom-in; }
 .book .cell img.cropped { inset: auto; object-fit: fill; }
 .book .cell img[src] { opacity: 1; }

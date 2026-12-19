@@ -11,6 +11,7 @@ import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publ
 import { type PhotoSource } from './book';
 import { renderReader } from './reader';
 import { deviceKind, seePages, startVisit } from './visit';
+import '../shared/fonts.css';
 import './book.css';
 import './viewer.css';
 
