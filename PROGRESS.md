@@ -33,6 +33,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 3.3 image pipeline. Note: phone JPEGs can carry Motion Photo video or extra pictures after the image end; the stripper cuts everything after EOI.
 - 2026-12-19: 3.1 device key + 3.2 vault setup/unlock screens. Browser walkthrough (signup → verify → profile → vault → reload → sign out → wrong passphrase → recovery key unlock → locked after reload) passes. Tests: 33 unit + 25 emulator.
 - 2026-12-19: 2.9 plan limits: create/delete case and portfolio callables with transactional usage counters; firestore profile rule republished to dev. Tests: 29 unit + 24 emulator passing.
 - 2026-12-19: 2.8 Professional profile editor (all sections, sanitized URLs and phone, rules allow only known fields). Tests: 26 unit + 21 emulator passing. Firestore rules change needs redeploy to dev.
