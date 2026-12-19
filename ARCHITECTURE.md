@@ -92,7 +92,7 @@ Storage objects are never publicly readable and we never issue Firebase download
 - **Unpublish:** active pointer cleared; `openPortfolio` refuses.
 
 ### 3.5 Leak prevention for the fragment
-Viewer reads `location.hash` once, then `history.replaceState` removes it from the address bar. `Referrer-Policy: no-referrer`; strict CSP (`default-src 'self'`; `connect-src` only Firebase + `storage.googleapis.com`; no third-party scripts on `/p/*` or builder pages); external links `rel="noopener noreferrer"`; analytics and error reports send `portfolioId` and page index only, never URLs. Decrypted images live only as `blob:` URLs, revoked when pages leave the window; no service worker caches them.
+Viewer reads `location.hash` once, then `history.replaceState` removes it from the address bar. `Referrer-Policy: no-referrer`; strict CSP (`default-src 'self'`; `connect-src` only Firebase (incl. `*.cloudfunctions.net` for callables) + `storage.googleapis.com`; no third-party scripts on `/p/*` or builder pages); external links `rel="noopener noreferrer"`; analytics and error reports send `portfolioId` and page index only, never URLs. Decrypted images live only as `blob:` URLs, revoked when pages leave the window; no service worker caches them.
 
 ### 3.6 Honest claims
 We do not call it "zero-knowledge" until independently reviewed. Web-delivered crypto cannot protect against a malicious future version of our own frontend; the docs say so.
