@@ -4,6 +4,8 @@ import { db } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
 import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
+import { arrangementFor, FONTS, TEMPLATES, templateById, templatesFor, withTemplate } from '../../shared/templates';
+import { TemplateThumb } from './templates';
 import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
@@ -178,7 +180,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         </div>
         {tab === 'content' && <ContentPanel draft={draft} change={change} />}
         {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
-        {tab === 'design' && <DesignPanel draft={draft} change={change} />}
+        {tab === 'design' && <DesignPanel draft={draft} change={change} specialty={profile.specialty} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={() => buildManifest(draft, profile, bookCases, pages)}
@@ -200,7 +202,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
             if (c.caseId !== caseId) return c;
             if (a.master && b.master) return { ...c, override: addSwap(c.override, a.master, b.master) };
             const m = library.get(caseId);
-            const rows = m && casePairs(resolveCase(m.content, c.override), m.row.specialty)?.map(r => r.map(p => p?.masterAssetId ?? null) as [string | null, string | null]);
+            const rows = m && casePairs(resolveCase(m.content, c.override), arrangementFor(draft.design.template, m.row.specialty))?.map(r => r.map(p => p?.masterAssetId ?? null) as [string | null, string | null]);
             if (!rows || a.slot === undefined || b.slot === undefined) return c;
             const x = rows[a.slot]![a.side!], y = rows[b.slot]![b.side!];
             rows[a.slot]![a.side!] = y; rows[b.slot]![b.side!] = x;
@@ -521,10 +523,37 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
   );
 }
 
-function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change }) {
+function DesignPanel({ draft, change, specialty }: { draft: PortfolioDraft; change: Change; specialty: string }) {
   const d = draft.design;
+  const current = templateById(d.template);
+  const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
+  const specs = [...new Set(TEMPLATES.map(t => t.specialty))];
   return (
     <div className="stack">
+      <div className="field"><span>Template</span>
+        <div className="row" style={{ gap: 8 }}>
+          <select className="input" aria-label="Templates for" value={spec} onChange={e => setSpec(e.target.value)} style={{ maxWidth: 260 }}>
+            {specs.map(x => <option key={x} value={x}>{x}{x === specialty ? ' (yours)' : ''}</option>)}
+          </select>
+          {current && <button className="btn ghost small" onClick={() => change(x => withTemplate(x, undefined))} title="Each case uses its own specialty's arrangement">Clear template</button>}
+        </div>
+        <div className="tpl-list">
+          {templatesFor(spec).map(t => (
+            <button key={t.id} className={`tpl-option${d.template === t.id ? ' on' : ''}`} aria-pressed={d.template === t.id} onClick={() => change(x => withTemplate(x, t))}>
+              <TemplateThumb t={t} />
+              <span><strong>{t.name}{t.tier === 'premium' && <em className="tpl-badge">Premium</em>}</strong><span className="small faint">{t.about}</span></span>
+            </button>
+          ))}
+        </div>
+        <span className="small faint">{current ? `Using ${current.name} (${current.specialty}). Its settings below can still be changed.` : 'No template: each case is arranged for its own specialty.'} Browse all templates on the Templates page.</span>
+      </div>
+      <div className="field"><span>Font</span>
+        <div className="type-grid three">
+          {FONTS.map(([id, name, hint]) => (
+            <button key={id} className={`type-card font-card font-${id}${d.font === id ? ' on' : ''}`} aria-pressed={d.font === id} title={hint} onClick={() => change(x => ({ ...x, design: { ...x.design, font: id } }))}><strong>{name}</strong><span className="small faint">Aa</span></button>
+          ))}
+        </div>
+      </div>
       <div className="field"><span>Cover</span>
         <div className="type-grid three">
           {([['plain', 'White'], ['noir', 'Noir']] as const).map(([id, name]) => (
@@ -575,7 +604,7 @@ function BookPreview({ uid, pages, draft, profile, cases, library, onMove, onTex
   const spreads: BookPage[][] = [[pages[0]!]];
   for (let i = 1; i < pages.length; i += 2) spreads.push(pages.slice(i, i + 2));
   return (
-    <div className="spreads" style={{ '--accent': draft.design.accent } as CSSProperties}>
+    <div className="spreads" data-font={draft.design.font} style={{ '--accent': draft.design.accent } as CSSProperties}>
       {spreads.map((s, i) => (
         <div key={i} className={`spread${i === 0 ? ' first' : ''}`}>
           {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} picked={picked} onPick={onPick} onTextAt={onTextAt} onEditPhoto={(caseId, m) => { setPicked(null); onEditPhoto(caseId, m); }} />)}

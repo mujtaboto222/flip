@@ -14,6 +14,7 @@ export async function exportPdf(uid: string, body: ManifestBody, assetIds: strin
   const holder = document.createElement('div');
   holder.className = 'book print-book';
   holder.style.setProperty('--accent', m.design.accent);
+  holder.dataset.font = m.design.font ?? 'light';
   holder.innerHTML = m.pages.map((p, i) => `<div class="page">${pageHtml(p, i, { m, caseStarts: starts, watermark: null }).html}</div>`).join('');
   holder.querySelectorAll('[data-goto]').forEach(a => a.removeAttribute('href'));
   document.body.append(holder);

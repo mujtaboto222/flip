@@ -2,6 +2,7 @@
 // Page 0 is the cover (shown alone on the right); then pages 1, 2 form a spread (odd = left page).
 // A Before/After pair always lands on one spread: Before on a left page, After on the right.
 import { layoutCase, type Page as CasePage } from './layout';
+import { arrangementFor } from './templates';
 import type { ResolvedCase } from './overrides';
 import type { PortfolioDraft, Section } from './portfolio';
 
@@ -24,7 +25,7 @@ export function composeBook(draft: PortfolioDraft, cases: BookCase[]): BookPage[
   for (const s of sections) {
     if (s.kind !== 'cases') { pages.push({ kind: 'section', section: s }); continue; }
     cases.forEach((c, i) => {
-      layoutCase(c.resolved, c.specialty, i, draft.design.layout).forEach((p, k) => {
+      layoutCase(c.resolved, arrangementFor(draft.design.template, c.specialty), i, draft.design.layout).forEach((p, k) => {
         // Each case starts on a left page, a fresh spread of its own, with its title on that page.
         if (k === 0 && !isLeft()) pages.push({ kind: 'blank' });
         if (p.kind === 'photos' && p.pair === 'before' && !isLeft()) pages.push({ kind: 'blank' });

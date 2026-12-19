@@ -2,6 +2,7 @@
 // sealed with the portfolio draft key (PDK), which is wrapped by the master key. Firestore sees the
 // owner, type, title, case ids (for reference checks) and flags only.
 import type { Functions } from 'firebase/functions';
+import { isFont, templateById, type FontChoice } from './templates';
 import { httpsCallable } from 'firebase/functions';
 import { fromB64url, newContentKey, openJson, sealJson, toB64url, unwrapContent, wrap } from '../crypto';
 import { newAssetId } from './assets';
@@ -22,7 +23,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even' }
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string }   // template: a BookTemplate id; none = each case's own specialty
 // First = the brand's text blue (owner, 2026-12-20); new portfolios start with it. Then the brand's red orange.
 export const ACCENTS = ['#257de0', '#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
@@ -47,7 +48,7 @@ export function defaultSections(type: PortfolioType): Section[] {
 }
 
 export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
-  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'even' } };
+  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'even', font: 'light' } };
 }
 
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -70,6 +71,8 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
       layout: design.layout === 'image' || design.layout === 'text' ? design.layout : 'even',   // Even sizes is the default (owner, 2026-12-20)
+      font: isFont(design.font) ? design.font : 'light',
+      ...(templateById(design.template) ? { template: design.template } : {}),
     },
   };
 }

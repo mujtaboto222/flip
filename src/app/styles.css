@@ -314,3 +314,26 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .ad-tag { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--ink-3); border: 1px solid var(--line); }
 .ad-flag { font-size: 12px; padding: 2px 7px; border-radius: 4px; background: #fdecec; color: var(--danger); }
 .btn.small { padding: 4px 10px; font-size: 13px; }
+
+/* Book font choice in the editor preview (mirrors book.css). */
+.spreads[data-font="classic"] { --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+.spreads[data-font="bold"] :is(h4, h5, .pv-stage) { font-weight: 600 !important; }
+
+/* Templates (page and Design tab picker) */
+.tpl-section { margin-bottom: 36px; } .tpl-section h2 { font-size: 22px; margin: 0 0 14px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
+.tpl-card { display: flex; flex-direction: column; gap: 8px; }
+.tpl-card h3 { font-size: 17px; margin: 6px 0 0; display: flex; align-items: center; gap: 8px; }
+.tpl-thumb { width: 100%; height: auto; display: block; background: var(--surface); border-radius: 6px; padding: 8px; box-sizing: border-box; }
+.tpl-badge { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--brand-text); background: var(--brand-tint); border-radius: 999px; padding: 2px 8px; }
+.swatch.tiny { display: inline-block; width: 10px; height: 10px; border: 0; box-shadow: none; margin-left: 8px; vertical-align: -1px; cursor: default; }
+.input.small { height: 30px; padding: 2px 8px; font-size: 13px; width: auto; }
+.tpl-list { display: grid; gap: 8px; margin-top: 8px; }
+.tpl-option { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; font: inherit; color: inherit; }
+.tpl-option > span { display: flex; flex-direction: column; gap: 3px; } .tpl-option strong { display: inline-flex; gap: 8px; align-items: center; }
+.tpl-option.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tpl-option .tpl-thumb { padding: 4px; }
+.font-card strong { font-size: 15px; }
+.font-card.font-classic strong { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; }
+.font-card.font-light strong { font-family: var(--font-serif); font-weight: 300; }
+.font-card.font-bold strong { font-weight: 600; }

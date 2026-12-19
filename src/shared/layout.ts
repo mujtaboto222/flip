@@ -18,6 +18,7 @@ export interface Template {
   maxPerPage: number;
   minScale: number;                     // how far rows may shrink before a page break
   beforeAfter: boolean;                 // align first and last stage on facing pages
+  soloFirst?: boolean;                  // the first row of photos stays on its own (e.g. a large smile or panoramic lead)
 }
 
 const ORTHO_ORDER = ['profile', 'frontal-rest', 'frontal-smile', 'lateral-right', 'frontal', 'lateral-left', 'upper-occlusal', 'lower-occlusal', 'opg', 'lateral-ceph', 'other'];
@@ -163,8 +164,8 @@ const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p
  * and the After page. Views repeat or "other" photos pair in the order they appear; a view missing on one
  * side leaves its slot empty. Too many views for one page continue on further aligned spreads.
  */
-export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0, portfolioMode: LayoutMode = 'text'): Page[] {
-  const t = templateFor(specialty);
+export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIndex = 0, portfolioMode: LayoutMode = 'text'): Page[] {
+  const t = typeof specialty === 'string' ? templateFor(specialty) : specialty;
   const mode: LayoutMode = isLayoutMode(c.layoutId) ? c.layoutId : portfolioMode;
   const even = mode === 'even';
   const cap = mode === 'image' ? 0.78 : 0.6;
@@ -302,8 +303,8 @@ export type PairRow = [ResolvedPhoto | null, ResolvedPhoto | null];
  * arrangement (CaseOverride.pairs) comes first; photos it does not mention are paired by view and appended.
  * Null when this case has no Before/After spread.
  */
-export function casePairs(c: ResolvedCase, specialty: string): PairRow[] | null {
-  const t = templateFor(specialty);
+export function casePairs(c: ResolvedCase, specialty: string | Template): PairRow[] | null {
+  const t = typeof specialty === 'string' ? templateFor(specialty) : specialty;
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
   return t.beforeAfter && first && last && first !== last ? pairList(t, first, last, c) : null;
@@ -430,7 +431,7 @@ function onePage(t: Template, slots: Item[], cap = 0.6, room = BOX.h, even = fal
     for (const parts of splits[i]!) {
       walk(i + 1, [...rows, ...parts], penalty);
       const head = parts[0]!;
-      if (last && last.length + head.length <= 4) {
+      if (last && !(t.soloFirst && i === 1) && last.length + head.length <= 4) {
         const mixed = last.some(x => x.group !== head[0]!.group) || head.some(x => x.group !== last[0]!.group);
         walk(i + 1, [...rows.slice(0, -1), [...last, ...head], ...parts.slice(1)], penalty * (mixed ? 0.8 : 1));
       }

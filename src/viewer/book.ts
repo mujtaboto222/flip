@@ -23,6 +23,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     return el;
   });
   holder.style.setProperty('--accent', m.design.accent);
+  holder.dataset.font = m.design.font ?? 'light';   // book font choice (book.css)
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const w = 500, h = Math.round(w * PAGE.h / PAGE.w);

@@ -78,3 +78,9 @@ Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review be
 - 2026-12-19: PayPal answer recorded (B4).
 - 2026-12-19: Flipbook source read; B1, B3, B5 answered.
 - 2026-12-19: Phase 1 inspection and architecture draft.
+
+## 2026-12-20 — Templates (4.2), theme, layout
+- Templates phase done (see TASKS 4.2). Design.template (BookTemplate id; none = each case's own specialty) and Design.font in the encrypted draft and manifest; layoutCase/casePairs accept a Template object (arrangementFor).
+- Theme: blue #257de0 everywhere (--brand vars in src/shared/fonts.css), white backgrounds, no cream (linen cover maps to white).
+- Layout: rows fill the page width (onePage scoring), "Even sizes" layout is the default; Template.soloFirst keeps a lead row alone.
+- Open: premium templates gate goes in with pricing.

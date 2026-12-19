@@ -13,6 +13,7 @@ import { CaseBuilder, CaseLibrary } from './cases';
 import { PortfolioBuilder, PortfolioList } from './portfolios';
 import { createCase } from '../lib/cases';
 import { Analytics, totalOpens } from './analytics';
+import { Templates } from './templates';
 import { Admin } from './admin';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
@@ -51,6 +52,7 @@ export function Shell({ session }: { session: SignedIn }) {
           : portfolioId ? <PortfolioBuilder key={portfolioId} session={session} portfolioId={portfolioId} />
           : page === 'My Portfolios' ? <PortfolioList session={session} />
           : page === 'Analytics' ? <Analytics uid={session.user.uid} />
+          : page === 'Templates' ? <Templates uid={session.user.uid} />
           : page === 'Admin' ? <Admin />
           : <NotBuilt title={page} />}
       </main>
@@ -87,7 +89,7 @@ function LegalUpdate({ uid }: { uid: string }) {
 }
 
 const PHASE: Record<string, string> = {
-  Templates: 'Specialty templates arrive in Phase 4.', Subscription: 'Plans and PayPal billing arrive in Phase 6.',
+  Subscription: 'Plans and PayPal billing arrive in Phase 6.',
 };
 function NotBuilt({ title }: { title: string }) {
   return (<>
