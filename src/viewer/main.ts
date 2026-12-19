@@ -8,6 +8,7 @@ import { FIREBASE_PROJECTS, type FirebaseEnv } from '../shared/firebase-projects
 import { BRAND } from '../shared/config';
 import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publish';
 import { showBook, type PhotoSource } from './book';
+import './book.css';
 import './viewer.css';
 
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -20,6 +21,8 @@ const functions = getFunctions(app, 'europe-west1');
 if (env.VITE_USE_EMULATORS === 'true') connectFunctionsEmulator(functions, '127.0.0.1', 5001);
 
 const root = document.getElementById('viewer')!;
+const embedded = (() => { try { return window.top !== window.self; } catch { return true; } })();
+if (embedded) document.documentElement.classList.add('embedded');
 const slug = location.pathname.match(/^\/p\/([a-z0-9-]{3,40})\/?$/)?.[1] ?? '';
 
 type Opened = { pid: string; vid: string; mode: string; wrappedVK: string; manifestUrl: string; watermark: boolean; publicSecret?: string };
@@ -96,11 +99,13 @@ function askPassword(error = ''): Promise<string> {
 
 async function start() {
   if (!slug) return message('This portfolio link is incomplete.');
+  if (!globalThis.crypto?.subtle) return message('This portfolio cannot be opened here.', 'Encrypted portfolios need a secure (https) page. Open the link directly instead.');
   message('Opening portfolio…');
   const open = httpsCallable<unknown, First>(functions, 'openPortfolio');
   let first: First;
-  try { first = (await open({ slug })).data; } catch (e) {
+  try { first = (await open({ slug, embedded })).data; } catch (e) {
     const { code, msg } = fnError(e);
+    if (embedded && code === 'permission-denied') return message('This portfolio cannot be shown here.', 'Open it directly from its link instead.');
     return message(code === 'not-found' ? 'This portfolio is not available.' : 'This portfolio could not be opened.', code === 'not-found' ? 'The link may have been withdrawn by its owner.' : msg);
   }
 
@@ -116,7 +121,7 @@ async function start() {
         const password = first.needsPassword ? await askPassword(error) : undefined;
         if (first.needsPassword) message('Opening portfolio…');
         keys = await deriveShareKeys(linkSecret, password !== undefined ? { value: password, salt: first.pwSalt! } : undefined);
-        opened = (await open({ slug, proof: keys.accessProof })).data as Opened;
+        opened = (await open({ slug, proof: keys.accessProof, embedded })).data as Opened;
         break;
       } catch (e) {
         const { code, msg } = fnError(e);
@@ -143,12 +148,18 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
     <header class="bar"><span class="t"></span><span class="spacer"></span>
       ${watermark ? `<a class="badge" href="/" target="_blank" rel="noopener noreferrer"></a>` : ''}
       ${m.cases.length > 1 ? '<button class="toc-btn" type="button">Contents</button>' : ''}
+      ${embedded ? '<a class="full" target="_blank" rel="noopener noreferrer">Open</a>' : ''}
       <button class="fs" type="button" aria-label="Full screen">Full screen</button></header>
     <div class="stage"><div class="book-wrap"><div class="book"></div></div></div>
     <nav class="nav"><button class="prev" type="button" aria-label="Previous page">‹</button><span class="count" aria-live="polite"></span><button class="next" type="button" aria-label="Next page">›</button></nav>
-    <div class="zoom" hidden><img alt=""><button type="button" aria-label="Close">×</button></div>`;
+    <div class="zoom" hidden role="dialog" aria-label="Photo">
+      <div class="cmp"><img class="z-before" alt=""><img class="z-after" alt="After"><span class="lbl l">Before</span><span class="lbl r">After</span></div>
+      <input class="range" type="range" min="0" max="100" value="50" aria-label="Compare before and after">
+      <button class="close" type="button" aria-label="Close">×</button></div>`;
   root.querySelector('.t')!.textContent = m.title;
   if (watermark) root.querySelector('.badge')!.textContent = watermark;
+  const full = root.querySelector<HTMLAnchorElement>('.full');
+  if (full) full.href = location.pathname + (linkSecret ? `#k=${linkSecret}` : '');
 
   const stage = root.querySelector<HTMLElement>('.stage')!, wrap = root.querySelector<HTMLElement>('.book-wrap')!, holder = root.querySelector<HTMLElement>('.book')!;
   // Size the book to the window: two 3:4 pages side by side when there is room, one page on phones.
@@ -176,15 +187,35 @@ function render(m: Manifest, photos: PhotoSource, watermark: string | null) {
   if (!document.fullscreenEnabled) fsBtn.hidden = true;
   fsBtn.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen());
 
-  // Double-click (or double-tap) a photo to see it larger.
-  const zoom = root.querySelector<HTMLElement>('.zoom')!, zimg = zoom.querySelector('img')!;
+  // Double-click (or double-tap) a photo to see it larger. On a Before/After pair, the matching photo of
+  // the other side is shown too, with a slider to compare them. The overlay sits above the book, so
+  // dragging the slider never turns a page.
+  const zoom = root.querySelector<HTMLElement>('.zoom')!;
+  const close = () => { zoom.hidden = true; zoom.querySelectorAll('img').forEach(i => i.removeAttribute('src')); };
   holder.addEventListener('dblclick', e => {
     const img = (e.target as HTMLElement).closest<HTMLImageElement>('img[data-asset][src]');
     if (!img) return;
-    zimg.src = img.src; zimg.alt = img.alt; zoom.hidden = false;
+    const pg = img.closest<HTMLElement>('.pg')!, side = pg.dataset.pair, slot = img.closest<HTMLElement>('.cell')!.dataset.slot;
+    let other: HTMLImageElement | null = null;
+    if (side) {
+      const pages = [...holder.querySelectorAll<HTMLElement>('.pg')];
+      const i = pages.indexOf(pg), mate = pages[side === 'before' ? i + 1 : i - 1];
+      if (mate?.dataset.pair === (side === 'before' ? 'after' : 'before')) other = mate.querySelector<HTMLImageElement>(`.cell[data-slot="${slot}"] img[src]`);
+    }
+    const [before, after] = side === 'after' && other ? [other, img] : [img, other];
+    zoom.querySelector<HTMLImageElement>('.z-before')!.src = before.src;
+    zoom.querySelector<HTMLImageElement>('.z-before')!.alt = before.alt;
+    const cmp = zoom.querySelector<HTMLElement>('.cmp')!;
+    cmp.classList.toggle('single', !after);
+    if (after) { zoom.querySelector<HTMLImageElement>('.z-after')!.src = after.src; setCut(50); }
+    zoom.hidden = false;
+    zoom.querySelector<HTMLElement>(after ? '.range' : '.close')!.focus();
   });
-  const close = () => { zoom.hidden = true; zimg.removeAttribute('src'); };
-  zoom.addEventListener('click', close);
+  const range = zoom.querySelector<HTMLInputElement>('.range')!;
+  const setCut = (v: number) => { range.value = String(v); zoom.querySelector<HTMLElement>('.cmp')!.style.setProperty('--cut', `${v}%`); };
+  range.addEventListener('input', () => setCut(Number(range.value)));
+  zoom.querySelector('.close')!.addEventListener('click', close);
+  zoom.addEventListener('click', e => { if (e.target === zoom) close(); });
   addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape' && !zoom.hidden) close(); });
 }
 

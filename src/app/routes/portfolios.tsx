@@ -9,7 +9,9 @@ import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type Portfo
 import type { CaseContent } from '../../shared/cases';
 import { LABEL_NAMES } from '../../organizer';
 import { listCases, type CaseRow } from '../lib/cases';
-import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, publish, saveDraft, unpublish, type PortfolioRow } from '../lib/portfolios';
+import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
+import { exportPdf } from '../lib/pdf';
+import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
@@ -244,6 +246,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
             <a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer">Open</a></div>
           {share?.mode !== 'public' && <p className="small faint">The key is the part after “#”. It never reaches our servers, so we cannot resend it: keep this page or your own copy of the link.</p>}
         </div>}
+        {link && row.slug && <ShareExtras row={row} link={link} mode={share!.mode} onSlug={slug => onChange({ slug })} />}
         {(row.hasUnpublishedChanges || unsaved) && <div className="notice small">You have changes that are not published yet.
           <div style={{ marginTop: 8 }}><button className="btn primary" disabled={!!busy || !share} onClick={() => run('update', null)}>{busy === 'update' ? 'Publishing…' : 'Publish changes'}</button></div></div>}
         {!editing ? <div className="row">
@@ -259,6 +262,89 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
           </div>
         )}
       </>)}
+      <PdfExport uid={uid} build={build} />
+    </div>
+  );
+}
+
+function usePlan() {
+  const [plan, setPlan] = useState<MyPlan | null>(null);
+  useEffect(() => { myPlan().then(setPlan, () => undefined); }, []);
+  return plan;
+}
+
+function download(name: string, href: string) {
+  const a = document.createElement('a'); a.href = href; a.download = name; a.click();
+}
+
+function ShareExtras({ row, link, mode, onSlug }: { row: PortfolioRow; link: string; mode: ShareMode; onSlug: (s: string) => void }) {
+  const plan = usePlan();
+  const [svg, setSvg] = useState(''), [slug, setSlug] = useState(row.slug ?? ''), [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [copied, setCopied] = useState(false);
+  useEffect(() => { QRCode.toString(link, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }).then(setSvg, () => setSvg('')); }, [link]);
+  const embed = `<iframe src="${link}" width="100%" height="640" style="border:0" allow="fullscreen" referrerpolicy="no-referrer" title="${(row.title || 'Portfolio').replace(/[<>"&]/g, '')}"></iframe>`;
+  const name = (row.title || 'portfolio').replace(/[^\w-]+/g, '-').slice(0, 40);
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try { const s = await claimSlug(row.id, slug); setSlug(s); onSlug(s); setMsg({ ok: true, text: 'Address saved. The old address no longer works.' }); }
+    catch (e) { setMsg({ ok: false, text: fnMessage(e, 'Could not change the address.') }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="stack">
+      <details className="extras"><summary>QR code</summary>
+        <div className="stack" style={{ marginTop: 10 }}>
+          {svg && <div className="qr" dangerouslySetInnerHTML={{ __html: svg }} aria-label="QR code for the portfolio link" role="img" />}
+          {mode !== 'public' && <p className="small faint">The code contains the full link, key included. Anyone who scans it can open the portfolio{mode === 'password' ? ' with the password' : ''}.</p>}
+          <div className="row">
+            <button className="btn" onClick={() => download(`${name}-qr.svg`, URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })))}>Download SVG</button>
+            <button className="btn" onClick={async () => download(`${name}-qr.png`, await QRCode.toDataURL(link, { width: 1024, margin: 2, errorCorrectionLevel: 'M' }))}>Download PNG</button>
+          </div>
+        </div>
+      </details>
+      <details className="extras"><summary>Address</summary>
+        <div className="stack" style={{ marginTop: 10 }}>
+          {plan && !plan.customSlug ? <p className="small muted">Your portfolio's address is <code>/p/{row.slug}</code>. Choosing your own address is part of the Pro and Premium plans.</p> : (<>
+            <label className="field"><span>Address</span>
+              <div className="row"><span className="small faint">/p/</span><input className="input" value={slug} maxLength={40} onChange={e => setSlug(e.target.value.toLowerCase())} aria-label="Address" />
+                <button className="btn" disabled={busy || slug === row.slug} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></div></label>
+            <p className="small faint">Letters, numbers and hyphens. Changing it breaks the old address, including printed QR codes.</p>
+          </>)}
+          {msg && <p className={`small ${msg.ok ? 'muted' : 'notice error'}`} role="status">{msg.text}</p>}
+        </div>
+      </details>
+      <details className="extras"><summary>Embed on a website</summary>
+        <div className="stack" style={{ marginTop: 10 }}>
+          {plan && !plan.embed ? <p className="small muted">Showing the portfolio inside your own website is part of the paid plans.</p> : (<>
+            <textarea className="input mono small" rows={4} readOnly value={embed} onFocus={e => e.target.select()} aria-label="Embed code" />
+            <div className="row"><button className="btn" onClick={async () => { await navigator.clipboard.writeText(embed); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy code'}</button></div>
+            {mode !== 'public' && <p className="small faint">The code contains the full link, key included, so anyone who views your web page's source can open the portfolio.</p>}
+          </>)}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function PdfExport({ uid, build }: { uid: string; build: () => ReturnType<typeof buildManifest> }) {
+  const plan = usePlan();
+  const [state, setState] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setError(null);
+    try {
+      const { body, assetIds } = build();
+      await exportPdf(uid, body, assetIds, (d, t) => setState(d < t ? `Preparing photos ${d}/${t}…` : 'Opening print dialog…'));
+    } catch { setError('Could not prepare the PDF. Check your connection and try again.'); }
+    finally { setState(null); }
+  };
+  return (
+    <div className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 8 }}>
+      <p className="small"><strong>PDF</strong> <span className="muted">· for your own use</span></p>
+      {plan && !plan.pdfExport ? <p className="small muted">PDF export is part of the paid plans.</p> : (<>
+        <p className="small muted">Made on this computer from your current draft. In the print dialog, choose “Save as PDF”. A PDF is not encrypted: store and send it with care.</p>
+        <div><button className="btn" disabled={!!state || !plan} onClick={run}>{state ?? 'Export PDF'}</button></div>
+      </>)}
+      {error && <p className="notice error small" role="alert">{error}</p>}
     </div>
   );
 }

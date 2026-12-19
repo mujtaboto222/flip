@@ -1,7 +1,7 @@
 # PROGRESS.md
 
 ## Current state (2026-12-19, evening)
-Phases 2 to 4 done (except 2.7 activity widgets, 2.10 brand/legal config, 3.8 privacy tools). Phase 5: 5.1 publish, 5.2 sharing modes and 5.3 flipbook viewer done and tested in a real browser against the emulators. Next: 5.4 Before/After slider, 5.5 custom slugs, 5.6 QR, 5.7 embed, 5.8 owner PDF.
+Phases 2 to 4 done (except 2.7 activity widgets, 2.10 brand/legal config, 3.8 privacy tools). Phase 5: 5.1 publish, 5.2 sharing modes and 5.3 flipbook viewer done and tested in a real browser against the emulators. 5.4–5.8 done as well. Next: deploy to dev (owner approved 2026-12-19), then Phase 6.
 Code: private GitHub repo mujtaboto222/flip (branch main) is the source of truth; cloud session pushes there. The owner's PC folder `Desktop\My Apps\Dental portfolio` has 2 local commits (model + flipbook copies) not pushed; pull/rebase it before working there.
 Real photo model: public/models/photo-type.onnx (sha256 fbe66f3b…, checked against public/models/photo-type.json at load).
 Dev project services: Firestore (default, europe-west1), Storage bucket dental-portfolio-dev.firebasestorage.app (EUROPE-WEST1), Auth (Email/Password + Google), web app registered (public config in src/shared/firebase-projects.ts), $10/month budget alert (50/90/100%).
@@ -19,6 +19,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 - `npm run dev` (needs `.env.local` from `.env.example`), `npm run build`, `npm run test:rules` (needs Java 21+; firebase-tools pinned to v15 because v16 needs Java 25).
 
 ## Known issues
+- The PDF uses the browser's print dialog (keeps text sharp, any language). Its look depends slightly on the browser; Chrome and Edge tested.
 - Viewer text pages do not paginate yet: a very long biography or a long profile list is cut at the page end. Add a measuring paginator (as OrthoBoard's makePaginator) in Phase 7.
 - A case's intro page faces a blank page when its first photo page is a Before/After pair (pairs must start on a left page). Consider putting the intro on the right in a later design pass.
 - Changing a password link's mode or replacing the link shows the password screen to holders of the old link (the server cannot tell an old link from a wrong password without leaking which is which); the old link never opens.
@@ -45,6 +46,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 5.4–5.8: compare slider, custom addresses, QR (SVG/PNG), embed code, owner PDF. Tests: 292 unit + 36 emulator; browser walkthrough passes (incl. embed from another origin and an 8-page PDF).
 - 2026-12-19: Phase 5.1–5.3. Publish (immutable versions, atomic pointer, slug), sharing modes (private link, link + password, public), replace link, unpublish, rate-limited wrong attempts, signed URLs for ciphertext only. Viewer: StPageFlip (npm page-flip 2.0.7, MIT) with OrthoBoard's settings, edge clicks, keys, contents links, zoom, lazy decrypt of nearby pages only, blob URL revocation. Real photo model added. Tests: 292 unit + 35 emulator; browser walkthrough (publish, open, decrypt, phone, password, old link refused, unpublish) passes.
 - 2026-12-19: 4.3/4.4 Portfolio Builder + encrypted autosave; book composer keeps Before/After on one spread. Browser walkthrough passes. Tests: 287 unit + 29 emulator. Phase 5 (publish, viewer, sharing) next; needs the flipbook files from the PC (smile-preview) or a fresh viewer.
 - 2026-12-19: 4.1 layout engine (208 tests). Full orthodontic record (10 views) fits one page; Before/After aligned.

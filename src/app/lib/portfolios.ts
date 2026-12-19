@@ -60,3 +60,10 @@ export async function publish(uid: string, pid: string, pdk: CryptoKey, share: S
 }
 
 export const unpublish = (portfolioId: string) => httpsCallable(functions, 'unpublish')({ portfolioId });
+
+export const claimSlug = (portfolioId: string, slug: string) =>
+  httpsCallable<unknown, { slug: string }>(functions, 'claimSlug')({ portfolioId, slug }).then(r => r.data.slug);
+
+export interface MyPlan { planId: string; customSlug: boolean; embed: boolean; pdfExport: boolean; watermark: boolean }
+let planCache: Promise<MyPlan> | null = null;
+export const myPlan = () => (planCache ??= httpsCallable<unknown, MyPlan>(functions, 'myPlan')({}).then(r => r.data, e => { planCache = null; throw e; }));

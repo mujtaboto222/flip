@@ -9,6 +9,5 @@ initializeApp(bucket ? { storageBucket: bucket } : undefined);
 
 export { createCase, deleteCase, createPortfolio, deletePortfolio } from './limits.js';
 export { registerAsset } from './assets.js';
-export { publish, unpublish, openPortfolio, photoUrls } from './publish.js';
-// Phase 5 next: claimSlug (custom slugs).
+export { publish, unpublish, openPortfolio, photoUrls, claimSlug, myPlan } from './publish.js';
 // Phase 6: paypalWebhook, analytics ingest, admin endpoints.

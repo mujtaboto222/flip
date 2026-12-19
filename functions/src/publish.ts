@@ -170,6 +170,7 @@ async function signed(path: string): Promise<string> {
 export const openPortfolio = onCall(opts, async req => {
   const d = obj(req.data);
   const { pid, share, plan } = await findShare(d.slug);
+  if (d.embedded === true && !plan.embed) throw new HttpsError('permission-denied', 'This portfolio cannot be shown inside another website.', { reason: 'embed' });
   if (share.mode !== 'public' && d.proof === undefined) {
     return share.mode === 'password' ? { mode: share.mode, needsPassword: true, pwSalt: share.pwSalt } : { mode: share.mode, needsPassword: false };
   }
@@ -196,4 +197,54 @@ export const photoUrls = onCall(opts, async req => {
   const urls: Record<string, string> = {};
   await Promise.all(ids.map(async a => { urls[a] = await signed(`u/${share.ownerId}/a/${a}/view.bin`); }));
   return { urls };
+});
+
+// ---------- custom addresses ----------
+
+const RESERVED = new Set(['admin', 'api', 'app', 'help', 'login', 'p', 'pricing', 'privacy', 'signin', 'signup', 'support', 'terms', 'www']);
+export function checkSlug(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(s) || s.includes('--')) {
+    throw new HttpsError('invalid-argument', 'Use 3 to 40 letters, numbers or single hyphens.');
+  }
+  if (RESERVED.has(s)) throw new HttpsError('already-exists', 'That address is taken.');
+  return s;
+}
+
+/** Paid plans can choose the address. The old address stops working; links keep their secret part. */
+export const claimSlug = onCall(opts, async req => {
+  const uid = caller(req);
+  const d = obj(req.data);
+  const pid = id(d.portfolioId, 'portfolio');
+  const slug = checkSlug(d.slug);
+  const db = getFirestore();
+  await db.runTransaction(async tx => {
+    const pRef = db.doc(`portfolios/${pid}`);
+    const p = await tx.get(pRef);
+    if (!p.exists || p.get('ownerId') !== uid) throw new HttpsError('not-found', 'Portfolio not found.');
+    const plan = await planFor(tx, uid);
+    if (!plan.customSlug) throw new HttpsError('permission-denied', 'Custom addresses are part of the Pro and Premium plans.', { reason: 'plan' });
+    const old = p.get('slug') as string | null;
+    if (old === slug) return;
+    const target = await tx.get(db.doc(`slugs/${slug}`));
+    if (target.exists) throw new HttpsError('already-exists', 'That address is taken.');
+    const share = await tx.get(db.doc(`shares/${pid}`));
+    const now = FieldValue.serverTimestamp();
+    tx.create(db.doc(`slugs/${slug}`), { pid, ownerId: uid, createdAt: now });
+    if (old) tx.delete(db.doc(`slugs/${old}`));
+    tx.update(pRef, { slug, updatedAt: now });
+    if (share.exists) tx.update(share.ref, { slug, updatedAt: now });
+  });
+  return { slug };
+});
+
+/** The caller's effective plan, for showing what is included. Enforcement stays in each Function. */
+export const myPlan = onCall(opts, async req => {
+  const uid = caller(req);
+  const db = getFirestore();
+  return db.runTransaction(async tx => {
+    const sub = await tx.get(db.doc(`subscriptions/${uid}`));
+    const planId = effectivePlanId(sub.data(), Date.now());
+    return { planId, ...(await planFor(tx, uid)) };
+  });
 });

@@ -76,14 +76,15 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     return { html: `<div class="pg text"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>${fields}${foot}</div>`, hard: false };
   }
   // Photo page: cells keep the layout engine's geometry exactly.
-  const cells = page.cells.map(c => {
+  const cells = page.cells.map((c, slot) => {
     const box = `left:${u(c.x)};top:${u(c.y)};width:${u(c.w)};height:${u(c.h)}`;
     const name = LABEL_NAMES[c.label] ?? '';
     const crop = c.crop ? ` data-crop="${[c.crop.x, c.crop.y, c.crop.w, c.crop.h].map(n => +n.toFixed(4)).join(',')}"` : '';
     const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop} alt="${esc(name)}" draggable="false">` : '';
     const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
-    return `<figure class="cell" style="${box}">${img}${cap}</figure>`;
+    return `<figure class="cell" data-slot="${slot}" style="${box}">${img}${cap}</figure>`;
   }).join('');
   const title = `${esc(page.title)}${page.parts > 1 ? ` <span class="part">${page.part}/${page.parts}</span>` : ''}`;
-  return { html: `<div class="pg photos"><p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>${cells}${foot}</div>`, hard: false };
+  const pair = page.pair ? ` data-pair="${page.pair}"` : '';
+  return { html: `<div class="pg photos"${pair}><p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>${cells}${foot}</div>`, hard: false };
 }

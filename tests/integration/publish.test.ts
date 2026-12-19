@@ -6,7 +6,7 @@ import { getAuth, signOut } from 'firebase/auth';
 import { doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import { getStorage, ref, uploadBytes } from 'firebase/storage';
-import { callFn, code, emulatorApp, newDentist } from './helpers';
+import { adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
 import { uploadEncrypted, type AssetRecord } from '../../src/shared/assets';
 import { createPortfolio } from '../../src/shared/portfolio';
 import { manifestPath, newShareState, openManifest, openPhoto, photoKey, publishVersion, type ManifestBody, type ShareState } from '../../src/shared/publish';
@@ -145,5 +145,31 @@ describe('publishing and opening', () => {
     // Publish fields are server-only.
     expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', b.pid), { status: 'published' }))).not.toBe('ok');
     expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', b.pid), { activeVersion: 'x' }))).not.toBe('ok');
+  }, 90000);
+
+  it('custom addresses and embedding follow the plan', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const { slug } = await s.pub(share);
+    expect(await code(callFn(viewer, 'openPortfolio', { slug, embedded: true }))).toBe('functions/permission-denied');
+    expect(await code(callFn(owner, 'claimSlug', { portfolioId: s.pid, slug: 'dr-demo-cases' }))).toBe('functions/permission-denied');
+    expect(await callFn(owner, 'myPlan', {})).toMatchObject({ planId: 'free', customSlug: false });
+
+    await adminSet(`subscriptions/${s.user.uid}`, { planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 864e5) });
+    expect(await callFn(owner, 'myPlan', {})).toMatchObject({ planId: 'pro', customSlug: true, embed: true });
+    const mine = `dr-demo-${Date.now().toString(36)}`;
+    expect(await code(callFn(owner, 'claimSlug', { portfolioId: s.pid, slug: 'Bad Slug!' }))).toBe('functions/invalid-argument');
+    expect(await code(callFn(owner, 'claimSlug', { portfolioId: s.pid, slug: 'admin' }))).toBe('functions/already-exists');
+    expect(await callFn(owner, 'claimSlug', { portfolioId: s.pid, slug: mine })).toEqual({ slug: mine });
+    expect((await visit(mine, share.linkSecret)).plain).toEqual(photo(1).view.bytes);       // new address, same link secret
+    expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');   // old address released
+    const embeddedOk = await callFn<{ mode: string }>(viewer, 'openPortfolio', { slug: mine, embedded: true });
+    expect(embeddedOk.mode).toBe('unlisted');
+    // Republishing keeps the custom address; another owner cannot take it.
+    expect((await s.pub(share)).slug).toBe(mine);
+    await signOut(getAuth(owner));
+    const other = await setup();
+    await adminSet(`subscriptions/${other.user.uid}`, { planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 864e5) });
+    expect(await code(callFn(owner, 'claimSlug', { portfolioId: other.pid, slug: mine }))).toBe('functions/already-exists');
   }, 90000);
 });

@@ -192,3 +192,17 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .choice input { margin-top: 4px; }
 .choice > span { display: flex; flex-direction: column; gap: 2px; }
 .pf-panel .row .input { flex: 1; min-width: 0; }
+
+/* Owner PDF export: A4-width pages at the book's 3:4 ratio (210 × 280 mm). */
+.print-book { position: fixed; left: -100000px; top: 0; }
+.print-book .page { position: relative; width: 210mm; height: 280mm; overflow: hidden; background: #fff; container-type: inline-size; break-after: page; }
+.print-book .cell img { opacity: 1; transition: none; }
+@media print {
+  @page { size: 210mm 280mm; margin: 0; }
+  html, body { background: #fff; }
+  body > *:not(.print-book) { display: none !important; }
+  .print-book { position: static; }
+  .print-book .page { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.extras summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.qr { width: 180px; } .qr svg { width: 100%; height: auto; display: block; }

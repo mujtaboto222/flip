@@ -119,7 +119,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
 }
 
 /** Crops are fractions of the photo; the cell already has the cropped aspect ratio. */
-function place(img: HTMLImageElement) {
+export function place(img: HTMLImageElement) {
   const c = img.dataset.crop?.split(',').map(Number);
   if (!c || c.length !== 4 || c.some(n => !Number.isFinite(n)) || c[2]! <= 0 || c[3]! <= 0) return;
   const [x, y, w, h] = c as [number, number, number, number];
