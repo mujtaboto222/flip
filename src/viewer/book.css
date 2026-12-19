@@ -27,6 +27,10 @@
 .book a { color: var(--accent); }
 .book .pg-foot { position: absolute; left: 7cqw; right: 7cqw; bottom: 3.4cqw; display: flex; justify-content: space-between; font-size: 1.7cqw; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 1.2cqw; }
 .book .stage { position: absolute; margin: 0; font: 400 3.4cqw/1 var(--serif); color: var(--accent); }
+.book .stage.right { text-align: right; font-size: 2.6cqw; }
+.book .case-head { position: absolute; margin: 0; }
+.book .case-head .eyebrow { margin: 0 0 .8cqw; font: 500 1.5cqw/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.book .case-head h2 { margin: 0; font: 400 3.6cqw/1.1 var(--serif); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book .stage .part { font: 400 2cqw var(--sans); color: var(--ink-3); }
 .book .cell { position: absolute; margin: 0; overflow: hidden; background: #f6f5f3; }
 .book .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; user-select: none; -webkit-user-drag: none; cursor: zoom-in; }

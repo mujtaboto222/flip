@@ -7,7 +7,7 @@ import { PAGE } from '../../shared/layout';
 import { addSwap, isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
-import { LABEL_NAMES } from '../../organizer';
+import { GROUP_NAMES, captionOf } from '../../organizer';
 import { listCases, type CaseRow } from '../lib/cases';
 import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
@@ -460,8 +460,8 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
             <label className="check"><input type="checkbox" checked={!stageHidden} onChange={() => toggleStage(s.id)} /><span>{s.name} <span className="faint small">({s.photos.length})</span></span></label>
             {!stageHidden && s.photos.length > 0 && <div className="mini-grid">
               {s.photos.map(p => (
-                <button key={p.assetId} className={`mini${hidden.has(p.assetId) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, p.assetId)} aria-pressed={!hidden.has(p.assetId)} title={`${LABEL_NAMES[p.label] ?? 'Photo'}: ${hidden.has(p.assetId) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
-                  <Thumb uid={uid} assetId={p.assetId} alt={LABEL_NAMES[p.label] ?? 'Photo'} />
+                <button key={p.assetId} className={`mini${hidden.has(p.assetId) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, p.assetId)} aria-pressed={!hidden.has(p.assetId)} title={`${GROUP_NAMES[p.group] ?? 'Photo'}: ${hidden.has(p.assetId) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
+                  <Thumb uid={uid} assetId={p.assetId} alt={GROUP_NAMES[p.group] ?? 'Photo'} />
                 </button>
               ))}
             </div>}
@@ -488,7 +488,7 @@ function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change 
       <div className="field"><span>Accent colour</span>
         <div className="row">{ACCENTS.map(a => <button key={a} className={`swatch${d.accent === a ? ' on' : ''}`} style={{ background: a }} aria-label={`Accent ${a}`} aria-pressed={d.accent === a} onClick={() => change(x => ({ ...x, design: { ...x.design, accent: a } }))} />)}</div>
       </div>
-      <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (view names)</span></label>
+      <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
     </div>
   );
 }
@@ -561,7 +561,12 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
   }
   return (
     <div className="pv-page" style={style}>
-      <p className="pv-stage" style={{ left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
+      {page.heading && page.pair !== 'after' && (
+        <div className="pv-head" style={{ left: PAGE.marginX * SCALE, top: 30 * SCALE, right: (PAGE.marginX + 220) * SCALE }}>
+          <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{c?.resolved.text.title || 'Untitled case'}</h5>
+        </div>
+      )}
+      <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: 62 * SCALE } : { left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
       {page.cells.map((cell, k) => {
         const master = cell.assetId ? c?.resolved.stages.flatMap(st => st.photos).find(ph => ph.assetId === cell.assetId)?.masterAssetId : undefined;
         const on = !!master && picked?.master === master;
@@ -570,8 +575,8 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick }: { uid
         <div key={k} className={`pv-cell${master ? ' movable' : ''}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
           {...(master && c ? { role: 'button', tabIndex: 0, 'aria-pressed': on, title: on ? 'Click another photo of this case to swap' : 'Click to move this photo',
             onClick: () => onPick(c.caseId, master), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(c.caseId, master); } } } : {})}>
-          {cell.assetId ? <Thumb uid={uid} assetId={cell.assetId} alt={LABEL_NAMES[cell.label] ?? ''} /> : null}
-          {draft.design.captions && <span className="pv-cap">{LABEL_NAMES[cell.label]}</span>}
+          {cell.assetId ? <Thumb uid={uid} assetId={cell.assetId} alt={captionOf(cell)} /> : null}
+          {draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
         );
       })}

@@ -42,10 +42,10 @@ export const SPECIALTY_TEMPLATES: Record<string, Template> = {
 };
 export const templateFor = (specialty: string) => SPECIALTY_TEMPLATES[specialty] ?? BASE_TEMPLATE;
 
-export interface Cell { assetId: string | null; label: string; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop'] }
+export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop'] }
 export type Page =
   | { kind: 'case-intro'; caseIndex: number }
-  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after' };
+  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true };
 
 type Item = { assetId: string | null; label: string; group: CasePhoto['group']; aspect: number; crop?: ResolvedPhoto['crop'] };
 
@@ -120,7 +120,7 @@ function place(rows: Item[][]): Cell[] {
     let x = BOX.x + (BOX.w - width) / 2;
     for (const it of row) {
       const w = it.aspect * h;
-      cells.push({ assetId: it.assetId, label: it.label, x: r2(x), y: r2(y), w: r2(w), h: r2(h), ...(it.crop ? { crop: it.crop } : {}) });
+      cells.push({ assetId: it.assetId, label: it.label, group: it.group, x: r2(x), y: r2(y), w: r2(w), h: r2(h), ...(it.crop ? { crop: it.crop } : {}) });
       x += w + PAGE.gap;
     }
     y += h + PAGE.gap;
@@ -139,7 +139,7 @@ const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p
  */
 export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): Page[] {
   const t = templateFor(specialty);
-  const pages: Page[] = [{ kind: 'case-intro', caseIndex }];
+  const pages: Page[] = [];
   const stages = c.stages.filter(s => s.photos.length);
   const first = stages[0], last = stages[stages.length - 1];
 
@@ -150,6 +150,17 @@ export function layoutCase(c: ResolvedCase, specialty: string, caseIndex = 0): P
   } else {
     for (const s of stages) pages.push(...stagePages(t, s, caseIndex));
   }
+  // The case title heads its first photo page (both pages of a Before/After pair, so they stay alike).
+  const firstPhotos = pages[0];
+  if (firstPhotos?.kind === 'photos') {
+    firstPhotos.heading = true;
+    const facing = pages[1];
+    if (firstPhotos.pair === 'before' && facing?.kind === 'photos' && facing.pair === 'after') facing.heading = true;
+  }
+  // The case's text gets its own page after the photos; a case without photos starts with it.
+  const hasText = (['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const).some(k => c.text[k]?.trim());
+  if (!pages.length) pages.push({ kind: 'case-intro', caseIndex });
+  else if (hasText) pages.push({ kind: 'case-intro', caseIndex });
   return applySwaps(pages, c);
 }
 
@@ -181,9 +192,11 @@ function applySwaps(pages: Page[], c: ResolvedCase): Page[] {
 }
 
 function swapContent(x: Cell, y: Cell) {
-  const a = { assetId: x.assetId, label: x.label, crop: x.crop }, b = { assetId: y.assetId, label: y.label, crop: y.crop };
+  const a = { assetId: x.assetId, label: x.label, group: x.group, crop: x.crop }, b = { assetId: y.assetId, label: y.label, group: y.group, crop: y.crop };
   Object.assign(x, b); Object.assign(y, a);
   if (!x.crop) delete x.crop;
+  if (!x.group) delete x.group;
+  if (!y.group) delete y.group;
   if (!y.crop) delete y.crop;
 }
 
@@ -212,7 +225,7 @@ function pairedPages(t: Template, first: Stage, last: Stage, caseIndex: number):
       kind: 'photos', caseIndex, stageId: stage.id, title: stage.name, part: i + 1, parts: geometry.length, pair,
       cells: cells.map(({ crop: _slotCrop, assetId: key, ...g }) => {
         const p = photos.get(key!);
-        return { ...g, assetId: p?.assetId ?? null, ...(p?.crop ? { crop: p.crop } : {}) };
+        return { ...g, assetId: p?.assetId ?? null, ...(p ? { group: p.group } : {}), ...(p?.crop ? { crop: p.crop } : {}) };
       }),
     });
     out.push(side(first, a, 'before'), side(last, b, 'after'));

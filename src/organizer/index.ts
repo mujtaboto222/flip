@@ -1,7 +1,7 @@
 // Sort photos into views (frontal smile, OPG, …) on this device. If the model is missing or fails,
 // callers get an error and the Case Builder falls back to manual sorting; nothing is guessed.
 import { pickTurn, type Decision } from './model';
-export { LABEL_GROUP, LABEL_NAMES, OTHER, type Decision, type Group } from './model';
+export { GROUP_NAMES, captionOf, LABEL_GROUP, LABEL_NAMES, OTHER, type Decision, type Group } from './model';
 
 let worker: Worker | null = null, seq = 0;
 const pending = new Map<number, { resolve: (d: Decision[]) => void; reject: (e: Error) => void }>();

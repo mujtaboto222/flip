@@ -27,6 +27,11 @@ export const LABEL_GROUP: Record<string, Group> = {
   'lateral-ceph': 'x-ray', 'opg': 'x-ray',
 };
 
+/** The only photo types the dentist sees. */
+export const GROUP_NAMES: Record<string, string> = { 'extra-oral': 'Extra-oral', 'intra-oral': 'Intra-oral', 'x-ray': 'Radiograph' };
+/** Caption for a placed photo: its type, never the organizer's detailed view. */
+export const captionOf = (c: { label: string; group?: string }) => GROUP_NAMES[c.group ?? LABEL_GROUP[c.label] ?? ''] ?? '';
+
 export const LABEL_NAMES: Record<string, string> = {
   'frontal-smile': 'Frontal smile', 'frontal-rest': 'Frontal at rest', 'profile': 'Profile',
   'upper-occlusal': 'Upper occlusal', 'lower-occlusal': 'Lower occlusal', 'lateral-right': 'Right buccal',

@@ -2,7 +2,7 @@
 // Every value from the manifest is escaped; links are re-checked; photos start empty and are filled
 // with decrypted blob: URLs only when their page comes near.
 // Positions use container query units: a page is 1000 layout units wide = 100cqw.
-import { LABEL_NAMES } from '../organizer/model';
+import { captionOf } from '../organizer/model';
 import type { BookPage } from '../shared/book';
 import { LIST_SECTIONS } from '../shared/profile';
 import { safeUrl } from '../shared/profile';
@@ -38,7 +38,7 @@ export interface RenderContext { m: Manifest; caseStarts: number[]; watermark: s
 /** Index of each case's first page, for the contents page and the TOC. */
 export const caseStarts = (pages: BookPage[]) => {
   const starts: number[] = [];
-  pages.forEach((p, i) => { if (p.kind === 'case-intro') starts[p.caseIndex] = i; });
+  pages.forEach((p, i) => { if ((p.kind === 'case-intro' || p.kind === 'photos') && starts[p.caseIndex] === undefined) starts[p.caseIndex] = i; });
   return starts;
 };
 
@@ -78,7 +78,7 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   // Photo page: cells keep the layout engine's geometry exactly.
   const cells = page.cells.map((c, slot) => {
     const box = `left:${u(c.x)};top:${u(c.y)};width:${u(c.w)};height:${u(c.h)}`;
-    const name = LABEL_NAMES[c.label] ?? '';
+    const name = captionOf(c);
     const crop = c.crop ? ` data-crop="${[c.crop.x, c.crop.y, c.crop.w, c.crop.h].map(n => +n.toFixed(4)).join(',')}"` : '';
     const img = c.assetId && m.assets[c.assetId] ? `<img data-asset="${esc(c.assetId)}"${crop} alt="${esc(name)}" draggable="false">` : '';
     const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
@@ -86,5 +86,11 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   }).join('');
   const title = `${esc(page.title)}${page.parts > 1 ? ` <span class="part">${page.part}/${page.parts}</span>` : ''}`;
   const pair = page.pair ? ` data-pair="${page.pair}"` : '';
-  return { html: `<div class="pg photos"${pair}><p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>${cells}${foot}</div>`, hard: false };
+  // First page of a case: the case title on the left of the top band, the stage name on the right.
+  const c = m.cases[page.caseIndex];
+  const head = page.heading
+    ? (page.pair !== 'after' ? `<div class="case-head" style="left:${u(PAGE.marginX)};top:${u(30)};right:${u(PAGE.marginX + 220)}"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2></div>` : '')
+      + `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(62)}">${title}</p>`
+    : `<p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>`;
+  return { html: `<div class="pg photos"${pair}>${head}${cells}${foot}</div>`, hard: false };
 }

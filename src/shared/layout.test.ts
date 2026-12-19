@@ -50,7 +50,8 @@ describe.each(SPECIALTIES)('%s layout', specialty => {
         expect(Math.abs(c.w / c.h - src.w / src.h) / (src.w / src.h)).toBeLessThan(0.01);
       }
     }
-    expect(pages[0]).toEqual({ kind: 'case-intro', caseIndex: 0 });
+    expect(pages[0]).toMatchObject({ kind: 'photos', heading: true });
+    expect(pages.some(p => p.kind === 'case-intro')).toBe(false);   // no case text: no text page
   });
 });
 

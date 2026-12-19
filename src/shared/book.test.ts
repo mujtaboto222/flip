@@ -19,9 +19,9 @@ describe('book composition', () => {
     expect(pages.length % 2).toBe(0);
     pages.forEach((p, i) => {
       if (p.kind === 'photos' && p.pair === 'before') { expect(i % 2).toBe(1); expect(pages[i + 1]).toMatchObject({ kind: 'photos', pair: 'after' }); }
-      if (p.kind === 'case-intro' && i > 1) expect(pages[i - 1]!.kind === 'blank' || i % 2 === 0).toBe(true);
+      if (p.kind === 'photos' && p.heading && p.pair !== 'after') expect(i % 2).toBe(1);   // each case opens on a left page
     });
-    expect(pages.filter(p => p.kind === 'case-intro')).toHaveLength(n);
+    expect(pages.filter(p => p.kind === 'photos' && p.heading && p.pair !== 'after')).toHaveLength(n);
   });
   it('disabled sections and a disabled Cases section are left out', () => {
     const d = newDraft('professional', 'Profile');

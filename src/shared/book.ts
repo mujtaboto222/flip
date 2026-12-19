@@ -24,14 +24,12 @@ export function composeBook(draft: PortfolioDraft, cases: BookCase[]): BookPage[
   for (const s of sections) {
     if (s.kind !== 'cases') { pages.push({ kind: 'section', section: s }); continue; }
     cases.forEach((c, i) => {
-      for (const p of layoutCase(c.resolved, c.specialty, i)) {
-        if (p.kind === 'case-intro' && isLeft() && pages[pages.length - 1]?.kind !== 'cover') {
-          // Start each case on a fresh spread so it never shares one with the previous case.
-          pages.push({ kind: 'blank' });
-        }
+      layoutCase(c.resolved, c.specialty, i).forEach((p, k) => {
+        // Each case starts on a left page, a fresh spread of its own, with its title on that page.
+        if (k === 0 && !isLeft()) pages.push({ kind: 'blank' });
         if (p.kind === 'photos' && p.pair === 'before' && !isLeft()) pages.push({ kind: 'blank' });
         pages.push(p);
-      }
+      });
     });
   }
   if (pages.length % 2 === 0) pages.push({ kind: 'blank' });   // back cover on a left page; even page count
