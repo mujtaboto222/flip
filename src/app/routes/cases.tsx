@@ -6,15 +6,11 @@ import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseCon
 import { LABEL_GROUP, LABEL_NAMES, OTHER, classifyPhoto } from '../../organizer';
 import { addPhoto, createCase, deleteCase, imageUrl, listCases, loadCase, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
+import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const LABEL_ORDER = [...Object.keys(LABEL_GROUP), OTHER];
-const fnMessage = (e: unknown, fallback: string) => {
-  const err = e as { code?: string; message?: string };
-  // Messages from our own Functions are written for users; anything else gets the fallback.
-  return err.code?.startsWith('functions/') && err.code !== 'functions/internal' && err.message ? err.message : fallback;
-};
 
 export function Thumb({ uid, assetId, alt }: { uid: string; assetId: string; alt: string }) {
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);

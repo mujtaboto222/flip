@@ -1,0 +1,377 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../shared/firebase';
+import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
+import { composeBook, type BookCase, type BookPage } from '../../shared/book';
+import { PAGE } from '../../shared/layout';
+import { isOverridden, resetOverride, resolveCase, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
+import type { CaseContent } from '../../shared/cases';
+import { LABEL_NAMES } from '../../organizer';
+import { listCases, type CaseRow } from '../lib/cases';
+import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, saveDraft, type PortfolioRow } from '../lib/portfolios';
+import { navigate } from '../lib/router';
+import { fnMessage } from '../lib/errors';
+import type { Session } from '../lib/auth';
+import { Thumb } from './cases';
+
+type SignedIn = Extract<Session, { status: 'signed-in' }>;
+const TEXT_NAMES: Record<TextField, string> = { title: 'Title', summary: 'Case overview', diagnosis: 'Diagnosis', treatment: 'Treatment', duration: 'Duration', outcome: 'Outcome' };
+
+// ───────────────────────────── List ─────────────────────────────
+
+export function PortfolioList({ session }: { session: SignedIn }) {
+  const uid = session.user.uid;
+  const [rows, setRows] = useState<PortfolioRow[] | null>(null);
+  const [creating, setCreating] = useState(false), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
+  useEffect(() => { void reload(); }, [uid]);
+
+  const create = async () => {
+    setBusy(true); setError(null);
+    try { const { portfolioId } = await createPortfolio(type, title.trim() || PORTFOLIO_TYPES.find(t => t.id === type)!.name + ' portfolio'); navigate(`/app/portfolios/${portfolioId}`); }
+    catch (e) { setError(fnMessage(e, 'Could not create the portfolio.')); setBusy(false); }
+  };
+  const remove = async (id: string) => {
+    try { await deletePortfolio(id); setConfirmDelete(null); await reload(); } catch (e) { setError(fnMessage(e, 'Could not delete.')); setConfirmDelete(null); }
+  };
+
+  return (<>
+    <header className="page-head">
+      <div><p className="eyebrow">Flipbooks</p><h1>My Portfolios</h1></div>
+      <div className="spacer" />
+      {!creating && <button className="btn primary" onClick={() => setCreating(true)}>New portfolio</button>}
+    </header>
+    {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
+    {creating && (
+      <div className="card stack" style={{ marginBottom: 28 }}>
+        <h3>New portfolio</h3>
+        <div className="type-grid" role="radiogroup" aria-label="Portfolio type">
+          {PORTFOLIO_TYPES.map(t => (
+            <button key={t.id} role="radio" aria-checked={type === t.id} className={`type-card${type === t.id ? ' on' : ''}`} onClick={() => setType(t.id)}>
+              <strong>{t.name}</strong><span className="small muted">{t.about}</span>
+            </button>
+          ))}
+        </div>
+        <label className="field" style={{ maxWidth: 420 }}><span>Title</span><input className="input" maxLength={L.title} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Orthodontic cases 2026" /></label>
+        <div className="row"><button className="btn primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create'}</button><button className="btn ghost" onClick={() => setCreating(false)}>Cancel</button></div>
+      </div>
+    )}
+    {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 && !creating ? (
+      <div className="empty"><h3>No portfolios yet</h3><p className="small" style={{ marginTop: 8 }}>Choose Clinical, Professional or Flexible. Your profile and cases fill it in; you choose what to show.</p></div>
+    ) : (
+      <div className="case-grid">
+        {rows.map(r => (
+          <article key={r.id} className="case-card">
+            <a href={`/app/portfolios/${r.id}`} onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${r.id}`); }}>
+              <div className="cover book-mini"><span>{r.title || 'Untitled'}</span></div>
+              <h3>{r.title || 'Untitled portfolio'}</h3>
+              <p className="small muted">{[PORTFOLIO_TYPES.find(t => t.id === r.type)?.name, `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
+            </a>
+            <div className="row small">
+              {confirmDelete === r.id
+                ? <><span className="muted">Delete?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></>
+                : <button className="btn ghost" onClick={() => setConfirmDelete(r.id)}>Delete…</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+    )}
+  </>);
+}
+
+// ───────────────────────────── Builder ─────────────────────────────
+
+type Library = Map<string, { row: CaseRow; content: CaseContent }>;
+
+export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; portfolioId: string }) {
+  const uid = session.user.uid;
+  const [base, setBase] = useState<{ row: PortfolioRow; pdk: CryptoKey } | null>(null);
+  const [draft, setDraft] = useState<PortfolioDraft | null>(null);
+  const [library, setLibrary] = useState<Library | null>(null);
+  const [profile, setProfile] = useState<Profile>(emptyProfile());
+  const [tab, setTab] = useState<'content' | 'cases' | 'design'>('content');
+  const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const pending = useRef<PortfolioDraft | null>(null), timer = useRef<number | null>(null), saving = useRef(Promise.resolve());
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([loadPortfolio(portfolioId), listCases(uid), getDoc(doc(db, 'profiles', uid)).then(s => cleanProfile(s.data() ?? {})).catch(() => emptyProfile())])
+      .then(([p, cases, prof]) => {
+        if (!live) return;
+        setBase({ row: p.row, pdk: p.pdk }); setDraft(p.draft); setProfile(prof);
+        setLibrary(new Map(cases.filter(c => c.content).map(c => [c.row.id, { row: c.row, content: c.content! }])));
+      }, e => live && setLoadError((e as Error).message === 'not-found' ? 'This portfolio does not exist or was deleted.' : 'This portfolio could not be opened.'));
+    return () => { live = false; };
+  }, [portfolioId, uid]);
+
+  // Autosave: encrypted draft, 1.2 s after the last change; one save at a time.
+  const flush = () => {
+    if (!pending.current || !base) return;
+    const d = pending.current; pending.current = null;
+    setSaveState('saving');
+    saving.current = saving.current.then(() => saveDraft(portfolioId, base.pdk, base.row.type, d))
+      .then(() => setSaveState(pending.current ? 'pending' : 'saved'), () => { pending.current ??= d; setSaveState('error'); });
+  };
+  const change = (f: (d: PortfolioDraft) => PortfolioDraft) => setDraft(d => {
+    if (!d) return d;
+    const next = f(d);
+    pending.current = next; setSaveState('pending');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, 1200);
+    return next;
+  });
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => { if (pending.current || saveState === 'saving') e.preventDefault(); };
+    addEventListener('beforeunload', h);
+    return () => { removeEventListener('beforeunload', h); if (timer.current) { clearTimeout(timer.current); flush(); } };
+  }, [saveState, base]);
+
+  const bookCases: BookCase[] = useMemo(() => !draft || !library ? [] : draft.cases.flatMap(pc => {
+    const m = library.get(pc.caseId);
+    return m ? [{ caseId: pc.caseId, specialty: m.row.specialty, resolved: resolveCase(m.content, pc.override) }] : [];
+  }), [draft, library]);
+  const pages = useMemo(() => draft ? composeBook(draft, bookCases) : [], [draft, bookCases]);
+
+  if (loadError) return (<><header className="page-head"><h1>Portfolio</h1></header><p className="notice error">{loadError}</p></>);
+  if (!draft || !base || !library) return <p className="muted">Decrypting portfolio…</p>;
+  const missing = draft.cases.filter(c => !library.has(c.caseId)).length;
+
+  return (<>
+    <header className="page-head">
+      <div style={{ flex: 1 }}>
+        <p className="eyebrow"><a href="/app/portfolios" onClick={e => { e.preventDefault(); navigate('/app/portfolios'); }}>← My Portfolios</a> · {PORTFOLIO_TYPES.find(t => t.id === base.row.type)?.name}</p>
+        <input className="title-input" maxLength={L.title} value={draft.title} placeholder="Untitled portfolio" onChange={e => change(d => ({ ...d, title: e.target.value }))} aria-label="Portfolio title" />
+      </div>
+      <span className="small muted" role="status">{saveState === 'saved' ? 'Saved, encrypted' : saveState === 'saving' ? 'Saving…' : saveState === 'pending' ? 'Editing…' : 'Not saved: check your connection'}</span>
+      <button className="btn" disabled title="Publishing arrives in Phase 5">Publish</button>
+    </header>
+    {missing > 0 && <p className="notice" style={{ marginBottom: 16 }}>{missing} case{missing === 1 ? ' was' : 's were'} deleted from your library and no longer appear here.</p>}
+    <div className="pf-builder">
+      <aside className="pf-panel">
+        <div className="tabs" role="tablist">
+          {(['content', 'cases', 'design'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : 'Design'}</button>)}
+        </div>
+        {tab === 'content' && <ContentPanel draft={draft} change={change} />}
+        {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
+        {tab === 'design' && <DesignPanel draft={draft} change={change} />}
+      </aside>
+      <section className="pf-preview" aria-label="Preview">
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. The page-turning viewer arrives with publishing.</p>
+        <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library} />
+      </section>
+    </div>
+  </>);
+}
+
+type Change = (f: (d: PortfolioDraft) => PortfolioDraft) => void;
+
+function ContentPanel({ draft, change }: { draft: PortfolioDraft; change: Change }) {
+  const setSection = (id: string, f: (s: Section) => Section) => change(d => ({ ...d, sections: d.sections.map(s => s.id === id ? f(s) : s) }));
+  const move = (i: number, dir: -1 | 1) => change(d => { const s = [...d.sections], j = i + dir; if (j < 0 || j >= s.length) return d; [s[i], s[j]] = [s[j]!, s[i]!]; return { ...d, sections: s }; });
+  return (
+    <div className="stack">
+      <label className="field"><span>Subtitle</span><input className="input" maxLength={L.subtitle} value={draft.subtitle} onChange={e => change(d => ({ ...d, subtitle: e.target.value }))} placeholder="e.g. Selected orthodontic cases" /></label>
+      <p className="small muted">Sections use your <a href="/app/profile" onClick={e => { e.preventDefault(); navigate('/app/profile'); }}>Professional Profile</a>. Untick to leave a section out of this portfolio.</p>
+      <ul className="section-list">
+        {draft.sections.map((s, i) => (
+          <li key={s.id} className={s.enabled ? '' : 'off'}>
+            <div className="row">
+              <label className="check"><input type="checkbox" checked={s.enabled} onChange={e => setSection(s.id, x => ({ ...x, enabled: e.target.checked }))} /><span>{s.title || SECTION_NAMES[s.kind]}</span></label>
+              <div className="spacer" />
+              <button className="btn ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+              <button className="btn ghost" disabled={i === draft.sections.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+              {s.kind === 'text' && <button className="btn ghost" onClick={() => change(d => ({ ...d, sections: d.sections.filter(x => x.id !== s.id) }))} aria-label="Remove page">✕</button>}
+            </div>
+            {s.kind === 'text' && s.enabled && (<div className="stack" style={{ marginTop: 8 }}>
+              <input className="input" maxLength={L.sectionTitle} value={s.title ?? ''} placeholder="Page title" onChange={e => setSection(s.id, x => ({ ...x, title: e.target.value }))} />
+              <textarea className="input" rows={4} maxLength={L.body} value={s.body ?? ''} placeholder="Text" onChange={e => setSection(s.id, x => ({ ...x, body: e.target.value }))} />
+            </div>)}
+          </li>
+        ))}
+      </ul>
+      {draft.sections.length < L.sections && <div><button className="btn" onClick={() => change(d => ({ ...d, sections: [...d.sections, { id: crypto.randomUUID().slice(0, 10), kind: 'text', enabled: true, title: '', body: '' }] }))}>Add text page</button></div>}
+    </div>
+  );
+}
+
+function CasesPanel({ uid, draft, library, change }: { uid: string; draft: PortfolioDraft; library: Library; change: Change }) {
+  const [picking, setPicking] = useState(false), [open, setOpen] = useState<string | null>(null);
+  const included = new Set(draft.cases.map(c => c.caseId));
+  const available = [...library.entries()].filter(([id]) => !included.has(id));
+  const setOverride = (caseId: string, f: (o: CaseOverride) => CaseOverride) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === caseId ? { ...c, override: f(c.override) } : c) }));
+  const move = (i: number, dir: -1 | 1) => change(d => { const c = [...d.cases], j = i + dir; if (j < 0 || j >= c.length) return d; [c[i], c[j]] = [c[j]!, c[i]!]; return { ...d, cases: c }; });
+  const casesOn = draft.sections.some(s => s.kind === 'cases' && s.enabled);
+  return (
+    <div className="stack">
+      {!casesOn && <p className="notice small">The Cases section is switched off in Content, so these cases are not shown.</p>}
+      {draft.cases.length === 0 && <p className="small muted">No cases yet. Add cases from your library; changes you make here apply to this portfolio only.</p>}
+      <ul className="section-list">
+        {draft.cases.map((pc, i) => {
+          const m = library.get(pc.caseId);
+          if (!m) return null;
+          const r = resolveCase(m.content, pc.override);
+          return (
+            <li key={pc.caseId}>
+              <div className="row">
+                <button className="link-btn" onClick={() => setOpen(open === pc.caseId ? null : pc.caseId)} aria-expanded={open === pc.caseId}>{r.text.title || 'Untitled case'}</button>
+                {isOverridden(pc.override) && <span className="pill">Edited here</span>}
+                <div className="spacer" />
+                <button className="btn ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+                <button className="btn ghost" disabled={i === draft.cases.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+                <button className="btn ghost" onClick={() => change(d => ({ ...d, cases: d.cases.filter(c => c.caseId !== pc.caseId) }))} aria-label="Remove from portfolio">✕</button>
+              </div>
+              {r.notices.map(n => <p key={n} className="small notice" style={{ marginTop: 6 }}>{n}</p>)}
+              {open === pc.caseId && <OverrideEditor uid={uid} master={m.content} override={pc.override} set={f => setOverride(pc.caseId, f)} />}
+            </li>
+          );
+        })}
+      </ul>
+      {!picking ? <div><button className="btn" disabled={!available.length} onClick={() => setPicking(true)}>{available.length ? 'Add cases' : 'All cases added'}</button></div> : (
+        <div className="card stack">
+          <p className="small muted">Choose cases from your library.</p>
+          <ul className="pick-list">
+            {available.map(([id, c]) => (
+              <li key={id}><button onClick={() => change(d => ({ ...d, cases: [...d.cases, { caseId: id, override: {} }] }))}>
+                <span>{c.content.title || 'Untitled case'}</span><span className="small faint">{c.row.specialty}</span><span className="small">Add</span>
+              </button></li>
+            ))}
+          </ul>
+          <div><button className="btn ghost" onClick={() => setPicking(false)}>Done</button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OverrideEditor({ uid, master, override, set }: { uid: string; master: CaseContent; override: CaseOverride; set: (f: (o: CaseOverride) => CaseOverride) => void }) {
+  const textField = (f: TextField) => {
+    const overridden = override.text?.[f] !== undefined;
+    return (
+      <label className="field" key={f}><span>{TEXT_NAMES[f]}{overridden ? <> · <button className="link-btn small" onClick={e => { e.preventDefault(); set(o => resetOverride(o, { field: f })); }}>Reset to original</button></> : <em className="faint"> · from the case</em>}</span>
+        {f === 'title' || f === 'duration'
+          ? <input className="input" value={override.text?.[f] ?? master[f]} onChange={e => set(o => ({ ...o, text: { ...o.text, [f]: e.target.value } }))} />
+          : <textarea className="input" rows={2} value={override.text?.[f] ?? master[f]} onChange={e => set(o => ({ ...o, text: { ...o.text, [f]: e.target.value } }))} />}
+      </label>
+    );
+  };
+  const toggleHidden = (stageId: string, assetId: string) => set(o => {
+    const st = o.stages?.[stageId] ?? {}, hidden = new Set(st.hidden ?? []);
+    if (hidden.has(assetId)) hidden.delete(assetId); else hidden.add(assetId);
+    return { ...o, stages: { ...o.stages, [stageId]: { ...st, hidden: [...hidden] } } };
+  });
+  const toggleStage = (stageId: string) => set(o => {
+    const h = new Set(o.hiddenStages ?? []);
+    if (h.has(stageId)) h.delete(stageId); else h.add(stageId);
+    return { ...o, hiddenStages: [...h] };
+  });
+  return (
+    <div className="stack override">
+      {TEXT_FIELDS.map(textField)}
+      {master.stages.map(s => {
+        const stageHidden = override.hiddenStages?.includes(s.id);
+        const hidden = new Set(override.stages?.[s.id]?.hidden ?? []);
+        return (
+          <div key={s.id} className="stack" style={{ gap: 6 }}>
+            <label className="check"><input type="checkbox" checked={!stageHidden} onChange={() => toggleStage(s.id)} /><span>{s.name} <span className="faint small">({s.photos.length})</span></span></label>
+            {!stageHidden && s.photos.length > 0 && <div className="mini-grid">
+              {s.photos.map(p => (
+                <button key={p.assetId} className={`mini${hidden.has(p.assetId) ? ' hidden' : ''}`} onClick={() => toggleHidden(s.id, p.assetId)} aria-pressed={!hidden.has(p.assetId)} title={`${LABEL_NAMES[p.label] ?? 'Photo'}: ${hidden.has(p.assetId) ? 'hidden here (click to show)' : 'shown (click to hide here)'}`}>
+                  <Thumb uid={uid} assetId={p.assetId} alt={LABEL_NAMES[p.label] ?? 'Photo'} />
+                </button>
+              ))}
+            </div>}
+          </div>
+        );
+      })}
+      {isOverridden(override) && <div><button className="btn" onClick={() => set(() => resetOverride(override, 'all'))}>Reset this case to original</button></div>}
+    </div>
+  );
+}
+
+function DesignPanel({ draft, change }: { draft: PortfolioDraft; change: Change }) {
+  const d = draft.design;
+  return (
+    <div className="stack">
+      <div className="field"><span>Cover</span>
+        <div className="type-grid three">
+          {([['linen', 'Linen'], ['noir', 'Noir'], ['plain', 'Plain']] as const).map(([id, name]) => (
+            <button key={id} className={`cover-swatch ${id}${d.cover === id ? ' on' : ''}`} aria-pressed={d.cover === id} onClick={() => change(x => ({ ...x, design: { ...x.design, cover: id } }))}><span>{name}</span></button>
+          ))}
+        </div>
+      </div>
+      <div className="field"><span>Accent colour</span>
+        <div className="row">{ACCENTS.map(a => <button key={a} className={`swatch${d.accent === a ? ' on' : ''}`} style={{ background: a }} aria-label={`Accent ${a}`} aria-pressed={d.accent === a} onClick={() => change(x => ({ ...x, design: { ...x.design, accent: a } }))} />)}</div>
+      </div>
+      <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (view names)</span></label>
+    </div>
+  );
+}
+
+// ───────────────────────────── Preview ─────────────────────────────
+
+const PREVIEW_W = 250, SCALE = PREVIEW_W / PAGE.w;
+
+function BookPreview({ uid, pages, draft, profile, cases, library }: { uid: string; pages: BookPage[]; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library }) {
+  const spreads: BookPage[][] = [[pages[0]!]];
+  for (let i = 1; i < pages.length; i += 2) spreads.push(pages.slice(i, i + 2));
+  return (
+    <div className="spreads" style={{ '--accent': draft.design.accent } as CSSProperties}>
+      {spreads.map((s, i) => (
+        <div key={i} className={`spread${i === 0 ? ' first' : ''}`}>
+          {s.map((p, j) => <PreviewPage key={j} uid={uid} page={p} draft={draft} profile={profile} cases={cases} library={library} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PreviewPage({ uid, page, draft, profile, cases }: { uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; library: Library }) {
+  const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
+  if (page.kind === 'cover' || page.kind === 'back') {
+    return (
+      <div className={`pv-page cover-${draft.design.cover}`} style={style}>
+        {page.kind === 'cover' ? <div className="pv-cover"><p className="pv-eyebrow">{profile.title || profile.specialty}</p><h4>{draft.title || 'Untitled portfolio'}</h4><p>{draft.subtitle}</p><p className="pv-name">{profile.fullName}</p></div>
+          : <div className="pv-cover back"><p className="pv-name">{profile.fullName}</p><p>{profile.email}</p></div>}
+      </div>
+    );
+  }
+  if (page.kind === 'blank') return <div className="pv-page" style={style} />;
+  if (page.kind === 'contents') return <div className="pv-page pv-text" style={style}><h5>Contents</h5><ol>{cases.map(c => <li key={c.caseId}>{c.resolved.text.title || 'Untitled case'}</li>)}</ol></div>;
+  if (page.kind === 'section') {
+    const s = page.section, title = s.title || SECTION_NAMES[s.kind];
+    const entries = s.kind in profile && Array.isArray(profile[s.kind as keyof Profile]) ? profile[s.kind as keyof Profile] as Profile['qualifications'] : null;
+    return (
+      <div className="pv-page pv-text" style={style}>
+        <h5>{title}</h5>
+        {s.kind === 'about' && <p>{profile.bio || <em className="faint">Add a biography in your Professional Profile.</em>}</p>}
+        {s.kind === 'contact' && <p>{[profile.email, profile.phone, profile.website].filter(Boolean).join(' · ') || <em className="faint">Add contact details in your Professional Profile.</em>}</p>}
+        {s.kind === 'text' && <p>{s.body}</p>}
+        {entries && (entries.length ? <ul>{entries.slice(0, 8).map(e => <li key={e.id}><strong>{e.title}</strong> {e.org}</li>)}</ul> : <p><em className="faint">Nothing in this section of your profile yet.</em></p>)}
+      </div>
+    );
+  }
+  const c = cases[page.caseIndex];
+  if (page.kind === 'case-intro') {
+    const t = c?.resolved.text;
+    return (
+      <div className="pv-page pv-text" style={style}>
+        <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{t?.title || 'Untitled case'}</h5>
+        {t && (['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const).filter(k => t[k]).map(k => <p key={k}><strong>{TEXT_NAMES[k]}.</strong> {t[k]}</p>)}
+      </div>
+    );
+  }
+  return (
+    <div className="pv-page" style={style}>
+      <p className="pv-stage" style={{ left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>
+      {page.cells.map((cell, k) => (
+        <div key={k} className="pv-cell" style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}>
+          {cell.assetId ? <Thumb uid={uid} assetId={cell.assetId} alt={LABEL_NAMES[cell.label] ?? ''} /> : null}
+          {draft.design.captions && <span className="pv-cap">{LABEL_NAMES[cell.label]}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}

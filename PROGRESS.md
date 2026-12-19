@@ -35,6 +35,7 @@ Default plan limits (placeholders for the owner to confirm in Phase 6): Free 1 p
 Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review before any "zero-knowledge" wording; final brand, domain, prices.
 
 ## Log
+- 2026-12-19: 4.3/4.4 Portfolio Builder + encrypted autosave; book composer keeps Before/After on one spread. Browser walkthrough passes. Tests: 287 unit + 29 emulator. Phase 5 (publish, viewer, sharing) next; needs the flipbook files from the PC (smile-preview) or a fresh viewer.
 - 2026-12-19: 4.1 layout engine (208 tests). Full orthodontic record (10 views) fits one page; Before/After aligned.
 - 2026-12-19: 3.9 override model with 24 tests (70 unit tests total).
 - 2026-12-19: 3.6 Case Builder + 3.7 Case Library. Browser walkthrough (create, upload 2 photos, relabel, move stage, consent save, text-only save, reload/decrypt, library search, delete) passes; also with a stand-in model in /models. Tests: 46 unit + 29 emulator.

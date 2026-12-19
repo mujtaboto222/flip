@@ -37,8 +37,8 @@ Dependencies by task id. A task is done only when its acceptance criteria pass.
 ## Phase 4: Portfolio creation
 - [x] 4.1 Layout engine (rule-based, no distortion, auto pages, BA alignment). P0. AC: snapshot tests for 1–20 images per specialty. Done: src/shared/layout.ts. Justified rows that keep each photo's aspect ratio, rows by clinical view, page breaks with balanced pages (linear partition), aligned Before/After facing pages with empty slots for missing views. Per-specialty rules in one template system (also covers 4.2's layout part). 208 tests: invariants (placed once, in order, no overlap, inside margins, ≤1% aspect error, readable size) for 1–20 photos × 10 specialties, plus snapshots.
 - [ ] 4.2 Template library (10 specialties, shared layout system). P1.
-- [ ] 4.3 Portfolio Builder (sections, cases, order, design settings, live preview, autosave). P0.
-- [ ] 4.4 Draft encryption + autosave. P0.
+- [x] 4.3 Portfolio Builder (sections, cases, order, design settings, live preview, autosave). P0. Done: Clinical/Professional/Flexible types with default sections; sections toggle/reorder/custom text pages; add/reorder/remove cases; per-portfolio case edits (text, hide photos/stages, reset); cover/accent/captions; static spread preview from the shared book composer (src/shared/book.ts). The page-turning viewer comes with Phase 5.
+- [x] 4.4 Draft encryption + autosave. P0. Draft sealed with a per-portfolio key bound to its id; autosave 1.2 s after edits, one save at a time, unload warning while unsaved.
 
 ## Phase 5: Publication
 - [ ] 5.1 Publish function + immutable versions + atomic pointer. P0. **Opus** review. AC: failed publish keeps old version.
