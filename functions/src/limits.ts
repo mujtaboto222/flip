@@ -107,7 +107,7 @@ export const deleteCase = onCall(opts, async req => {
     tx.delete(ref);
     tx.set(db.doc(`usage/${uid}`), { cases: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
-  // Asset blobs are removed by the scheduled clean-up once nothing references them (ARCHITECTURE §4.2).
+  // Its photos are queued by onCaseWritten and removed by the daily clean-up once nothing uses them (gc.ts).
   return { ok: true };
 });
 

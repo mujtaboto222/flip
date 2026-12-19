@@ -51,6 +51,8 @@ export const registerAsset = onCall(opts, async req => {
     // create() fails if the id exists, so an asset cannot be re-registered with other sizes.
     tx.create(db.doc(`assets/${assetId}`), { ownerId: uid, variants, wrappedDEK: d.wrappedDEK, refCount: 0, createdAt: now });
     tx.set(usageRef, { storageBytes: FieldValue.increment(total), updatedAt: now }, { merge: true });
+    // Removed later by the clean-up (gc.ts) if no case ever comes to use it.
+    tx.set(db.doc(`gcQueue/${assetId}`), { ownerId: uid, at: now });
   }).catch(e => {
     if (e instanceof HttpsError) throw e;
     if ((e as { code?: number }).code === 6) throw new HttpsError('already-exists', 'This asset id is taken.');
