@@ -68,6 +68,11 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     return { html: `<div class="pg cover cover-${esc(m.design.cover)}">${inner}</div>`, hard: true };
   }
   if (page.kind === 'blank') return { html: `<div class="pg"></div>`, hard: false };
+  if (page.kind === 'sheet') {
+    const img = m.assets[page.assetId] ? `<img data-asset="${esc(page.assetId)}" alt="Page ${page.n}" draggable="false">` : '';
+    const wm = ctx.watermark && index === m.pages.length - 1 ? `<p class="wm sheet-wm">${esc(ctx.watermark)}</p>` : '';
+    return { html: `<div class="pg sheet">${img}${wm}</div>`, hard: index === 0 || index === m.pages.length - 1 };
+  }
   if (page.kind === 'contents') {
     const items = m.cases.map((c, i) => `<li><a href="#" data-goto="${ctx.caseStarts[i] ?? 0}"><span>${esc(c.title || 'Untitled case')}</span><span class="pn">${ctx.caseStarts[i] ?? ''}</span></a></li>`).join('');
     return { html: `<div class="pg text"><h2>Contents</h2><ol class="toc">${items}</ol>${foot}</div>`, hard: false };

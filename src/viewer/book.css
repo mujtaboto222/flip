@@ -97,3 +97,8 @@
 /* Font choice per book (Design > Font). Light is the default: Folio Display = Segoe UI Light. */
 .book[data-font="classic"] { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
 .book[data-font="bold"] :is(h1, h2, h3, h4, .stage) { font-weight: 600 !important; letter-spacing: -.01em; }
+
+/* A page of a book made from a PDF: the page image fitted on a white page. */
+.book .pg.sheet { background: #fff; display: grid; place-items: center; }
+.book .pg.sheet img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.book .pg.sheet .sheet-wm { position: absolute; bottom: 1.6cqw; right: 2cqw; margin: 0; font-size: 1.8cqw; color: var(--ink-3, #8a847d); background: rgba(255,255,255,.85); padding: .4cqw 1cqw; border-radius: 1cqw; }

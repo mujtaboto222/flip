@@ -37,6 +37,9 @@ export const onCaseWritten = onDocumentWritten({ document: 'cases/{caseId}', reg
 /** A new or withdrawn published version: the old version's photos may be unused now; its manifest is. */
 export const onPortfolioWritten = onDocumentWritten({ document: 'portfolios/{pid}', region: REGION }, async e => {
   const before = e.data?.before.data(), after = e.data?.after.data();
+  // Page images of a PDF book that were replaced or whose portfolio was deleted.
+  const sheetsGone = removedIds(before?.assetIds, after?.assetIds);
+  if (before?.ownerId && sheetsGone.length) await enqueue(String(before.ownerId), sheetsGone);
   const old = before?.activeVersion as string | null | undefined;
   if (!old || old === after?.activeVersion) return;
   const db = getFirestore(), pid = e.params.pid, owner = String(before!.ownerId);
@@ -46,11 +49,13 @@ export const onPortfolioWritten = onDocumentWritten({ document: 'portfolios/{pid
   if (path?.startsWith(`u/${owner}/m/${pid}/`)) await getStorage().bucket().file(path).delete({ ignoreNotFound: true }).catch(() => undefined);
 });
 
-/** Everything an owner still uses: photos in their cases and in their live published versions. */
+/** Everything an owner still uses: photos in their cases, page images of their PDF books, and photos in their live published versions. */
 async function inUse(db: Firestore, ownerId: string): Promise<Set<string>> {
   const used = new Set<string>();
   const cases = await db.collection('cases').where('ownerId', '==', ownerId).select('assetIds').get();
   cases.forEach(c => ((c.get('assetIds') as string[] | undefined) ?? []).forEach(id => used.add(id)));
+  const books = await db.collection('portfolios').where('ownerId', '==', ownerId).select('assetIds').get();
+  books.forEach(p => ((p.get('assetIds') as string[] | undefined) ?? []).forEach(id => used.add(id)));
   const live = await db.collection('portfolios').where('ownerId', '==', ownerId).where('status', '==', 'published').select('activeVersion').get();
   const versions = live.docs.map(p => p.get('activeVersion') as string | null).map((v, i) => v ? db.doc(`portfolios/${live.docs[i]!.id}/versions/${v}`) : null).filter(r => r !== null);
   if (versions.length) (await db.getAll(...versions)).forEach(v => ((v.get('assetIds') as string[] | undefined) ?? []).forEach(id => used.add(id)));

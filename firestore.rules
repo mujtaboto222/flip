@@ -63,7 +63,9 @@ service cloud.firestore {
     match /portfolios/{pid} {
       allow read: if ownsDoc();
       allow update: if ownsDoc() && verified() && notSuspended()
-        && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'encDraft', 'wrappedPDK', 'encShare', 'hasUnpublishedChanges', 'updatedAt'])
+        && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'assetIds', 'encDraft', 'wrappedPDK', 'encShare', 'hasUnpublishedChanges', 'updatedAt'])
+        // assetIds: page images of a book made from a PDF (kept from clean-up while the portfolio exists)
+        && (!('assetIds' in request.resource.data) || (request.resource.data.assetIds is list && request.resource.data.assetIds.size() <= 120))
         && request.resource.data.updatedAt == request.time;
 
       match /versions/{vid} {

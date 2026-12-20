@@ -28,11 +28,15 @@ export interface Design { cover: CoverStyle; accent: string; captions: boolean; 
 export const ACCENTS = ['#257de0', '#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
 export interface PortfolioCase { caseId: string; override: CaseOverride }
+/** One page of a book made from a PDF: an encrypted image of the page (sizes in pixels). */
+export interface Sheet { assetId: string; w: number; h: number }
+export const MAX_SHEETS = 120;
 export interface PortfolioDraft {
   v: 1;
   title: string;
   subtitle: string;
   sections: Section[];
+  sheets?: Sheet[];          // a book made from a PDF: these pages are the whole book
   cases: PortfolioCase[];
   design: Design;
 }
@@ -54,6 +58,13 @@ export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
 const KINDS = Object.keys(SECTION_NAMES) as SectionKind[];
 
+function cleanSheets(v: unknown): { sheets?: Sheet[] } {
+  if (!Array.isArray(v)) return {};
+  const sheets = v.filter(s => typeof s?.assetId === 'string' && /^[A-Za-z0-9]{20}$/.test(s.assetId) && s.w > 0 && s.h > 0)
+    .slice(0, MAX_SHEETS).map(s => ({ assetId: s.assetId as string, w: Math.round(Number(s.w)), h: Math.round(Number(s.h)) }));
+  return sheets.length ? { sheets } : {};
+}
+
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
   const sections = (Array.isArray(d.sections) ? d.sections : defaultSections(type)).slice(0, L.sections)
@@ -65,7 +76,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
     .slice(0, L.cases).map(c => ({ caseId: c.caseId, override: c.override && typeof c.override === 'object' ? c.override : {} }));
   const design = d.design ?? ({} as Partial<Design>);
   return {
-    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases,
+    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets),
     design: {
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],

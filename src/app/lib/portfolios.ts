@@ -59,7 +59,7 @@ export async function saveDraft(pid: string, pdk: CryptoKey, type: PortfolioType
   if (seen) opened.set(pid, { ...seen, draft });
   const encDraft = await sealDraft(pdk, pid, draft, type);
   await updateDoc(doc(db, 'portfolios', pid), {
-    encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
+    encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), assetIds: (draft.sheets ?? []).map(s => s.assetId), hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
   });
 }
 

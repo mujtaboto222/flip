@@ -34,8 +34,19 @@ export function PortfolioList({ session }: { session: SignedIn }) {
   const [rows, setRows] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
   const [creating, setCreating] = useState(false), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Map<string, PortfolioDraft>>(() => new Map());
+  const [importing, setImporting] = useState(false);
   const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
   useEffect(() => { void reload(); }, [uid]);
+  // Each book on the shelf shows its own design: drafts are decrypted here, on this computer.
+  useEffect(() => {
+    let live = true;
+    for (const r of rows ?? []) {
+      if (drafts.has(r.id)) continue;
+      void loadPortfolio(r.id).then(o => live && setDrafts(m => new Map(m).set(r.id, o.draft))).catch(() => {});
+    }
+    return () => { live = false; };
+  }, [rows]);
 
   const create = async () => {
     setBusy(true); setError(null);
@@ -50,8 +61,10 @@ export function PortfolioList({ session }: { session: SignedIn }) {
     <header className="page-head">
       <div><p className="eyebrow">Flipbooks</p><h1>My Portfolios</h1></div>
       <div className="spacer" />
-      {!creating && <button className="btn primary" onClick={() => setCreating(true)}>New portfolio</button>}
+      {!creating && !importing && <button className="btn" onClick={() => setImporting(true)}>Import a PDF</button>}
+      {!creating && !importing && <button className="btn primary" onClick={() => setCreating(true)}>New portfolio</button>}
     </header>
+    {importing && <PdfImport uid={uid} onCancel={() => setImporting(false)} />}
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {creating && (
       <div className="card stack" style={{ marginBottom: 28 }}>
@@ -70,22 +83,76 @@ export function PortfolioList({ session }: { session: SignedIn }) {
     {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 && !creating ? (
       <div className="empty"><h3>No portfolios yet</h3><p className="small" style={{ marginTop: 8 }}>Choose Clinical, Professional or Flexible. Your profile and cases fill it in; you choose what to show.</p></div>
     ) : (
-      <div className="case-grid">
-        {rows.map(r => (
-          <article key={r.id} className="case-card">
-            <a href={`/app/portfolios/${r.id}`} onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${r.id}`); }}>
-              <div className="cover book-mini"><span>{r.title || 'Untitled'}</span></div>
-              <h3>{r.title || 'Untitled portfolio'}</h3>
-              <p className="small muted">{[PORTFOLIO_TYPES.find(t => t.id === r.type)?.name, `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
-            </a>
-            {confirmDelete === r.id
-              ? <div className="row small confirm-delete"><span className="muted">Delete this portfolio?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
-              : <button className="card-x" onClick={() => setConfirmDelete(r.id)} aria-label="Delete this portfolio" title="Delete">×</button>}
-          </article>
-        ))}
+      <div className="shelf">
+        {rows.map((r, i) => {
+          const d = drafts.get(r.id);
+          return (
+            <article key={r.id} className="shelf-item">
+              <a href={`/app/portfolios/${r.id}`} className="shelf-link" onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${r.id}`); }} aria-label={`Open ${r.title || 'Untitled portfolio'}`}>
+                <ShelfBook uid={uid} title={r.title || 'Untitled'} draft={d} tilt={i % 3} />
+              </a>
+              <div className="shelf-label">
+                <h3>{r.title || 'Untitled portfolio'}</h3>
+                <p className="small muted">{[d?.sheets ? `From a PDF · ${d.sheets.length} pages` : `${PORTFOLIO_TYPES.find(t => t.id === r.type)?.name} · ${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
+                {confirmDelete === r.id
+                  ? <div className="row small confirm-delete"><span className="muted">Delete this portfolio?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
+                  : <button className="btn ghost small shelf-x" onClick={() => setConfirmDelete(r.id)}>Delete</button>}
+              </div>
+            </article>
+          );
+        })}
       </div>
     )}
   </>);
+}
+
+/** A portfolio as a book on the shelf: its cover (or the PDF's first page), spine in its colour, standing a little sideways. */
+function ShelfBook({ uid, title, draft, tilt }: { uid: string; title: string; draft: PortfolioDraft | undefined; tilt: number }) {
+  const d = draft?.design, accent = d?.accent ?? ACCENTS[0], first = draft?.sheets?.[0];
+  return (
+    <div className={`book3d tilt-${tilt}`} style={{ '--accent': accent } as CSSProperties} data-font={d?.font ?? 'light'}>
+      <div className="b-spine"><span>{title}</span></div>
+      <div className={`b-front cover-${d?.cover ?? 'plain'}${first ? ' sheet' : ''}`}>
+        {first ? <Thumb uid={uid} assetId={first.assetId} alt="" />
+          : <><span className="b-band" /><span className="b-title">{title}</span>{draft?.subtitle && <span className="b-sub">{draft.subtitle}</span>}</>}
+      </div>
+    </div>
+  );
+}
+
+function PdfImport({ uid, onCancel }: { uid: string; onCancel: () => void }) {
+  const [file, setFile] = useState<File | null>(null), [title, setTitle] = useState(''), [agree, setAgree] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null), [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    if (!file) return;
+    setError(null); setProgress({ done: 0, total: 0 });
+    try {
+      const { pdfToSheets } = await import('../lib/pdf-import');   // pdf.js loads only when needed
+      // The portfolio first, so plan limits are checked before any page is uploaded.
+      const { portfolioId } = await createPortfolio('flexible', (title.trim() || file.name.replace(/\.pdf$/i, '')).slice(0, L.title));
+      try {
+        const sheets = await pdfToSheets(uid, file, (done, total) => setProgress({ done, total }));
+        const { row, pdk, draft } = await loadPortfolio(portfolioId);
+        await saveDraft(portfolioId, pdk, row.type, { ...draft, sheets });
+      } catch (e) { await deletePortfolio(portfolioId).catch(() => {}); throw e; }   // uploaded pages are cleaned up later
+      navigate(`/app/portfolios/${portfolioId}`);
+    } catch (e) {
+      setProgress(null);
+      setError(e instanceof Error && e.message && !('code' in e) ? e.message : fnMessage(e, 'Could not make the book.'));
+    }
+  };
+  return (
+    <div className="card stack" style={{ marginBottom: 28 }}>
+      <h3>Make a flipbook from a PDF</h3>
+      <p className="small muted">Each page is turned into an image on this computer, encrypted, then uploaded, like your photos. The PDF itself is not uploaded. Up to 120 pages.</p>
+      <label className="field" style={{ maxWidth: 420 }}><span>PDF file</span><input type="file" accept="application/pdf,.pdf" disabled={!!progress} onChange={e => { const f = e.target.files?.[0] ?? null; setFile(f); if (f && !title) setTitle(f.name.replace(/\.pdf$/i, '')); }} /></label>
+      <label className="field" style={{ maxWidth: 420 }}><span>Title</span><input className="input" maxLength={L.title} value={title} disabled={!!progress} onChange={e => setTitle(e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={agree} disabled={!!progress} onChange={e => setAgree(e.target.checked)} /><span>I confirm that I have obtained all necessary patient consents, permissions, and rights to upload, store, display, and share this content for its intended purpose.</span></label>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {progress && <p className="small" role="status">{progress.total ? `Page ${progress.done} of ${progress.total} done…` : 'Opening the PDF…'}</p>}
+      <div className="row"><button className="btn primary" disabled={!file || !agree || !!progress} onClick={run}>{progress ? 'Making the book…' : 'Make the book'}</button><button className="btn ghost" disabled={!!progress} onClick={onCancel}>Cancel</button></div>
+    </div>
+  );
 }
 
 // ───────────────────────────── Builder ─────────────────────────────
@@ -176,9 +243,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     <div className="pf-builder">
       <aside className="pf-panel">
         <div className="tabs" role="tablist">
-          {(['content', 'cases', 'design', 'publish'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : t === 'design' ? 'Design' : 'Publish'}</button>)}
+          {(draft.sheets ? ['content', 'design', 'publish'] as const : ['content', 'cases', 'design', 'publish'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : t === 'design' ? 'Design' : 'Publish'}</button>)}
         </div>
-        {tab === 'content' && <ContentPanel draft={draft} change={change} />}
+        {tab === 'content' && (draft.sheets
+          ? <div className="stack"><p className="notice">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then Publish to share it.</p></div>
+          : <ContentPanel draft={draft} change={change} />)}
         {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
         {tab === 'design' && <DesignPanel draft={draft} change={change} specialty={profile.specialty} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
@@ -194,7 +263,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           onSave={edit => { change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== editingPhoto.caseId ? c : { ...c, override: setPhotoEdit(c.override, m.content, editingPhoto.master, edit) }) })); setEditingPhoto(null); }} />;
       })()}
       <section className="pf-preview" aria-label="Preview">
-        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages. Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Double-click a photo to edit it for this portfolio. Hover the case text to move it above or below the photos. Use Preview flipbook to turn the pages.</p>
+        <p className="small faint" style={{ marginBottom: 12 }}>Preview · {pages.length} pages.{draft.sheets ? ' Use Preview flipbook to turn the pages.' : <> Drag a photo onto any other place of the same case (or click one, then the other) to move it; empty places take photos too. Double-click a photo to edit it for this portfolio. Hover the case text to move it above or below the photos. Use Preview flipbook to turn the pages.</>}</p>
         <BookPreview uid={uid} pages={pages} draft={draft} profile={profile} cases={bookCases} library={library}
           onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })}
           onTextAt={(caseId, at) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== caseId ? c : { ...c, override: (({ textAt: _t, ...rest }) => at === 'above' ? { ...rest, textAt: 'above' as const } : rest)(c.override) }) }))}
@@ -528,6 +597,14 @@ function DesignPanel({ draft, change, specialty }: { draft: PortfolioDraft; chan
   const current = templateById(d.template);
   const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
   const specs = [...new Set(TEMPLATES.map(t => t.specialty))];
+  if (draft.sheets) return (
+    <div className="stack">
+      <div className="field"><span>Book colour (the edge of the book and its place on your shelf)</span>
+        <div className="row">{ACCENTS.map(a => <button key={a} className={`swatch${d.accent === a ? ' on' : ''}`} style={{ background: a }} aria-label={`Colour ${a}`} aria-pressed={d.accent === a} onClick={() => change(x => ({ ...x, design: { ...x.design, accent: a } }))} />)}</div>
+      </div>
+      <p className="small faint">The pages keep the PDF's own design.</p>
+    </div>
+  );
   return (
     <div className="stack">
       <div className="field"><span>Template</span>
@@ -636,6 +713,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
     );
   }
   if (page.kind === 'blank') return <div className="pv-page" style={style} />;
+  if (page.kind === 'sheet') return <div className="pv-page pv-sheet" style={style}><Thumb uid={uid} assetId={page.assetId} alt={`Page ${page.n}`} /></div>;
   if (page.kind === 'contents') return <div className="pv-page pv-text" style={style}><h5>Contents</h5><ol>{cases.map(c => <li key={c.caseId}>{c.resolved.text.title || 'Untitled case'}</li>)}</ol></div>;
   if (page.kind === 'section') {
     const s = page.section, title = s.title || SECTION_NAMES[s.kind];

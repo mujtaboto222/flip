@@ -337,3 +337,33 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .font-card.font-classic strong { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; }
 .font-card.font-light strong { font-family: var(--font-serif); font-weight: 300; }
 .font-card.font-bold strong { font-weight: 600; }
+
+.pv-sheet { display: grid; place-items: center; } .pv-sheet .thumb { width: 100%; height: 100%; object-fit: contain; border: 0; border-radius: 0; aspect-ratio: auto; background: #fff; }
+
+/* My Portfolios: a minimal bookshelf. Each book stands a little sideways, showing its spine. */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); column-gap: 40px; row-gap: 26px; padding: 12px 8px 0; }
+.shelf-item { position: relative; display: flex; flex-direction: column; align-items: center; }
+.shelf-link { display: block; padding: 18px 0 0; position: relative; width: 100%; display: flex; justify-content: center; }
+.shelf-link::after { content: ""; position: absolute; left: -24px; right: -24px; bottom: -10px; height: 10px; background: linear-gradient(#f1f2f4, #e4e6ea); border-radius: 2px; box-shadow: 0 6px 10px -6px rgba(0,0,0,.25); }
+.shelf-label { text-align: center; margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.shelf-label h3 { font-size: 16px; margin: 0; }
+.shelf-x { opacity: 0; transition: opacity .15s; } .shelf-item:hover .shelf-x, .shelf-x:focus-visible { opacity: 1; }
+.book3d { --w: 138px; --h: 190px; --d: 22px; width: var(--w); height: var(--h); position: relative; transform-style: preserve-3d;
+  transform: perspective(1100px) rotateY(var(--ry, 24deg)) rotateZ(var(--rz, 0deg)); transform-origin: 50% 100%; transition: transform .35s ease; margin-left: var(--d); }
+.book3d.tilt-1 { --ry: 30deg; } .book3d.tilt-2 { --ry: 20deg; --rz: -2deg; }
+.shelf-link:hover .book3d, .shelf-link:focus-visible .book3d { transform: perspective(1100px) rotateY(8deg) translateY(-8px); }
+.b-front { position: absolute; inset: 0; border-radius: 2px 5px 5px 2px; overflow: hidden; background: #fff; border: 1px solid var(--line);
+  box-shadow: 8px 10px 18px -8px rgba(0,0,0,.28), inset 4px 0 6px -4px rgba(0,0,0,.18); display: flex; flex-direction: column; justify-content: center; padding: 18px 14px; gap: 6px; }
+.b-front.cover-noir { background: #141414; color: #e8c4b0; border-color: #141414; }
+.b-front.sheet { padding: 0; }
+.b-front.sheet .thumb { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; aspect-ratio: auto; }
+.b-band { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--accent); }
+.b-title { font-family: var(--font-serif); font-weight: 300; font-size: 17px; line-height: 1.15; color: inherit; word-break: break-word; }
+.b-front.cover-plain .b-title { color: var(--ink); }
+.b-sub { font-size: 10px; color: var(--ink-2); } .cover-noir .b-sub { color: #d9a58c; }
+.book3d[data-font="classic"] .b-title { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; }
+.book3d[data-font="bold"] .b-title { font-weight: 600; }
+.b-spine { position: absolute; top: 0; left: 0; width: var(--d); height: 100%; background: linear-gradient(90deg, rgba(0,0,0,.18), rgba(255,255,255,.08) 40%, rgba(0,0,0,.12)), var(--accent);
+  transform-origin: left center; transform: rotateY(90deg); border-radius: 3px 0 0 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.b-spine span { writing-mode: vertical-rl; transform: rotate(180deg); color: #fff; font-size: 10px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 90%; }
+@media (prefers-reduced-motion: reduce) { .book3d { transition: none; } }

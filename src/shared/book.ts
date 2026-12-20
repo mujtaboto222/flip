@@ -12,11 +12,14 @@ export type BookPage =
   | { kind: 'contents' }
   | { kind: 'blank' }
   | { kind: 'back' }
+  | { kind: 'sheet'; assetId: string; w: number; h: number; n: number }   // a page of an imported PDF
   | CasePage;
 
 export interface BookCase { caseId: string; specialty: string; resolved: ResolvedCase }
 
 export function composeBook(draft: PortfolioDraft, cases: BookCase[]): BookPage[] {
+  // A book made from a PDF is just its pages: the PDF's first page is the cover.
+  if (draft.sheets?.length) return draft.sheets.map((s, i) => ({ kind: 'sheet', assetId: s.assetId, w: s.w, h: s.h, n: i + 1 }));
   const pages: BookPage[] = [{ kind: 'cover' }];
   const isLeft = () => pages.length % 2 === 1;
   const sections = draft.sections.filter(s => s.enabled);
