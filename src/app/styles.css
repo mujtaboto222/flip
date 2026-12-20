@@ -177,6 +177,11 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .spread.first { justify-content: flex-end; }
 .pv-page { position: relative; background: #fff; overflow: hidden; border: 1px solid var(--line); }
 .spread .pv-page + .pv-page { border-left: 0; box-shadow: inset 6px 0 10px -8px rgba(0,0,0,.25); }
+/* Rounded outer page corners, like the flipbook. */
+.spread { border-radius: 12px; }
+.spread .pv-page { border-radius: 0 12px 12px 0; }
+.spread .pv-page:first-child:not(:only-child) { border-radius: 12px 0 0 12px; }
+.spread .pv-page:only-child { border-radius: 12px; }
 .pv-text { padding: 22px 20px; font-size: 7.5px; line-height: 1.45; color: var(--ink-2); }
 .pv-text h5 { font-family: var(--font-serif); font-size: 13px; color: var(--accent); margin: 2px 0 8px; font-weight: 400; }
 .pv-text p { margin: 0 0 5px; } .pv-text ul, .pv-text ol { margin: 0; padding-left: 12px; }
