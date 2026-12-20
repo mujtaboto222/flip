@@ -6,10 +6,13 @@
   --sans: "Folio Text", "Segoe UI", system-ui, sans-serif;
 }
 /* Book pages: 1000 layout units = 100cqw of the page */
+.book { --page-r: 18px; }
 .book .page { background: #fff; overflow: hidden; container-type: inline-size; }   /* the page is the size container, so .pg's own sizes scale too */
 .book .pg { position: absolute; inset: 0; overflow: hidden; color: var(--ink-2); font-family: var(--sans); }
-.book .page.--left .pg { box-shadow: inset -2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); border-radius: 14px 0 0 14px; }
-.book .page.--right .pg { box-shadow: inset 2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); border-radius: 0 14px 14px 0; }
+.book .page.--left, .book .page.--left .pg { border-radius: var(--page-r) 0 0 var(--page-r); }
+.book .page.--right, .book .page.--right .pg { border-radius: 0 var(--page-r) var(--page-r) 0; }
+.book .page.--left .pg { box-shadow: inset -2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); }
+.book .page.--right .pg { box-shadow: inset 2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); }
 .book .eyebrow { margin: 0 0 1.2cqw; font-size: 1.9cqw; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
 .book .text { padding: 12cqw 7cqw 9cqw; box-sizing: border-box; font-size: 2.5cqw; line-height: 1.5; }
 .book .text h2 { font: 400 5.2cqw/1.15 var(--serif); color: var(--accent); margin: 0 0 3.2cqw; }
@@ -79,14 +82,14 @@
 .volume > div { position: absolute; transition: left .5s ease, right .5s ease, width .5s ease; }
 .volume .board {
   top: -5px; bottom: -7px; left: calc(var(--from) - var(--sl) - 5px); right: calc(var(--to) - var(--sr) - 5px);
-  border-radius: 5px; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(0,0,0,.18)), var(--accent, #1f3b2d);
+  border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(0,0,0,.18)), var(--accent, #1f3b2d);
   box-shadow: 0 18px 22px -16px rgba(0,0,0,.5), 0 6px 12px -6px rgba(0,0,0,.25), inset 0 0 0 1px rgba(0,0,0,.25);
 }
 .volume .stack { top: 2px; bottom: -4px; background:
   linear-gradient(180deg, rgba(0,0,0,0) 85%, rgba(0,0,0,.12)),
   repeating-linear-gradient(90deg, #fdfdfd 0 1px, #e2e2e2 1px 2px); }
-.volume .stack.l { left: calc(var(--from) - var(--sl)); width: var(--sl); border-radius: 3px 0 0 3px; box-shadow: inset -3px 0 4px -2px rgba(0,0,0,.2); }
-.volume .stack.r { right: calc(var(--to) - var(--sr)); width: var(--sr); border-radius: 0 3px 3px 0; box-shadow: inset 3px 0 4px -2px rgba(0,0,0,.2); }
+.volume .stack.l { left: calc(var(--from) - var(--sl)); width: var(--sl); border-radius: 10px 0 0 10px; box-shadow: inset -3px 0 4px -2px rgba(0,0,0,.2); }
+.volume .stack.r { right: calc(var(--to) - var(--sr)); width: var(--sr); border-radius: 0 10px 10px 0; box-shadow: inset 3px 0 4px -2px rgba(0,0,0,.2); }
 .volume .board { transition: left .5s ease, right .5s ease, opacity .3s ease; }
 .volume.closed .board { opacity: 0; }
 .volume.closed .stack { top: 3px; bottom: -3px; }
