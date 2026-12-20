@@ -30,6 +30,23 @@ async function audit(actor: string, action: string, target: string, reason = '')
 }
 const ms = (t: unknown) => (t instanceof Timestamp ? t.toMillis() : null);
 
+/** Keeps the admin claim in step with roles/{uid}.admin, which only the server or the console can write.
+ * Lets an owner grant admin by creating that doc in the console, with no command line. */
+export const adminSync = onCall(opts, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const uid = req.auth.uid;
+  const role = await getFirestore().doc(`roles/${uid}`).get();
+  const want = role.get('admin') === true;
+  const has = req.auth.token.admin === true;
+  if (want === has) return { admin: want, changed: false };
+  const user = await getAuth().getUser(uid);
+  const claims = { ...(user.customClaims ?? {}) };
+  if (want) claims.admin = true; else delete claims.admin;
+  await getAuth().setCustomUserClaims(uid, claims);
+  await audit(uid, want ? 'admin.claim.grant' : 'admin.claim.revoke', uid, 'synced from roles');
+  return { admin: want, changed: true };
+});
+
 /** Totals for the dashboard: counts only. */
 export const adminOverview = onCall(opts, async req => {
   requireAdmin(req);

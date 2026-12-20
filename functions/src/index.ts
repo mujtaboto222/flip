@@ -12,7 +12,7 @@ export { registerAsset } from './assets.js';
 export { viewEnd } from './analytics.js';
 export { deleteMyAccount } from './account.js';
 export { onCaseWritten, onPortfolioWritten, sweepAssets } from './gc.js';
-export { adminOverview, adminUsers, adminPortfolios, adminSuspend, adminTakeDown, adminReports, adminCloseReport, adminAudit, reportPortfolio } from './admin.js';
+export { adminSync, adminOverview, adminUsers, adminPortfolios, adminSuspend, adminTakeDown, adminReports, adminCloseReport, adminAudit, reportPortfolio } from './admin.js';
 export { publish, unpublish, openPortfolio, photoUrls, claimSlug, myPlan } from './publish.js';
 // Payments are switched on last (owner, 2026-12-19). Until then they are exported only where PAYPAL_ENABLED=true
 // (the emulator, functions/.env.local), and paypal.ts declares its PAYPAL_CLIENT_SECRET param only then, so a

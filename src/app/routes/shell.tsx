@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { collection, doc, getCountFromServer, getDoc, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
-import { db } from '../../shared/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../../shared/firebase';
 import { BRAND, LEGAL } from '../../shared/config';
 import { LegalCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
@@ -31,7 +32,13 @@ function Link({ to, children }: { to: string; children: ReactNode }) {
 export function Shell({ session }: { session: SignedIn }) {
   const path = usePath();
   const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => { session.user.getIdTokenResult().then(t => setIsAdmin(t.claims.admin === true), () => undefined); }, [session.user]);
+  useEffect(() => {
+    const u = session.user;
+    // roles/{uid} is the source of truth; adminSync brings the token claim in step with it.
+    u.getIdTokenResult().then(t => setIsAdmin(t.claims.admin === true), () => undefined);
+    httpsCallable<unknown, { admin: boolean; changed: boolean }>(functions, 'adminSync')()
+      .then(r => r.data.changed ? u.getIdTokenResult(true).then(t => setIsAdmin(t.claims.admin === true)) : undefined, () => undefined);
+  }, [session.user]);
   const caseId = path.match(/^\/app\/cases\/([A-Za-z0-9]{20})$/)?.[1];
   const portfolioId = path.match(/^\/app\/portfolios\/([A-Za-z0-9]{20})$/)?.[1];
   const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
