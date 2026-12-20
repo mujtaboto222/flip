@@ -10,7 +10,7 @@ import { parseEditKey, renderGeometry } from '../shared/edit';
 
 export interface PhotoSource { load(assetIds: string[]): Promise<Map<string, Blob>> }
 
-const AHEAD = 3, BEHIND = 2, KEEP = 8;
+const AHEAD = 6, BEHIND = 2, KEEP = 10;   // about three spreads ahead, so pages are ready before the turn ends
 
 export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, watermark: string | null) {
   const starts = caseStarts(m.pages);
@@ -61,7 +61,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   // ----- lazy photo filling -----
   const urls = new Map<string, string>();            // assetId|edit → blob: URL
   const keyOf = (img: HTMLImageElement) => `${img.dataset.asset}|${img.dataset.edit ?? ''}`;
-  let busy = false, again = false;
+  let busy = false, again = false, retries = 0;
   const near = (i: number) => {
     const c = book.getCurrentPageIndex();
     return i >= c - BEHIND && i <= c + AHEAD + 1;
@@ -86,7 +86,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       const want = [...new Map(order.flatMap(i => [...els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])')].map(img => [keyOf(img), img] as const))).values()];
       const missing = want.filter(img => !urls.has(keyOf(img)));
       if (missing.length) {
-        const blobs = await photos.load([...new Set(missing.map(img => img.dataset.asset!))]);
+        const blobs = await photos.load([...new Set(missing.map(img => img.dataset.asset!))]).catch(() => new Map<string, Blob>());
         await Promise.all(missing.map(async img => {
           const blob = blobs.get(img.dataset.asset!);
           if (!blob) return;
@@ -94,12 +94,17 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
           urls.set(keyOf(img), URL.createObjectURL(out));
         }));
       }
+      let failed = false;
       for (const i of order) els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])').forEach(img => {
-        const url = urls.get(keyOf(img));
-        if (!url) { img.closest('.cell, .pg.sheet')?.classList.add('failed'); return; }
+        const url = urls.get(keyOf(img)), box = img.closest('.cell, .pg.sheet');
+        if (!url) { failed = true; if (retries >= 2) box?.classList.add('failed'); return; }
+        box?.classList.remove('failed');
         place(img);
         img.src = url;
       });
+      // A page that could not load is tried again twice (the spinner stays meanwhile), then marked unavailable.
+      if (failed && retries < 2) { retries++; setTimeout(() => void fill(), 2500 * retries); }
+      else if (!failed) retries = 0;
     } finally {
       busy = false;
       if (again) { again = false; void fill(); }
