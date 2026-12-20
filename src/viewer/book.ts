@@ -96,7 +96,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       }
       for (const i of order) els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])').forEach(img => {
         const url = urls.get(keyOf(img));
-        if (!url) { img.closest('.cell')?.classList.add('failed'); return; }
+        if (!url) { img.closest('.cell, .pg.sheet')?.classList.add('failed'); return; }
         place(img);
         img.src = url;
       });
