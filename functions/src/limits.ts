@@ -4,7 +4,7 @@
 import { REGION } from './options.js';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue, type Transaction } from 'firebase-admin/firestore';
-import { effectivePlanId, mergePlan, type Plan } from './plans.js';
+import { ADMIN_PLAN, effectivePlanId, mergePlan, type Plan } from './plans.js';
 
 // App Check is enforced in deployed Functions. The emulator has no App Check tokens.
 const enforceAppCheck = process.env.FUNCTIONS_EMULATOR !== 'true';
@@ -60,8 +60,9 @@ function taken(e: unknown): never {
 
 export async function planFor(tx: Transaction, uid: string): Promise<Plan> {
   const db = getFirestore();
-  const [sub, susp] = await Promise.all([tx.get(db.doc(`subscriptions/${uid}`)), tx.get(db.doc(`suspensions/${uid}`))]);
+  const [sub, susp, role] = await Promise.all([tx.get(db.doc(`subscriptions/${uid}`)), tx.get(db.doc(`suspensions/${uid}`)), tx.get(db.doc(`roles/${uid}`))]);
   if (susp.exists) throw new HttpsError('permission-denied', 'This account is suspended.');
+  if (role.get('admin') === true) return ADMIN_PLAN;
   const planId = effectivePlanId(sub.data(), Date.now());
   const override = await tx.get(db.doc(`plans/${planId}`));
   return mergePlan(planId, override.data());

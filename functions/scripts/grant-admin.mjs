@@ -12,5 +12,7 @@ initializeApp({ credential: applicationDefault(), projectId });
 const user = await getAuth().getUserByEmail(email);
 const admin = flag !== '--remove';
 await getAuth().setCustomUserClaims(user.uid, { ...(user.customClaims ?? {}), admin });
+// The role document gives the account every feature without plan limits (read by the Functions only).
+await getFirestore().doc(`roles/${user.uid}`).set({ admin, updatedAt: FieldValue.serverTimestamp() });
 await getFirestore().collection('auditLogs').add({ actor: 'command-line', action: admin ? 'grant-admin' : 'remove-admin', target: `user:${user.uid}`, reason: '', at: FieldValue.serverTimestamp() });
 console.log(`${email} is ${admin ? 'now' : 'no longer'} an administrator of ${projectId}.`);

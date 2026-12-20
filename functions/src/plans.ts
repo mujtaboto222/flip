@@ -26,6 +26,9 @@ export const DEFAULT_PLANS: Record<PlanId, Plan> = {
   premium: { maxPortfolios: 50, maxCases: 1000, storageBytes: 200 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true, dailyPhotoViews: 100000 },
 };
 
+/** Administrators (roles/{uid}.admin, written by scripts/grant-admin.mjs) get every feature without limits. */
+export const ADMIN_PLAN: Plan = { maxPortfolios: 100000, maxCases: 100000, storageBytes: 1024 * GB, premiumTemplates: true, watermark: false, pdfExport: true, embed: true, analytics: true, customSlug: true, dailyPhotoViews: 1_000_000 };
+
 export interface Subscription {
   planId?: unknown;
   status?: unknown;

@@ -7,7 +7,7 @@ import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { caller, obj, opts, planFor } from './limits.js';
-import { effectivePlanId, mergePlan } from './plans.js';
+import { ADMIN_PLAN, effectivePlanId, mergePlan } from './plans.js';
 import { countOpen } from './analytics.js';
 
 const ID = /^[A-Za-z0-9]{20}$/;
@@ -120,8 +120,9 @@ async function findShare(slugIn: unknown) {
   const s = await db.doc(`shares/${pid}`).get();
   const share = s.data() as Share | undefined;
   if (!share || !share.activeVersion || share.suspended || share.takenDown) throw unavailable();
-  const [susp, sub, ] = await Promise.all([db.doc(`suspensions/${share.ownerId}`).get(), db.doc(`subscriptions/${share.ownerId}`).get()]);
+  const [susp, sub, role] = await Promise.all([db.doc(`suspensions/${share.ownerId}`).get(), db.doc(`subscriptions/${share.ownerId}`).get(), db.doc(`roles/${share.ownerId}`).get()]);
   if (susp.exists) throw unavailable();
+  if (role.get('admin') === true) return { pid, share, plan: ADMIN_PLAN };
   const planId = effectivePlanId(sub.data(), Date.now());
   const plan = mergePlan(planId, (await db.doc(`plans/${planId}`).get()).data());
   return { pid, share, plan };
@@ -255,7 +256,8 @@ export const myPlan = onCall(opts, async req => {
   const db = getFirestore();
   return db.runTransaction(async tx => {
     const sub = await tx.get(db.doc(`subscriptions/${uid}`));
-    const planId = effectivePlanId(sub.data(), Date.now());
+    const role = await tx.get(db.doc(`roles/${uid}`));
+    const planId = role.get('admin') === true ? 'admin' : effectivePlanId(sub.data(), Date.now());
     return { planId, ...(await planFor(tx, uid)) };
   });
 });
