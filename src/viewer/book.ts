@@ -8,7 +8,8 @@ import type { Manifest } from '../shared/publish';
 import { caseStarts, pageHtml } from './render';
 import { parseEditKey, renderGeometry } from '../shared/edit';
 
-export interface PhotoSource { load(assetIds: string[]): Promise<Map<string, Blob>> }
+/** Loads photos; onPhoto, when given, gets each one as soon as it is ready, so pages fill in one by one. */
+export interface PhotoSource { load(assetIds: string[], onPhoto?: (assetId: string, blob: Blob) => void): Promise<Map<string, Blob>> }
 
 const AHEAD = 6, BEHIND = 2, KEEP = 10;   // about three spreads ahead, so pages are ready before the turn ends
 
@@ -98,13 +99,25 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       const want = [...new Map(order.flatMap(i => [...els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])')].map(img => [keyOf(img), img] as const))).values()];
       const missing = want.filter(img => !urls.has(keyOf(img)));
       if (missing.length) {
-        const blobs = await photos.load([...new Set(missing.map(img => img.dataset.asset!))]).catch(() => new Map<string, Blob>());
-        await Promise.all(missing.map(async img => {
-          const blob = blobs.get(img.dataset.asset!);
-          if (!blob) return;
-          const out = await renderGeometry(blob, parseEditKey(img.dataset.edit)).catch(() => blob);
-          urls.set(keyOf(img), URL.createObjectURL(out));
-        }));
+        // Each photo goes onto its page the moment it is decrypted, nearest page first.
+        const shown: Promise<void>[] = [];
+        const show = (id: string, blob: Blob) => shown.push((async () => {
+          for (const img of missing) {
+            if (img.dataset.asset !== id || urls.has(keyOf(img))) continue;
+            const k = keyOf(img);
+            urls.set(k, '');   // claimed: one render per photo and edit
+            const out = await renderGeometry(blob, parseEditKey(img.dataset.edit)).catch(() => blob);
+            urls.set(k, URL.createObjectURL(out));
+            holder.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])').forEach(o => {
+              if (keyOf(o) !== k) return;
+              o.closest('.cell, .pg.sheet')?.classList.remove('failed');
+              place(o); o.src = urls.get(k)!;
+            });
+          }
+        })());
+        const blobs = await photos.load([...new Set(missing.map(img => img.dataset.asset!))], show).catch(() => new Map<string, Blob>());
+        for (const [id, blob] of blobs) show(id, blob);   // sources that do not stream
+        await Promise.all(shown);
       }
       let failed = false;
       for (const i of order) els[i]!.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src])').forEach(img => {

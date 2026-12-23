@@ -67,21 +67,22 @@ async function fetchBytes(url: string) {
 function photoSource(m: Manifest, psk: CryptoKey, proof: string | undefined): PhotoSource {
   const call = httpsCallable<unknown, { urls: Record<string, string> }>(functions, 'photoUrls');
   return {
-    async load(ids) {
+    async load(ids, onPhoto) {
       const out = new Map<string, Blob>();
       for (let i = 0; i < ids.length; i += 24) {
         const batch = ids.slice(i, i + 24);
         const { data } = await call({ slug, proof, versionId: m.vid, assetIds: batch });
-        // At most 4 downloads at a time.
+        // At most 6 downloads at a time.
         const queue = [...batch];
-        await Promise.all(Array.from({ length: 4 }, async () => {
+        await Promise.all(Array.from({ length: 6 }, async () => {
           for (let id = queue.shift(); id; id = queue.shift()) {
             const url = data.urls[id];
             if (!url) continue;
             try {
               const sealed = await retry(() => fetchBytes(url));
               const plain = await openPhoto(await photoKey(m, psk, id), id, sealed);
-              out.set(id, new Blob([plain as BlobPart], { type: 'image/jpeg' }));
+              const blob = new Blob([plain as BlobPart], { type: 'image/jpeg' });
+              if (onPhoto) onPhoto(id, blob); else out.set(id, blob);
             } catch { /* this photo shows as unavailable; the rest still load */ }
           }
         }));
