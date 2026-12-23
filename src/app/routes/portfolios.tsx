@@ -111,7 +111,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
         const empty = !!d && !d.sheets && !r.caseIds.length;
         const [state, label, act] = empty && !r.activeVersion ? ['draft', 'No cases yet', 'Add cases'] : !r.activeVersion ? ['draft', 'Draft', 'Publish'] : r.hasUnpublishedChanges ? ['stale', 'Changes to publish', 'Publish'] : ['live', 'Published', 'Share'];
         const n = opens.get(r.id);
-        const about = [d?.sheets ? 'From a PDF' : empty ? '' : `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}${d?.auto ? ', automatic' : ''}`, n ? `opened ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(', ');
+        const about = [d?.sheets ? 'From a PDF' : empty && !r.activeVersion ? '' : `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}${d?.auto ? ', automatic' : ''}`, n ? `opened ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(', ');
         return (
           <article key={r.id} className="wall-book">
             <h2><a {...go()} title={name} aria-label={name}><BookCover uid={uid} title={name} draft={d} name={doctor} /></a></h2>
