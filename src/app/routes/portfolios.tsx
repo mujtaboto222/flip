@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../../shared/firebase';
+import { db, viewerOrigin } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
 import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
@@ -294,7 +294,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
   const [error, setError] = useState<string | null>(null), [copied, setCopied] = useState(false), [confirmOff, setConfirmOff] = useState(false);
   useEffect(() => { loadShare(row, pdk).then(s => { setShare(s); if (s) setMode(s.mode); }, () => setShare(null)); }, [row.id, row.encShare]);
   const live = !!row.activeVersion;
-  const link = live && row.slug && share ? shareLink(location.origin, row.slug, share) : '';
+  const link = live && row.slug && share ? shareLink(viewerOrigin(), row.slug, share) : '';
   const reuse = !!share && share.mode === mode && !(mode === 'password' && password);
 
   const run = async (label: string, next: ShareState | null) => {

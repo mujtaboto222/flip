@@ -1,1 +1,18 @@
-{ "projects": { "default": "dental-portfolio-dev", "dev": "dental-portfolio-dev" } }
+{
+  "projects": {
+    "default": "dental-portfolio-dev",
+    "dev": "dental-portfolio-dev"
+  },
+  "targets": {
+    "dental-portfolio-dev": {
+      "hosting": {
+        "app": [
+          "dental-portfolio-dev"
+        ],
+        "viewer": [
+          "dental-portfolio-dev-view"
+        ]
+      }
+    }
+  }
+}

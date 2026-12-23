@@ -15,3 +15,12 @@ export type FirebaseEnv = keyof typeof FIREBASE_PROJECTS;
 export const APP_CHECK_SITE_KEYS: Record<FirebaseEnv, string> = {
   dev: '6LfiAkwuAAAAAGBbtfbLRWdwvRo9-od5CaSXCK7P',
 };
+
+/**
+ * Where shared books open. The viewer has its own Hosting site, so a page that anyone may frame or link to
+ * never shares an origin (cookies, storage, the signed-in session) with the app. In local dev it is the app's origin.
+ * The app site redirects old /p/ links here; browsers keep the #key part across the redirect.
+ */
+export const VIEWER_ORIGINS: Record<FirebaseEnv, string> = {
+  dev: 'https://dental-portfolio-dev-view.web.app',
+};

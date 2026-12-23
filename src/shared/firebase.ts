@@ -4,7 +4,7 @@ import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, pe
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
-import { FIREBASE_PROJECTS, type FirebaseEnv } from './firebase-projects';
+import { FIREBASE_PROJECTS, VIEWER_ORIGINS, type FirebaseEnv } from './firebase-projects';
 import { startAppCheck } from './app-check';
 
 const env = import.meta.env;
@@ -12,6 +12,8 @@ const target = (env.VITE_FIREBASE_ENV || 'dev') as FirebaseEnv;
 export const app = initializeApp(FIREBASE_PROJECTS[target]);
 startAppCheck(app, target);
 export const auth = getAuth(app);
+/** Origin of shared book links: the viewer's own site when deployed, this origin in local dev. */
+export const viewerOrigin = (): string => env.DEV ? location.origin : VIEWER_ORIGINS[target];
 // Documents are kept in this browser's cache (IndexedDB), so the library and cases open from disk first.
 // Case content and keys are encrypted before they reach Firestore, so the cache holds ciphertext too.
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
