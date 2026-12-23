@@ -28,6 +28,7 @@ export async function exportPdf(uid: string, body: ManifestBody, assetIds: strin
       await img.decode().catch(() => undefined);
       onProgress?.(++done, imgs.length);
     }
+    await Promise.all([...holder.querySelectorAll<HTMLImageElement>('img.cv-art')].map(i => i.decode().catch(() => undefined)));
     await new Promise<void>(resolve => {
       addEventListener('afterprint', () => resolve(), { once: true });
       print();

@@ -2,6 +2,7 @@
 // Every value from the manifest is escaped; links are re-checked; photos start empty and are filled
 // with decrypted blob: URLs only when their page comes near.
 // Positions use container query units: a page is 1000 layout units wide = 100cqw.
+import { coverArtUrl, isCoverArt } from '../shared/covers';
 import { captionOf } from '../organizer/model';
 import type { BookPage } from '../shared/book';
 import { LIST_SECTIONS } from '../shared/profile';
@@ -80,11 +81,13 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   const foot = (index > 0 && page.kind !== 'back' && page.kind !== 'blank')
     ? `<footer class="pg-foot"><span>${esc(m.title)}</span><span>${index}</span></footer>` : '';
   if (page.kind === 'cover' || page.kind === 'back') {
-    const p = m.profile;
+    const p = m.profile, f = m.design.front;
+    const pic = !f ? '' : 'art' in f ? (isCoverArt(f.art) ? `<img class="cv-art" src="${coverArtUrl(f.art)}" alt="" draggable="false">` : '')
+      : m.assets[f.photo.assetId] ? `<img class="cv-art" data-asset="${esc(f.photo.assetId)}" alt="" draggable="false">` : '';
     const inner = page.kind === 'cover'
-      ? `<div class="cv"><p class="eyebrow">${esc(p.title || p.specialty)}</p><h1>${esc(m.title || 'Portfolio')}</h1>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ''}<p class="name">${esc(p.fullName)}</p></div>`
+      ? `${pic}<div class="cv"><p class="eyebrow">${esc(p.title || p.specialty)}</p><h1>${esc(m.title || 'Portfolio')}</h1>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ''}<p class="name">${esc(p.fullName)}</p></div>`
       : `<div class="cv back"><p class="name">${esc(p.fullName)}</p><ul class="contact">${contact(m)}</ul>${ctx.watermark ? `<p class="wm">${esc(ctx.watermark)}</p>` : ''}</div>`;
-    return { html: `<div class="pg cover cover-${esc(m.design.cover)}">${inner}</div>`, hard: true };
+    return { html: `<div class="pg cover cover-${esc(m.design.cover)}${pic ? ' art' : ''}">${inner}</div>`, hard: true };
   }
   if (page.kind === 'blank') return { html: `<div class="pg"></div>`, hard: false };
   if (page.kind === 'sheet') {

@@ -1,6 +1,7 @@
 // Portfolio drafts. The draft (sections, chosen cases and their overrides, design) is one JSON document
 // sealed with the portfolio draft key (PDK), which is wrapped by the master key. Firestore sees the
 // owner, type, title, case ids (for reference checks) and flags only.
+import { isCoverArt, type CoverArt, type CoverFront } from './covers';
 import type { Functions } from 'firebase/functions';
 import { isFont, templateById, type FontChoice } from './templates';
 import { httpsCallable } from 'firebase/functions';
@@ -24,7 +25,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean; together?: false }   // together: false keeps Before and After on two pages even when they fit on one; template: a BookTemplate id; none = each case's own specialty
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean; together?: false; front?: CoverFront }   // together: false keeps Before and After on two pages even when they fit on one; front: the cover's picture (covers.ts), none = plain type; template: a BookTemplate id; none = each case's own specialty
 /** What surrounds the open book: a colour, optionally a photo over it, which can be blurred (px). */
 export interface Backdrop { color: string; blur: number; image?: Sheet }
 export const BG_COLORS = ['#ffffff', '#f2f4f7', '#e8f0fb', '#e9efe9', '#1d3557', '#1f3b2d', '#2b2b2e', '#0e0e10'] as const;
@@ -80,6 +81,12 @@ function cleanBackdrop(v: unknown): { bg?: Backdrop } {
   const image = cleanSheets(b.image ? [b.image] : []).sheets?.[0];
   return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
 }
+function cleanFront(v: unknown): { front?: CoverFront } {
+  const f = v as { art?: unknown; photo?: unknown } | undefined;
+  if (isCoverArt(f?.art)) return { front: { art: f.art } };
+  const photo = cleanSheets(f?.photo ? [f.photo] : []).sheets?.[0];
+  return photo ? { front: { photo } } : {};
+}
 function cleanAuto(v: PortfolioDraft['auto']): Pick<PortfolioDraft, 'auto'> {
   if (!v || typeof v !== 'object') return {};
   const skip = (Array.isArray(v.skip) ? v.skip : []).filter(x => /^[A-Za-z0-9]{20}$/.test(x)).slice(-1000);
@@ -93,7 +100,7 @@ function cleanEyes(v: unknown): { eyeCopies?: EyeCopies } {
   return Object.keys(eyes).length ? { eyeCopies: eyes } : {};
 }
 /** Every encrypted image a draft holds beyond its cases: PDF pages, the background photo, blurred copies. */
-export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...Object.values(d.eyeCopies ?? {}).flatMap(e => e ? [e.assetId] : [])];
+export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...(d.design.front && 'photo' in d.design.front ? [d.design.front.photo.assetId] : []), ...Object.values(d.eyeCopies ?? {}).flatMap(e => e ? [e.assetId] : [])];
 
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
@@ -115,6 +122,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       font: isFont(design.font) ? design.font : 'light',
       ...(templateById(design.template) ? { template: design.template } : {}),
       ...cleanBackdrop(design.bg),
+      ...cleanFront(design.front),
       ...(design.together === false ? { together: false as const } : {}),
       ...(design.blurEyes === true ? { blurEyes: true } : {}),
     },
@@ -134,11 +142,12 @@ export async function openDraft(rec: { encDraft: string; wrappedPDK: string; typ
 }
 
 /** New portfolio through the createPortfolio Function (plan limit). */
-export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string, auto = false) {
+export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string, auto = false, art?: CoverArt) {
   const portfolioId = newAssetId();
   const pdk = await newContentKey();
   const wrappedPDK = toB64url(await wrap(pdk, masterKey, pdkLabel(portfolioId)));
-  const draft: PortfolioDraft = { ...newDraft(type, title), ...(auto ? { auto: { by: 'specialty' } } : {}) };
+  const blank = newDraft(type, title);
+  const draft: PortfolioDraft = { ...blank, ...(art ? { design: { ...blank.design, front: { art } } } : {}), ...(auto ? { auto: { by: 'specialty' } } : {}) };
   const encDraft = await sealDraft(pdk, portfolioId, draft, type);
   await httpsCallable(deps.functions, 'createPortfolio')({ portfolioId, type, title, encDraft, wrappedPDK });
   return { portfolioId, pdk, draft };

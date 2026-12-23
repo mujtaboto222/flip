@@ -8,12 +8,12 @@ const tones = (p: Palette) => ({ bg: mix(p.main, '#ffffff', .72), bg2: mix(p.mai
 type T = ReturnType<typeof tones>;
 function back(x: Ctx, t: T) { const g = x.createLinearGradient(0, 0, 900, 1014); g.addColorStop(0, t.bg); g.addColorStop(1, t.bg2); x.fillStyle = g; x.fillRect(0, 0, 900, 1014); }
 /** A shape lit from the left: its right part in the shade colour. */
-function lit(x: Ctx, d: Path2D, a: string, b: string, at: number, lean = 0) { fill(x, d, a); x.save(); x.clip(d); fill(x, `M${at + lean} -900L2000 -900L2000 2000L${at - lean} 2000Z`, b); x.restore(); }
+export function lit(x: Ctx, d: Path2D, a: string, b: string, at: number, lean = 0) { fill(x, d, a); x.save(); x.clip(d); fill(x, `M${at + lean} -900L2000 -900L2000 2000L${at - lean} 2000Z`, b); x.restore(); }
 
 // A back tooth seen from the side: crown above y = 0, two roots below.
-const CROWN = 'M-112 0C-138 -70 -134 -168 -96 -196C-66 -214 -44 -178 0 -178S66 -214 96 -196C134 -168 138 -70 112 0C70 22 -70 22 -112 0Z';
-const ROOTS = 'M-112 -8C-116 90 -104 210 -66 292C-52 316 -34 306 -32 280C-26 200 -24 120 0 104C24 120 26 200 32 280C34 306 52 316 66 292C104 210 116 90 112 -8Z';
-const SPARK = (X: number, Y: number, r: number) => `M${X} ${Y - r}Q${X + r * .16} ${Y - r * .16} ${X + r} ${Y}Q${X + r * .16} ${Y + r * .16} ${X} ${Y + r}Q${X - r * .16} ${Y + r * .16} ${X - r} ${Y}Q${X - r * .16} ${Y - r * .16} ${X} ${Y - r}Z`;
+export const CROWN = 'M-112 0C-138 -70 -134 -168 -96 -196C-66 -214 -44 -178 0 -178S66 -214 96 -196C134 -168 138 -70 112 0C70 22 -70 22 -112 0Z';
+export const ROOTS = 'M-112 -8C-116 90 -104 210 -66 292C-52 316 -34 306 -32 280C-26 200 -24 120 0 104C24 120 26 200 32 280C34 306 52 316 66 292C104 210 116 90 112 -8Z';
+export const SPARK = (X: number, Y: number, r: number) => `M${X} ${Y - r}Q${X + r * .16} ${Y - r * .16} ${X + r} ${Y}Q${X + r * .16} ${Y + r * .16} ${X} ${Y + r}Q${X - r * .16} ${Y + r * .16} ${X - r} ${Y}Q${X - r * .16} ${Y - r * .16} ${X} ${Y - r}Z`;
 
 function implant(x: Ctx, p: Palette, t: T, after: boolean) {
   back(x, t);

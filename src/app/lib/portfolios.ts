@@ -4,6 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions, storage } from '../../shared/firebase';
 import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
 import { createPortfolio as createShared, openDraft, sealDraft, draftAssetIds, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
+import type { CoverArt } from '../../shared/covers';
 import { withNewCases } from '../../shared/auto';
 import { listCases, type CaseItem } from './cases';
 import { masterKey, onLock } from './vault';
@@ -50,7 +51,7 @@ export async function loadPortfolio(pid: string) {
   return { row, pdk, draft };
 }
 
-export const createPortfolio = (type: PortfolioType, title: string, auto = false) => createShared({ functions }, masterKey(), type, title, auto);
+export const createPortfolio = (type: PortfolioType, title: string, auto = false, art?: CoverArt) => createShared({ functions }, masterKey(), type, title, auto, art);
 export const deletePortfolio = (portfolioId: string) => httpsCallable(functions, 'deletePortfolio')({ portfolioId }).then(r => {
   opened.delete(portfolioId);
   if (portfolioList) portfolioList = { ...portfolioList, rows: portfolioList.rows.filter(p => p.id !== portfolioId) };

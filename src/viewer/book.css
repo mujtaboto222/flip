@@ -104,6 +104,17 @@
 .book .cv a { color: inherit; }
 .book .cv .wm { margin: 4cqw 0 0; font-size: 1.8cqw; opacity: .7; }
 
+/* A cover with a picture (design.front): the picture above, a band in the accent colour with the title below. */
+.book .cover.art { --band: color-mix(in srgb, var(--accent) 86%, #0c2a52); display: block; background: var(--band); color: #fff; }
+.book .cover-noir.art { --band: #141414; color: #e8c4b0; }
+.book .cv-art { position: absolute; top: 0; left: 0; width: 100%; height: 71%; object-fit: cover; display: block; }
+.book .cover.art .cv { position: absolute; left: 0; right: 0; bottom: 0; height: 29%; justify-content: center; gap: 1.2cqw; padding: 0 8cqw; }
+.book .cover.art .cv:not(.back) .eyebrow { display: none; }
+.book .cover.art .cv:not(.back) h1 { font-size: 7.4cqw; line-height: 1.12; letter-spacing: -.02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: .06em; }
+.book .cover.art .cv:not(.back) .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; }
+.book .cover.art .cv:not(.back) .name { margin: 0; font-size: 2.8cqw; letter-spacing: 0; text-transform: none; }
+.book .cover.art .cv.back { height: 100%; justify-content: flex-end; padding: 10cqw; }
+
 /* Volume: cover board and page-block edges around the book (book.ts sets the sizes per page turned). */
 .book-wrap { position: relative; }
 .book-wrap > .book { position: relative; z-index: 1; }

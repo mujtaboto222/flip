@@ -19,7 +19,7 @@ export function attachZoom(holder: HTMLElement, host: HTMLElement): () => void {
   let down: { x: number; y: number } | null = null;
   const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
   const onClick = (e: MouseEvent) => {
-    const img = (e.target as HTMLElement).closest<HTMLImageElement>('img[data-asset][src]');
+    const img = (e.target as HTMLElement).closest<HTMLImageElement>('img[data-asset][src]:not(.cv-art)');
     if (!img || (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6)) return;
     e.stopPropagation();
     open(img);
