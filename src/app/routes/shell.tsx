@@ -7,7 +7,6 @@ import { LegalCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { lockVault } from '../lib/vault';
-import { Icon, type IconName } from '../icons';
 import { fnMessage } from '../lib/errors';
 import { authMessage } from '../lib/validate';
 import { ProfileEditor } from './profile';
@@ -20,15 +19,15 @@ import { Templates } from './templates';
 import { Admin } from './admin';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
-const NAV: [string, string, IconName][] = [
-  ['/app', 'Overview', 'overview'], ['/app/portfolios', 'My Portfolios', 'book'], ['/app/cases', 'Case Library', 'case'],
-  ['/app/analytics', 'Analytics', 'analytics'], ['/app/templates', 'Templates', 'templates'], ['/app/subscription', 'Subscription', 'plan'], ['/app/settings', 'Settings', 'settings'],
+const NAV: [string, string][] = [
+  ['/app', 'Overview'], ['/app/portfolios', 'My Portfolios'], ['/app/cases', 'Case Library'],
+  ['/app/analytics', 'Analytics'], ['/app/templates', 'Templates'], ['/app/subscription', 'Subscription'], ['/app/settings', 'Settings'],
 ];
 
-function Link({ to, icon, label }: { to: string; icon: IconName; label: string }) {
+function Link({ to, label }: { to: string; label: string }) {
   const path = usePath();
   const current = path === to || (to === '/app/settings' && path === '/app/profile') || (to !== '/app' && path.startsWith(to + '/'));
-  return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }} title={label}><Icon name={icon} /><span>{label}</span></a>;
+  return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{label}</a>;
 }
 
 export function Shell({ session }: { session: SignedIn }) {
@@ -49,7 +48,7 @@ export function Shell({ session }: { session: SignedIn }) {
       {/* The portfolio editor has its own menu in this place; its back arrow leads out. */}
       {!portfolioId && <aside className="side" aria-label="Main menu">
         <div className="brand">{BRAND.name}</div>
-        <nav className="nav" aria-label="Main">{NAV.map(([to, label, icon]) => <Link key={to} to={to} icon={icon} label={label} />)}{isAdmin && <Link to="/app/admin" icon="admin" label="Admin" />}</nav>
+        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to} label={label} />)}{isAdmin && <Link to="/app/admin" label="Admin" />}</nav>
         <div className="spacer" />
         <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
       </aside>}
