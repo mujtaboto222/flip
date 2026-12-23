@@ -24,7 +24,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean }   // template: a BookTemplate id; none = each case's own specialty
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean; together?: false }   // together: false keeps Before and After on two pages even when they fit on one; template: a BookTemplate id; none = each case's own specialty
 /** What surrounds the open book: a colour, optionally a photo over it, which can be blurred (px). */
 export interface Backdrop { color: string; blur: number; image?: Sheet }
 export const BG_COLORS = ['#ffffff', '#f2f4f7', '#e8f0fb', '#e9efe9', '#1d3557', '#1f3b2d', '#2b2b2e', '#0e0e10'] as const;
@@ -43,6 +43,7 @@ export interface PortfolioDraft {
   sections: Section[];
   sheets?: Sheet[];          // a book made from a PDF: these pages are the whole book
   cases: PortfolioCase[];
+  auto?: { by: 'specialty' | 'newest'; skip?: string[] };   // new cases join by themselves (auto.ts); skip: cases taken out by hand
   design: Design;
   eyeCopies?: EyeCopies;     // blurred copies made for this book (design.blurEyes); 'eyes' was the face mesh alone
 }
@@ -79,6 +80,11 @@ function cleanBackdrop(v: unknown): { bg?: Backdrop } {
   const image = cleanSheets(b.image ? [b.image] : []).sheets?.[0];
   return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
 }
+function cleanAuto(v: PortfolioDraft['auto']): Pick<PortfolioDraft, 'auto'> {
+  if (!v || typeof v !== 'object') return {};
+  const skip = (Array.isArray(v.skip) ? v.skip : []).filter(x => /^[A-Za-z0-9]{20}$/.test(x)).slice(-1000);
+  return { auto: { by: v.by === 'newest' ? 'newest' : 'specialty', ...(skip.length ? { skip } : {}) } };
+}
 export const MAX_EYES = 500;
 function cleanEyes(v: unknown): { eyeCopies?: EyeCopies } {
   if (!v || typeof v !== 'object') return {};
@@ -100,7 +106,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
     .slice(0, L.cases).map(c => ({ caseId: c.caseId, override: c.override && typeof c.override === 'object' ? c.override : {} }));
   const design = d.design ?? ({} as Partial<Design>);
   return {
-    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanEyes(d.eyeCopies),
+    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanAuto(d.auto), ...cleanEyes(d.eyeCopies),
     design: {
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
@@ -109,6 +115,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       font: isFont(design.font) ? design.font : 'light',
       ...(templateById(design.template) ? { template: design.template } : {}),
       ...cleanBackdrop(design.bg),
+      ...(design.together === false ? { together: false as const } : {}),
       ...(design.blurEyes === true ? { blurEyes: true } : {}),
     },
   };
@@ -127,11 +134,11 @@ export async function openDraft(rec: { encDraft: string; wrappedPDK: string; typ
 }
 
 /** New portfolio through the createPortfolio Function (plan limit). */
-export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string) {
+export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string, auto = false) {
   const portfolioId = newAssetId();
   const pdk = await newContentKey();
   const wrappedPDK = toB64url(await wrap(pdk, masterKey, pdkLabel(portfolioId)));
-  const draft = newDraft(type, title);
+  const draft: PortfolioDraft = { ...newDraft(type, title), ...(auto ? { auto: { by: 'specialty' } } : {}) };
   const encDraft = await sealDraft(pdk, portfolioId, draft, type);
   await httpsCallable(deps.functions, 'createPortfolio')({ portfolioId, type, title, encDraft, wrappedPDK });
   return { portfolioId, pdk, draft };

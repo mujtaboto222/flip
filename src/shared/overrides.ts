@@ -7,6 +7,7 @@
 //  - "Reset to original" removes an override (one field, one stage, or everything).
 import type { CaseContent, CasePhoto } from './cases';
 import { cleanEdit, type PhotoEdit } from './edit';
+import { cleanFree, type FreePage } from './free';
 
 export const TEXT_FIELDS = ['title', 'summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
 export type TextField = typeof TEXT_FIELDS[number];
@@ -30,11 +31,13 @@ export interface CaseOverride {
   textAt?: 'above' | 'below';            // case text above or below the photos
   swaps?: [string, string][];            // photo places swapped in the book, by master asset id, in order
   pairs?: [string | null, string | null][];  // the dentist's Before/After arrangement, by master asset id
+  spread?: 'one' | 'two';                // Before and After on one page or on two facing pages; else automatic
+  free?: FreePage[];                     // pages placed by hand (free.ts); replaces the automatic layout
 }
 
 export interface ResolvedPhoto extends CasePhoto { masterAssetId: string; crop?: Crop; replaced: boolean }
 export interface ResolvedStage { id: string; name: string; photos: ResolvedPhoto[] }
-export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; textAt?: 'above' | 'below'; swaps?: [string, string][]; pairs?: [string | null, string | null][]; notices: string[] }
+export interface ResolvedCase { text: Record<TextField, string>; tags: string[]; stages: ResolvedStage[]; layoutId?: string; textAt?: 'above' | 'below'; swaps?: [string, string][]; pairs?: [string | null, string | null][]; spread?: 'one' | 'two'; free?: FreePage[]; notices: string[] }
 
 /** Record a swap of two photo places; swapping the same pair back cancels it out. */
 export function addSwap(ov: CaseOverride, a: string, b: string): CaseOverride {
@@ -121,7 +124,8 @@ export function resolveCase(master: CaseContent, ov: CaseOverride = {}): Resolve
 
   const swaps = ov.swaps?.filter(([a, b]) => masterIds.has(a) && masterIds.has(b));
   const pairs = ov.pairs?.map(([a, b]) => [a && masterIds.has(a) ? a : null, b && masterIds.has(b) ? b : null] as [string | null, string | null]).filter(([a, b]) => a || b);
-  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), ...(ov.textAt === 'above' ? { textAt: 'above' as const } : {}), ...(swaps?.length ? { swaps } : {}), ...(pairs?.length ? { pairs } : {}), notices };
+  const free = cleanFree(ov.free);
+  return { text, tags: [...master.tags], stages, ...(ov.layoutId ? { layoutId: ov.layoutId } : {}), ...(ov.textAt === 'above' ? { textAt: 'above' as const } : {}), ...(swaps?.length ? { swaps } : {}), ...(pairs?.length ? { pairs } : {}), ...(ov.spread ? { spread: ov.spread } : {}), ...(free ? { free } : {}), notices };
 }
 
 /** Drop references to photos and stages the master no longer has, so the stored override stays small. */
@@ -151,7 +155,7 @@ export type ResetTarget = { field: TextField } | { stage: string } | { photo: st
 /** "Reset to original" for one field, one stage, one photo (replacement and crop), the layout, or everything. */
 export function resetOverride(ov: CaseOverride, target: ResetTarget): CaseOverride {
   if (target === 'all') return {};
-  if (target === 'layout') { const { swaps: _swaps, pairs: _pairs, ...rest } = ov; return clean(rest); }   // photo places only; the layout choice stays
+  if (target === 'layout') { const { swaps: _swaps, pairs: _pairs, free: _free, ...rest } = ov; return clean(rest); }   // photo places only; the layout choice stays
   if ('field' in target) {
     const { [target.field]: _drop, ...text } = ov.text ?? {};
     return clean({ ...ov, text });
@@ -188,6 +192,9 @@ function clean(ov: CaseOverride): CaseOverride {
   if (ov.textAt === 'above') out.textAt = 'above';
   if (ov.swaps?.length) out.swaps = ov.swaps;
   if (ov.pairs?.length) out.pairs = ov.pairs;
+  if (ov.spread === 'one' || ov.spread === 'two') out.spread = ov.spread;
+  const free = cleanFree(ov.free);
+  if (free) out.free = free;
   return out;
 }
 

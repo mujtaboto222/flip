@@ -49,6 +49,7 @@ await page.getByRole('button', { name: 'Confirm and save' }).click();
 await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor({ timeout: 15000 });
 await step(3, 'Turn your cases into a portfolio', 'Portfolio');
 await page.getByRole('link', { name: 'Make a portfolio' }).click();
+await page.getByRole('radio', { name: /^Clinical/ }).click();
 await page.getByLabel('Title').fill('Orthodontic cases 2026');
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.getByLabel('Portfolio title').waitFor({ timeout: 15000 });

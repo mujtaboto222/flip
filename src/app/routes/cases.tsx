@@ -4,7 +4,7 @@ import { db } from '../../shared/firebase';
 import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
 import { GROUP_NAMES, LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer';
-import { listPortfolios, seenPortfolios, type PortfolioRow } from '../lib/portfolios';
+import { automaticIds, leaveAutomatic, listPortfolios, seenPortfolios, syncAutomatic, type PortfolioRow } from '../lib/portfolios';
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
@@ -19,14 +19,14 @@ import type { Session } from '../lib/auth';
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const LABEL_ORDER = [...Object.keys(LABEL_GROUP), OTHER];
 
-export function Thumb({ uid, assetId, alt, edit }: { uid: string; assetId: string; alt: string; edit?: PhotoEdit }) {
+export function Thumb({ uid, assetId, alt, edit, size = 'thumb' }: { uid: string; assetId: string; alt: string; edit?: PhotoEdit; size?: 'thumb' | 'view' }) {
   const [src, setSrc] = useState<string | null>(null), [failed, setFailed] = useState(false);
   const ek = editKey(edit);
   useEffect(() => {
     let live = true;
-    editedUrl(uid, assetId, 'thumb', edit).then(u => live && setSrc(u), () => live && setFailed(true));
+    editedUrl(uid, assetId, size, edit).then(u => live && setSrc(u), () => live && setFailed(true));
     return () => { live = false; };
-  }, [uid, assetId, ek]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid, assetId, ek, size]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (failed) return <div className="thumb missing" title="This photo could not be opened">!</div>;
   return src ? <img className="thumb" src={src} alt={alt} draggable={false} style={{ filter: editFilter(edit) || undefined }} /> : <div className="thumb loading" />;
 }
@@ -72,13 +72,14 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
   };
   const remove = async (id: string) => {
     setError(null);
-    try { await deleteCase(id); setConfirmDelete(null); await reload(); }
+    try { await leaveAutomatic(uid, id); await deleteCase(id); setConfirmDelete(null); await reload(); }
     catch (e) { setError(fnMessage(e, 'Could not delete this case.')); setConfirmDelete(null); }
   };
 
   // Which portfolios use each case, for the "Used in" column and the delete guard.
   const [books, setBooks] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
-  useEffect(() => { listPortfolios(uid).then(setBooks, () => undefined); }, [uid]);
+  const [auto, setAuto] = useState<Set<string>>(() => new Set());   // portfolios that take new cases by themselves
+  useEffect(() => { listPortfolios(uid).then(r => { setBooks(r); return automaticIds(uid); }).then(setAuto, () => undefined); }, [uid]);
   const usedIn = useMemo(() => {
     const m = new Map<string, PortfolioRow[]>();
     for (const b of books ?? []) for (const id of b.caseIds) m.set(id, [...(m.get(id) ?? []), b]);
@@ -146,7 +147,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
             })}
           </div>
         </section>
-        {current && <CasePreview key={current.row.id} uid={uid} item={current} uses={usedIn.get(current.row.id) ?? []} books={books ?? []}
+        {current && <CasePreview key={current.row.id} uid={uid} item={current} uses={usedIn.get(current.row.id) ?? []} books={books ?? []} auto={auto}
           onOpen={() => open(current.row.id)} copying={copying === current.row.id} onDuplicate={() => duplicate(current.row.id)}
           confirming={confirmDelete === current.row.id} onAskDelete={() => setConfirmDelete(current.row.id)} onCancelDelete={() => setConfirmDelete(null)}
           onDelete={() => remove(current.row.id)} />}
@@ -174,8 +175,8 @@ const count = (photos: CasePhoto[], group: string) => photos.filter(p => p.group
 /** Photo types for the Photo set table, with photos the organizer could not sort shown on their own row. */
 const SET_ROWS: [string, string][] = [...Object.entries(GROUP_NAMES), ['other', 'Not sorted']];
 
-function CasePreview({ uid, item, uses, books, onOpen, copying, onDuplicate, confirming, onAskDelete, onCancelDelete, onDelete }: {
-  uid: string; item: { row: CaseRow; content: CaseContent | null }; uses: PortfolioRow[]; books: PortfolioRow[];
+function CasePreview({ uid, item, uses, books, auto, onOpen, copying, onDuplicate, confirming, onAskDelete, onCancelDelete, onDelete }: {
+  uid: string; item: { row: CaseRow; content: CaseContent | null }; uses: PortfolioRow[]; books: PortfolioRow[]; auto: Set<string>;
   onOpen: () => void; copying: boolean; onDuplicate: () => void; confirming: boolean; onAskDelete: () => void; onCancelDelete: () => void; onDelete: () => void;
 }) {
   const { row, content } = item;
@@ -188,6 +189,7 @@ function CasePreview({ uid, item, uses, books, onOpen, copying, onDuplicate, con
   const stage = show === 'after' ? last : first;
   const big = stage?.photos[Math.min(pick, (stage?.photos.length ?? 1) - 1)];
   const pair = show === 'both' ? [first?.photos[pick] ?? first?.photos[0], last?.photos[pick] ?? last?.photos[0]] : null;
+  const holding = uses.filter(b => !auto.has(b.id));   // an automatic portfolio lets go of a deleted case by itself
   const targets = books.filter(b => !b.caseIds.includes(row.id) && !b.fromPdf);
   return (
     <aside className="cl-preview" aria-label="Selected case">
@@ -238,7 +240,7 @@ function CasePreview({ uid, item, uses, books, onOpen, copying, onDuplicate, con
       <div className="cl-more">
         {content && <button className="btn ghost small" onClick={onDuplicate} disabled={copying}>{copying ? 'Duplicating…' : 'Duplicate'}</button>}
         {confirming
-          ? <><span className="small muted">{uses.length ? 'Remove it from its portfolios first.' : 'Delete this case?'}</span>{!uses.length && <button className="btn danger small" onClick={onDelete}>Delete</button>}<button className="btn ghost small" onClick={onCancelDelete}>{uses.length ? 'OK' : 'Keep'}</button></>
+          ? <><span className="small muted">{holding.length ? 'Remove it from its portfolios first.' : uses.length ? 'Delete this case? It also leaves your automatic portfolio.' : 'Delete this case?'}</span>{!holding.length && <button className="btn danger small" onClick={onDelete}>Delete</button>}<button className="btn ghost small" onClick={onCancelDelete}>{holding.length ? 'OK' : 'Keep'}</button></>
           : <button className="btn ghost small" onClick={onAskDelete}>Delete…</button>}
       </div>
     </aside>
@@ -386,6 +388,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       const row = { ...loaded.row, assetIds, contentVersion, consentId, specialty, enc, updatedAt: new Date() };
       setLoaded({ ...loaded, row }); rememberCase({ row, ck: loaded.ck, content: c });
       setDirty(false); setState('saved');
+      void syncAutomatic(uid).catch(() => undefined);
     } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
   };
 

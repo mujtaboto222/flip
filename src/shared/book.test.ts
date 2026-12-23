@@ -12,7 +12,7 @@ const baCase = (n: number) => resolveCase({ ...emptyCase(), stages: [
 
 describe('book composition', () => {
   it.each([1, 2, 3, 5])('%i cases: every Before/After pair shares a spread; cases start on a new spread', n => {
-    const draft = newDraft('clinical', 'Cases');
+    const base = newDraft('clinical', 'Cases'), draft = { ...base, design: { ...base.design, together: false as const } };
     const pages = composeBook(draft, Array.from({ length: n }, (_, i) => ({ caseId: `c${i}`, specialty: 'Orthodontics', resolved: baCase(i) })));
     expect(pages[0]).toEqual({ kind: 'cover' });
     expect(pages[pages.length - 1]).toEqual({ kind: 'back' });

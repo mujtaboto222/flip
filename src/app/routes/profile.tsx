@@ -60,13 +60,12 @@ export function ProfileEditor({ uid }: { uid: string }) {
   };
 
   return (<>
-    <header className="page-head">
-      <div><p className="eyebrow">Used across all portfolios</p><h1>Professional Profile</h1></div>
+    <div className="row profile-bar">
+      <p className="small muted">Used across all portfolios. Changes appear in portfolio drafts; published portfolios stay as they are until you publish again.</p>
       <div className="spacer" />
       <span className="small faint" aria-live="polite">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Could not save' : dirty ? 'Unsaved changes' : ''}</span>
       <button className="btn primary" onClick={save} disabled={!dirty || state === 'saving'}>Save</button>
-    </header>
-    <p className="small muted" style={{ marginBottom: 24 }}>Changes appear in portfolio drafts. Published portfolios stay as they are until you publish again.</p>
+    </div>
     <div className="stack" style={{ maxWidth: 820, ['--gap' as string]: '20px' }}>
       <section className="card stack">
         <h2 className="h3">About you</h2>
@@ -78,7 +77,6 @@ export function ProfileEditor({ uid }: { uid: string }) {
         <label className="field"><span>Biography</span><textarea className="input" style={{ minHeight: 160 }} maxLength={LIMITS.bio} value={p.bio} onChange={e => set('bio', e.target.value)} />
           <span className="faint small" style={{ marginTop: 6 }}>{p.bio.length} / {LIMITS.bio}</span></label>
         <Text label="Professional interests" value={p.interests} max={600} onChange={v => set('interests', v)} />
-        <p className="small faint">Professional photograph: added with the image tools in Phase 3.</p>
       </section>
       {LIST_SECTIONS.map(([key, title]) => <EntryList key={key} title={title} items={p[key as ListKey]} onChange={v => set(key as ListKey, v)} />)}
       <section className="card stack">

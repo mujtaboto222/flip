@@ -19,13 +19,13 @@ import { Admin } from './admin';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
 const NAV: [string, string][] = [
-  ['/app', 'Overview'], ['/app/portfolios', 'My Portfolios'], ['/app/cases', 'Case Library'], ['/app/profile', 'Professional Profile'],
+  ['/app', 'Overview'], ['/app/portfolios', 'My Portfolios'], ['/app/cases', 'Case Library'],
   ['/app/analytics', 'Analytics'], ['/app/templates', 'Templates'], ['/app/subscription', 'Subscription'], ['/app/settings', 'Settings'],
 ];
 
 function Link({ to, children }: { to: string; children: ReactNode }) {
   const path = usePath();
-  const current = path === to || (to !== '/app' && path.startsWith(to + '/'));
+  const current = path === to || (to === '/app/settings' && path === '/app/profile') || (to !== '/app' && path.startsWith(to + '/'));
   return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{children}</a>;
 }
 
@@ -41,7 +41,7 @@ export function Shell({ session }: { session: SignedIn }) {
   }, [session.user]);
   const caseId = path.match(/^\/app\/cases\/([A-Za-z0-9]{20})$/)?.[1];
   const portfolioId = path.match(/^\/app\/portfolios\/([A-Za-z0-9]{20})$/)?.[1];
-  const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
+  const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : path === '/app/profile' || path === '/app/settings/account' ? 'Settings' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
     <div className="shell">
       <aside className="side" aria-label="Main menu">
@@ -52,8 +52,7 @@ export function Shell({ session }: { session: SignedIn }) {
       </aside>
       <main className="main">
         {page === 'Overview' ? <Overview uid={session.user.uid} />
-          : page === 'Settings' ? <Settings session={session} />
-          : page === 'Professional Profile' ? <ProfileEditor uid={session.user.uid} />
+          : page === 'Settings' ? <Settings session={session} account={path === '/app/settings/account'} />
           : caseId ? <CaseBuilder key={caseId} session={session} caseId={caseId} />
           : page === 'Case Library' ? <CaseLibrary session={session} />
           : portfolioId ? <PortfolioBuilder key={portfolioId} session={session} portfolioId={portfolioId} />
@@ -105,12 +104,24 @@ function NotBuilt({ title }: { title: string }) {
   </>);
 }
 
-function Settings({ session }: { session: SignedIn }) {
+/** Two tabs: the professional profile (first, also at /app/profile) and the account. The profile stays open behind the other tab, so unsaved typing is kept. */
+function Settings({ session, account }: { session: SignedIn; account: boolean }) {
+  return (<>
+    <header className="page-head settings-head"><h1>Settings</h1></header>
+    <div className="tabs settings-tabs" role="tablist" aria-label="Settings">
+      {([['/app/settings', 'Professional Profile', !account], ['/app/settings/account', 'Account and security', account]] as const).map(([to, name, on]) =>
+        <button key={to} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => { if (!on) navigate(to); }}>{name}</button>)}
+    </div>
+    <div role="tabpanel" hidden={account}><ProfileEditor uid={session.user.uid} /></div>
+    <div role="tabpanel" hidden={!account}><Account session={session} /></div>
+  </>);
+}
+
+function Account({ session }: { session: SignedIn }) {
   const [confirming, setConfirming] = useState(false), [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const isGoogle = session.user.providerData.some(p => p.providerId === 'google.com');
   return (<>
-    <header className="page-head"><h1>Settings</h1></header>
     <section className="stack" style={{ maxWidth: 520 }}>
       <div className="card stack">
         <h2 className="h3">Account</h2>

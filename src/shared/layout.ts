@@ -5,6 +5,7 @@
 // Page units: a portrait page 1000 × 1333 (3:4), scaled by the viewer to any size.
 import type { ResolvedCase, ResolvedPhoto } from './overrides';
 import type { CasePhoto } from './cases';
+import { freePages, type FreeBox } from './free';
 import { editedSize, type PhotoEdit } from './edit';
 
 export const PAGE = { w: 1000, h: 1333, marginX: 70, top: 120, bottom: 90, gap: 16 } as const;
@@ -44,14 +45,16 @@ export const SPECIALTY_TEMPLATES: Record<string, Template> = {
 };
 export const templateFor = (specialty: string) => SPECIALTY_TEMPLATES[specialty] ?? BASE_TEMPLATE;
 
-export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number; edit?: PhotoEdit }
+export interface Cell { assetId: string | null; label: string; group?: CasePhoto['group']; x: number; y: number; w: number; h: number; crop?: ResolvedPhoto['crop']; slot?: number; side?: 0 | 1; edit?: PhotoEdit }   // side: Before (0) or After (1) on a page that shows both
 export const CASE_TEXT = ['summary', 'diagnosis', 'treatment', 'duration', 'outcome'] as const;
 export type CaseTextKey = typeof CASE_TEXT[number];
 /** Case text set into a photo page's free space, magazine style. cols: body text in 1 or 2 columns. */
 export interface TextBlock { fields: CaseTextKey[]; x: number; y: number; w: number; h: number; cols: 1 | 2; at?: 'above' | 'below' }
 export type Page =
   | { kind: 'case-intro'; caseIndex: number; fields?: CaseTextKey[] }   // fields: what did not fit beside the photos (all when absent)
-  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock };
+  | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock;
+      labels?: { text: string; x: number; y: number; w: number }[];   // Before and After together on this page: a name over each
+      free?: true; boxes?: FreeBox[] };                               // placed by hand (free.ts)
 
 type Item = { assetId: string | null; label: string; group: CasePhoto['group']; aspect: number; crop?: ResolvedPhoto['crop']; edit?: PhotoEdit };
 
@@ -59,7 +62,7 @@ const rowKeyOf = (t: Template, it: Item) => {
   const i = t.rows.findIndex(r => r.includes(it.label));
   return i >= 0 ? `r${i}` : `g:${it.group}`;
 };
-const aspectOf = (p: ResolvedPhoto) => {
+export const aspectOf = (p: ResolvedPhoto) => {
   const e = editedSize(p.w, p.h, p.edit);
   const a = (p.crop ? p.crop.w * e.w : e.w) / (p.crop ? p.crop.h * e.h : e.h);
   return Number.isFinite(a) && a > 0 ? Math.min(Math.max(a, 0.2), 5) : 4 / 3;
@@ -163,8 +166,10 @@ const items = (photos: ResolvedPhoto[]): Item[] => photos.map(p => ({ assetId: p
  * the first and last stage become aligned facing pages: each view sits in the same slot on the Before page
  * and the After page. Views repeat or "other" photos pair in the order they appear; a view missing on one
  * side leaves its slot empty. Too many views for one page continue on further aligned spreads.
+ * together: a case with only a few Before/After photos goes on one page when they stay large enough there.
  */
-export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIndex = 0, portfolioMode: LayoutMode = 'text'): Page[] {
+export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIndex = 0, portfolioMode: LayoutMode = 'text', together = false): Page[] {
+  if (c.free) return fitPhotos(freePages(c.free, c, caseIndex), c);
   const t = typeof specialty === 'string' ? templateFor(specialty) : specialty;
   const mode: LayoutMode = isLayoutMode(c.layoutId) ? c.layoutId : portfolioMode;
   const even = mode === 'even';
@@ -179,7 +184,10 @@ export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIn
   const want = paired ? [fields.filter(k => k === 'summary' || k === 'diagnosis' || k === 'treatment'), fields.filter(k => k === 'duration' || k === 'outcome')] : [fields];
   const textH = Math.max(0, ...want.map(w => w.length ? textHeight(c.text, w, BOX.w).h + M.gap : 0));
   const room = textH ? Math.max(BOX.h * (1 - 0.45), BOX.h - M.headClear - textH) : BOX.h;
-  if (paired && first && last) {
+  const joined = paired && stages.length === 2 && c.spread !== 'two' && (together || c.spread === 'one')
+    ? togetherPage(first!, last!, pairList(t, first!, last!, c), caseIndex, fields.length ? textHeight(c.text, fields, BOX.w).h + M.gap : 0, c.spread === 'one') : null;
+  if (joined) pages.push(joined);
+  else if (paired && first && last) {
     pages.push(...pairedPages(t, first, last, pairList(t, first, last, c), caseIndex, cap, room, even));
     // Middle stages (progress) follow the pairs, so each comparison stays on one spread.
     for (const s of stages.slice(1, -1)) pages.push(...stagePages(t, s, caseIndex, cap, BOX.h, even));
@@ -200,6 +208,7 @@ export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIn
   if (!pages.length) { pages.push({ kind: 'case-intro', caseIndex }); return pages; }
   const left = mode === 'image' ? filled : flowText(pages, c, filled, c.textAt ?? 'below');
   clearHeading(pages);
+  if (joined) label(joined, first!.name, last!.name);
   if (left.length) pages.push({ kind: 'case-intro', caseIndex, ...(left.length < filled.length ? { fields: left } : {}) });
   return pages;
 }
@@ -210,7 +219,7 @@ function clearHeading(pages: Page[]) {
   const cells = heads.flatMap(p => p.cells);
   if (!cells.length) return;
   const top = Math.min(...cells.map(c => c.y)), bottom = Math.max(...cells.map(c => c.y + c.h));
-  const want = BOX.y + M.headClear;
+  const want = BOX.y + M.headClear + (cells.some(c => c.side !== undefined) ? TOGETHER.label : 0);
   if (top >= want) return;
   const s = Math.min(1, (BOX.y + BOX.h - want) / (bottom - top)), cx = BOX.x + BOX.w / 2;
   const y0 = want + ((BOX.y + BOX.h - want) - (bottom - top) * s) / 2;
@@ -252,7 +261,8 @@ function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[], at: 'ab
     : [{ page: first, want: fields }];
   const all = targets.flatMap(t => t.page.cells);
   const top = Math.min(...all.map(x => x.y)), bottom = Math.max(...all.map(x => x.y + x.h));
-  const area = { y: BOX.y + M.headClear, h: BOX.h - M.headClear };
+  const label = all.some(c => c.side !== undefined) ? TOGETHER.label : 0;   // room for the names over the photos
+  const area = { y: BOX.y + M.headClear + label, h: BOX.h - M.headClear - label };
   const free = (s: number) => area.h - (bottom - top) * s - M.gap;
   const fits = (want: CaseTextKey[], s: number) => !want.length || textHeight(c.text, want, BOX.w).h <= free(s);
   // Fit as many fields as possible (in reading order; one too long goes to the text page), at the largest
@@ -268,7 +278,7 @@ function flowText(pages: Page[], c: ResolvedCase, fields: CaseTextKey[], at: 'ab
   const photosH = (bottom - top) * scale;
   const textH = Math.max(...placed.map(w => w.length ? textHeight(c.text, w, BOX.w).h : 0));
   // Below: photos at the top, text under them. Above: text first, photos under it.
-  const photoTop = at === 'above' ? area.y + textH + M.gap : area.y;
+  const photoTop = at === 'above' ? area.y + textH + M.gap : area.y;   // the label's room moves with the photos
   const textTop = at === 'above' ? area.y : area.y + photosH + M.gap;
   const cx = BOX.x + BOX.w / 2;
   for (const t of targets) for (const cell of t.page.cells) {
@@ -405,6 +415,45 @@ function pairedPages(t: Template, first: Stage, last: Stage, rows: PairRow[], ca
     out.push(side(first, 0, 'before'), side(last, 1, 'after'));
   });
   return out;
+}
+
+type PhotoPage = Extract<Page, { kind: 'photos' }>;
+const TOGETHER = { rows: 4, scale: 0.62, gap: 28, label: 34 } as const;
+
+/**
+ * Before and After on one page: a row per view, Before on the left and After on the right; a single wide pair
+ * stands one over the other when that shows it larger. Null when the photos would get too small beside the case
+ * text (textH), unless the dentist asked for one page (force).
+ */
+function togetherPage(first: Stage, last: Stage, rows: PairRow[], caseIndex: number, textH: number, force: boolean): PhotoPage | null {
+  if (!force && (rows.length > TOGETHER.rows || rows.some(([a, b]) => !a || !b))) return null;
+  const top = BOX.y + M.headClear + TOGETHER.label, room = BOX.y + BOX.h - top - textH;
+  const aspects = rows.map(([a, b]) => a && b ? Math.sqrt(aspectOf(a) * aspectOf(b)) : aspectOf((a ?? b)!));
+  const gapY = PAGE.gap, colW = (BOX.w - TOGETHER.gap) / 2;
+  const natural = aspects.reduce((s, a) => s + colW / a, 0), gaps = gapY * (rows.length - 1);
+  const scale = Math.min(1, (room - gaps) / natural);
+  if (!force && scale < TOGETHER.scale) return null;
+  const s = Math.max(scale, 0.2), cx = BOX.x + BOX.w / 2, places: [number, number, number, number][][] = [];
+  const stackedH = (room - TOGETHER.label - gapY) / 2, stackedW = Math.min(BOX.w, stackedH * aspects[0]!);
+  if (rows.length === 1 && stackedW > colW * s * 1.15) {
+    const h = stackedW / aspects[0]!, y = top + (room - 2 * h - gapY - TOGETHER.label) / 2;
+    places.push([[cx - stackedW / 2, y, stackedW, h], [cx - stackedW / 2, y + h + gapY + TOGETHER.label, stackedW, h]]);
+  } else {
+    const w = colW * s;
+    let y = top + Math.max(0, room - natural * s - gaps) / 2;
+    for (const a of aspects) { const h = w / a; places.push([[cx - TOGETHER.gap / 2 - w, y, w, h], [cx + TOGETHER.gap / 2, y, w, h]]); y += h + gapY; }
+  }
+  const cells = rows.flatMap((r, slot) => r.map((p, side): Cell => {
+    const [x, y, w, h] = places[slot]![side]!;
+    return { slot, side: side as 0 | 1, assetId: p?.assetId ?? null, label: (p ?? r[1 - side])!.label, ...(p ? { group: p.group } : {}), x: r2(x), y: r2(y), w: r2(w), h: r2(h), ...(p?.crop ? { crop: p.crop } : {}), ...(p?.edit ? { edit: p.edit } : {}) };
+  }));
+  return { kind: 'photos', caseIndex, stageId: first.id, title: `${first.name} · ${last.name}`, part: 1, parts: 1, cells };
+}
+/** Name the two sides, over their first photos (side by side: on one line). */
+function label(p: PhotoPage, before: string, after: string) {
+  const [a, b] = [0, 1].map(s => p.cells.find(c => c.side === s)!) as [Cell, Cell];
+  const beside = b.x > a.x + a.w / 2, y = Math.min(a.y, b.y);
+  p.labels = [{ text: before, x: a.x, y: r2((beside ? y : a.y) - TOGETHER.label), w: a.w }, { text: after, x: b.x, y: r2((beside ? y : b.y) - TOGETHER.label), w: b.w }];
 }
 
 /**

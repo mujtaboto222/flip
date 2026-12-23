@@ -29,6 +29,9 @@
 .book .entries p { margin: .6cqw 0 0; }
 .book .toc li a { display: flex; justify-content: space-between; gap: 2cqw; padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .book .toc li a:hover span:first-child { color: var(--accent); }
+/* Titles stay on one line, so the rows planned for a contents page always fit it (CONTENTS_ROWS in shared/book.ts). */
+.book .toc li a span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book .toc .ch { padding: 2cqw 0 1.2cqw; font: 600 2.1cqw/1.3 var(--sans); letter-spacing: .06em; color: var(--accent); } .book .toc .more { padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink-3); }
 .book .toc .pn { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .book .contact li { padding: .8cqw 0; }
 .book a { color: var(--accent); }
@@ -61,6 +64,28 @@
 .book .case-text p, .book .case-page .body p { margin: 0 0 1.4cqw; }
 .book .f-outcome p { color: var(--ink); }
 .book .case-page .lead { font-size: 3.4cqw; }
+
+/* A specialty opens in an automatic portfolio */
+.book .chapter { background: var(--accent); color: #fff; display: flex; align-items: flex-end; padding: 10cqw 7cqw; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.book .chapter > div { width: 100%; }
+.book .chapter .eyebrow { color: inherit; font-size: 2.1cqw; letter-spacing: 0; text-transform: none; }
+.book .chapter h2 { font: 300 8.4cqw/1.08 var(--serif); letter-spacing: -.025em; margin: 0 0 5cqw; }
+.book .chapter .toc { font-size: 2.5cqw; line-height: 1.5; margin: 0; padding: 0; list-style: none; }
+.book .chapter .toc li a, .book .chapter .toc .more { color: inherit; border-color: rgba(255,255,255,.35); } .book .chapter .toc .pn, .book .chapter .toc li a:hover span:first-child { color: inherit; }
+
+/* Before and After together on one page */
+.book .side { position: absolute; margin: 0; font: 400 2.4cqw/1.1 var(--serif); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Pages placed by hand: text boxes, sized by their own font size */
+.book .fbox { position: absolute; line-height: 1.5; overflow-wrap: anywhere; }
+.book .fbox p { margin: 0 0 .6em; } .book .fbox p:last-child { margin: 0; }
+.book .fbox.c-ink, .book .fbox.c-ink h2 { color: var(--ink); } .book .fbox.c-soft, .book .fbox.c-soft h2 { color: var(--ink-2); } .book .fbox.c-accent, .book .fbox.c-accent h2 { color: var(--accent); }
+.book .fbox.a-center { text-align: center; } .book .fbox.a-right { text-align: right; } .book .fbox.bold, .book .fbox.bold h2 { font-weight: 600; }
+.book .fbox .eyebrow { margin: 0 0 .22em; font: 500 .42em/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.book .fbox h2 { margin: 0; font: 400 1em/1.1 var(--serif); }
+.book .fbox h3 { font: 600 .78em/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 .35em; }
+.book .fbox .meta { font-size: .92em; } .book .fbox .meta span { font: 600 .86em/1 var(--sans); }
+.book .fbox.k-note { font-family: var(--serif); line-height: 1.25; } .book .fbox.f-summary { font: italic 400 1em/1.38 var(--serif); } .book .fbox.f-summary.bold { font-weight: 600; }
 
 /* Covers (OrthoBoard presets: linen, noir) */
 .book .cover { display: flex; }

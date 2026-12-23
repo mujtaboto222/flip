@@ -4,6 +4,8 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions, storage } from '../../shared/firebase';
 import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
 import { createPortfolio as createShared, openDraft, sealDraft, draftAssetIds, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
+import { withNewCases } from '../../shared/auto';
+import { listCases, type CaseItem } from './cases';
 import { masterKey, onLock } from './vault';
 
 export interface PortfolioRow {
@@ -48,7 +50,7 @@ export async function loadPortfolio(pid: string) {
   return { row, pdk, draft };
 }
 
-export const createPortfolio = (type: PortfolioType, title: string) => createShared({ functions }, masterKey(), type, title);
+export const createPortfolio = (type: PortfolioType, title: string, auto = false) => createShared({ functions }, masterKey(), type, title, auto);
 export const deletePortfolio = (portfolioId: string) => httpsCallable(functions, 'deletePortfolio')({ portfolioId }).then(r => {
   opened.delete(portfolioId);
   if (portfolioList) portfolioList = { ...portfolioList, rows: portfolioList.rows.filter(p => p.id !== portfolioId) };
@@ -62,6 +64,34 @@ export async function saveDraft(pid: string, pdk: CryptoKey, type: PortfolioType
   await updateDoc(doc(db, 'portfolios', pid), {
     encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), assetIds: draftAssetIds(draft), fromPdf: !!draft.sheets, hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
   });
+}
+
+export const libraryOf = (items: CaseItem[]) => items.map(({ row, content }) => ({ id: row.id, specialty: row.specialty, consentId: row.consentId, updated: row.updatedAt?.getTime() ?? 0, content }));
+const automatic = async (uid: string) => (await Promise.all((seenPortfolios(uid) ?? await listPortfolios(uid)).filter(r => !r.fromPdf).map(r => loadPortfolio(r.id).catch(() => null))))
+  .filter((o): o is NonNullable<typeof o> => !!o?.draft.auto);
+/** Ids of the portfolios that take new cases by themselves. */
+export const automaticIds = async (uid: string) => new Set((await automatic(uid)).map(o => o.row.id));
+
+let syncing: Promise<boolean> = Promise.resolve(false);
+/** Put every finished case into the automatic portfolios; true when one changed. The live version stays as it is until published. */
+export const syncAutomatic = (uid: string): Promise<boolean> => (syncing = syncing.catch(() => false).then(async () => {
+  let changed = false;
+  const books = await automatic(uid);
+  if (!books.length) return false;
+  const library = await listCases(uid);   // fresh: a case made a moment ago may not be in the list seen earlier
+  for (const o of books) {
+    const next = withNewCases(o.draft, libraryOf(library));
+    if (next === o.draft) continue;
+    await saveDraft(o.row.id, o.pdk, o.row.type, next); changed = true;
+  }
+  if (changed) await listPortfolios(uid);
+  return changed;
+}));
+/** Before a case is deleted: take it out of the automatic portfolios (from the others the dentist removes it). */
+export async function leaveAutomatic(uid: string, caseId: string) {
+  for (const o of await automatic(uid)) if (o.draft.cases.some(c => c.caseId === caseId)) {
+    await saveDraft(o.row.id, o.pdk, o.row.type, { ...o.draft, cases: o.draft.cases.filter(c => c.caseId !== caseId) });
+  }
 }
 
 /** The owner's sharing state (link secret, derived share key), if this portfolio was ever shared. */

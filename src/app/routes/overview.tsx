@@ -5,13 +5,13 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
 import { composeBook, type BookPage } from '../../shared/book';
 import { coverEyes } from '../../shared/eyes';
-import { resolveCase } from '../../shared/overrides';
+import { bookCasesOf } from '../../shared/auto';
 import type { PortfolioDraft } from '../../shared/portfolio';
 import type { Profile } from '../../shared/profile';
 import type { PhotoEdit } from '../../shared/edit';
 import { portrait, PORTRAIT } from '../../site/portraits';
 import { createCase, listCases, seenCases, type CaseItem } from '../lib/cases';
-import { listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, type PortfolioRow } from '../lib/portfolios';
+import { listPortfolios, loadPortfolio, syncAutomatic, seenPortfolio, seenPortfolios, type PortfolioRow } from '../lib/portfolios';
 import { caseStatus, hasContent, pathOf, type Path, type StepId } from '../lib/next-step';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
@@ -37,8 +37,8 @@ export function Overview({ uid }: { uid: string }) {
 
   const load = () => {
     setFailed(false);
-    listPortfolios(uid).then(setBooks, () => setFailed(true));
-    listCases(uid).then(setCases, () => setFailed(true));
+    const lists = [listPortfolios(uid).then(setBooks), listCases(uid).then(setCases)];
+    Promise.all(lists).then(() => syncAutomatic(uid), () => { setFailed(true); return false; }).then(changed => { if (changed) setBooks(seenPortfolios(uid)); }, () => undefined);
     void loadProfile(uid).then(setProfile);
   };
   useEffect(() => { load(); }, [uid]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,10 +61,7 @@ export function Overview({ uid }: { uid: string }) {
   const draft = first && drafts.get(first.id);
   const pages = useMemo(() => {
     if (!draft || !cases || !profile) return null;
-    const made = composeBook(draft, draft.cases.flatMap(pc => {
-      const m = cases.find(c => c.row.id === pc.caseId);
-      return m?.content ? [{ caseId: pc.caseId, specialty: m.row.specialty, resolved: resolveCase(m.content, pc.override) }] : [];
-    }), profile);
+    const made = composeBook(draft, bookCasesOf(draft, id => { const m = cases.find(c => c.row.id === id); return m?.content ? { specialty: m.row.specialty, content: m.content } : undefined; }, profile), profile);
     return draft.design.blurEyes ? coverEyes(made, draft.eyeCopies).pages : made;
   }, [draft, cases, profile]);
 
@@ -165,11 +162,14 @@ function spreadOf(pages: BookPage[]): [Shot, Shot] | null {
   let found: [Shot, Shot] | null = null;
   for (const [i, l] of pages.entries()) {
     const r = pages[i + 1];
-    if (l.kind !== 'photos' || l.pair !== 'before' || r?.kind !== 'photos' || r.pair !== 'after') continue;
+    if (l.kind !== 'photos') continue;
+    const facing = l.pair === 'before' && r?.kind === 'photos' && r.pair === 'after' ? r : null;
+    if (!facing && !l.labels) continue;
+    const names = facing ? [l.title, facing.title] : l.labels!.map(x => x.text);
     for (const [k, a] of l.cells.entries()) {
-      const b = r.cells[k];
+      const b = facing ? facing.cells[k] : a.side === 0 ? l.cells.find(c => c.side === 1 && c.slot === a.slot) : undefined;
       if (!a.assetId || !b?.assetId) continue;
-      const pair: [Shot, Shot] = [{ assetId: a.assetId, edit: a.edit, name: l.title }, { assetId: b.assetId, edit: b.edit, name: r.title }];
+      const pair: [Shot, Shot] = [{ assetId: a.assetId, edit: a.edit, name: names[0]! }, { assetId: b.assetId, edit: b.edit, name: names[1]! }];
       if (a.group === 'extra-oral' && b.group === 'extra-oral') return pair;
       found ??= pair;
     }

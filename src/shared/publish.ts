@@ -14,6 +14,7 @@ import {
 import { newAssetId } from './assets';
 import type { BookCase, BookPage } from './book';
 import { coverEyes } from './eyes';
+import { shownFields } from './free';
 import type { Design, PortfolioDraft } from './portfolio';
 import { LIST_SECTIONS, type ListKey, type Profile, type ProfileEntry } from './profile';
 import { TEXT_FIELDS, type TextField } from './overrides';
@@ -80,7 +81,11 @@ export function buildManifest(draft: PortfolioDraft, profile: Profile, cases: Bo
   return {
     body: {
       v: 1, title: draft.title, subtitle: draft.subtitle, design: draft.design, profile: pub,
-      cases: cases.map(c => Object.fromEntries(TEXT_FIELDS.map(f => [f, c.resolved.text[f] ?? ''])) as PublishedCase),
+      cases: cases.map((c, i) => {
+        // On pages placed by hand, a text the dentist took off the page stays out of the book altogether.
+        const shown = shownFields(pages.filter((p): p is Extract<BookPage, { kind: 'photos' }> => p.kind === 'photos' && p.caseIndex === i));
+        return Object.fromEntries(TEXT_FIELDS.map(f => [f, f === 'title' || !shown || shown.has(f) ? c.resolved.text[f] ?? '' : ''])) as PublishedCase;
+      }),
       pages,
     },
     assetIds, eyesPending,

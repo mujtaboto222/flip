@@ -10,6 +10,7 @@ import { SECTION_NAMES } from '../shared/portfolio';
 import type { Manifest } from '../shared/publish';
 import { PAGE, type CaseTextKey, type TextBlock } from '../shared/layout';
 import { editFilter, editKey } from '../shared/edit';
+import type { FreeBox } from '../shared/free';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const u = (n: number) => `${(n / 10).toFixed(3)}cqw`;            // layout units → page-relative length
@@ -47,6 +48,19 @@ function textBlock(t: TextBlock, c: Manifest['cases'][number] | undefined) {
   return `<div class="case-text cols-${t.cols}" style="left:${u(t.x)};top:${u(t.y)};width:${u(t.w)};height:${u(t.h)}">${caseText(c, t.fields)}</div>`;
 }
 
+/** A text placed by hand; its inner HTML is also what the free-placement editor shows. Sizes inside are relative to the box. */
+export const boxClass = (b: FreeBox) => `fbox k-${b.kind === 'field' ? `field f-${b.field}` : b.kind} c-${b.color === 'accent' || b.color === 'soft' ? b.color : 'ink'} a-${b.align === 'center' || b.align === 'right' ? b.align : 'left'}${b.bold ? ' bold' : ''}`;
+export function boxHtml(b: FreeBox, c: Partial<Manifest['cases'][number]> | undefined, caseIndex: number): string {
+  if (b.kind === 'title') return `<p class="eyebrow">Case ${caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>`;
+  if (b.kind === 'note') return para(b.text ?? '');
+  const text = b.field && c?.[b.field]?.trim() ? c[b.field]! : '';
+  if (!text) return '';
+  if (b.field === 'summary') return para(text);
+  return b.field === 'duration' ? `<p class="meta"><span>Treatment time</span> ${esc(text)}</p>` : `<h3>${TEXT_NAMES[b.field!]}</h3>${para(text)}`;
+}
+const freeBox = (b: FreeBox, c: Manifest['cases'][number] | undefined, i: number) =>
+  `<div class="${esc(boxClass(b))}" style="left:${u(+b.x)};top:${u(+b.y)};width:${u(+b.w)};font-size:${u(+b.size)}">${boxHtml(b, c, i)}</div>`;
+
 export interface RenderContext { m: Manifest; caseStarts: number[]; watermark: string | null }
 
 /** Index of each case's first page, for the contents page and the TOC. */
@@ -55,6 +69,11 @@ export const caseStarts = (pages: BookPage[]) => {
   pages.forEach((p, i) => { if ((p.kind === 'case-intro' || p.kind === 'photos') && starts[p.caseIndex] === undefined) starts[p.caseIndex] = i; });
   return starts;
 };
+
+const tocItem = (i: number, ctx: RenderContext) => `<li><a href="#" data-goto="${ctx.caseStarts[i] ?? 0}"><span>${esc(ctx.m.cases[i]?.title || 'Untitled case')}</span><span class="pn">${ctx.caseStarts[i] ?? ''}</span></a></li>`;
+const CHAPTER_ROWS = 12;
+const chapterList = (cases: number[], ctx: RenderContext) =>
+  `<ol class="toc">${cases.slice(0, CHAPTER_ROWS).map(i => tocItem(i, ctx)).join('')}${cases.length > CHAPTER_ROWS ? `<li class="more">and ${cases.length - CHAPTER_ROWS} more</li>` : ''}</ol>`;
 
 export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { html: string; hard: boolean } {
   const { m } = ctx;
@@ -74,8 +93,14 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     return { html: `<div class="pg sheet">${img}${wm}</div>`, hard: index === 0 || index === m.pages.length - 1 };
   }
   if (page.kind === 'contents') {
-    const items = m.cases.map((c, i) => `<li><a href="#" data-goto="${ctx.caseStarts[i] ?? 0}"><span>${esc(c.title || 'Untitled case')}</span><span class="pn">${ctx.caseStarts[i] ?? ''}</span></a></li>`).join('');
-    return { html: `<div class="pg text"><h2>Contents</h2><ol class="toc">${items}</ol>${foot}</div>`, hard: false };
+    const rows = page.rows ?? m.cases.map((_, i) => ({ case: i }));
+    const items = rows.map(r => 'chapter' in r ? `<li class="ch">${esc(r.chapter)}</li>` : tocItem(r.case, ctx)).join('');
+    return { html: `<div class="pg text"><h2>Contents${page.part ? ' <span class="cont">(continued)</span>' : ''}</h2><ol class="toc">${items}</ol>${foot}</div>`, hard: false };
+  }
+  if (page.kind === 'chapter') {
+    if (page.show === 'list') return { html: `<div class="pg text">${chapterList(page.cases, ctx)}${foot}</div>`, hard: false };
+    const n = page.cases.length;
+    return { html: `<div class="pg chapter"><div><p class="eyebrow">${n} case${n === 1 ? '' : 's'}</p><h2>${esc(page.title)}</h2>${page.show === 'both' ? chapterList(page.cases, ctx) : ''}</div></div>`, hard: false };
   }
   if (page.kind === 'section') {
     const s = page.section, title = s.title || SECTION_NAMES[s.kind];
@@ -108,14 +133,19 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
     const cap = m.design.captions && name ? `<span class="cap">${esc(name)}</span>` : '';
     return `<figure class="cell" data-slot="${c.slot ?? slot}" style="${box}">${img}${cap}</figure>`;
   }).join('');
+  if (page.free) {
+    const c = m.cases[page.caseIndex];
+    return { html: `<div class="pg photos free">${cells}${(page.boxes ?? []).map(b => freeBox(b, c, page.caseIndex)).join('')}${foot}</div>`, hard: false };
+  }
   const title = `${esc(page.title)}${page.parts > 1 ? ` <span class="part">${page.part}/${page.parts}</span>` : ''}`;
   const pair = page.pair ? ` data-pair="${page.pair}"` : '';
   // First page of a case: the case title on the left of the top band, the stage name on the right.
   const c = m.cases[page.caseIndex];
   const head = page.heading
     ? (page.pair !== 'after' ? `<div class="case-head" style="left:${u(PAGE.marginX)};top:${u(30)};right:${u(PAGE.marginX + 220)}"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2></div>` : '')
-      + `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(62)}">${title}</p>`
+      + (page.labels ? '' : `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(62)}">${title}</p>`)
     : `<p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>`;
   const text = page.text ? textBlock(page.text, c) : '';
-  return { html: `<div class="pg photos"${pair}>${head}${cells}${text}${foot}</div>`, hard: false };
+  const labels = (page.labels ?? []).map(l => `<p class="side" style="left:${u(l.x)};top:${u(l.y)};width:${u(l.w)}">${esc(l.text)}</p>`).join('');
+  return { html: `<div class="pg photos"${pair}>${head}${labels}${cells}${text}${foot}</div>`, hard: false };
 }
