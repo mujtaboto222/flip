@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folio Studio logo ideas</title>
+<style>
+  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; color: #14181d; background: #fff; }
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 40px; }
+  h1 { font-weight: 300; font-size: 30px; letter-spacing: -0.02em; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { border: 1px solid #e6e8ec; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; color: #1d6cc8; }
+  .card p { margin: 0; font-size: 12.5px; color: #3b3b40; line-height: 1.45; min-height: 36px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .tile { width: 84px; height: 84px; border-radius: 20px; display: grid; place-items: center; flex: none; }
+  .tile svg { width: 60px; height: 60px; }
+  .blue { background: #1d6cc8; } .white { background: #fff; border: 1px solid #e6e8ec; }
+  .lockup { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 300; letter-spacing: -0.01em; padding-left: 6px; }
+  .lockup svg { width: 36px; height: 36px; }
+  .small { display: flex; gap: 8px; align-items: center; }
+  .small svg { width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Folio Studio logo ideas</h1>
+  <div class="grid" id="g"></div>
+</main>
+<script>
+const B = '#1d6cc8', C = '#ff5d73', W = '#ffffff';
+// Each mark is drawn in a 64 x 64 box. fg = main colour, bg = colour behind it.
+const marks = [
+  { name: '1 · Open book', note: 'Two rounded pages meet at the spine, with a coral ribbon. The plainest reading of a flip book.',
+    svg: (fg, bg) => `<path d="M6 16c9-4 18-3 25 3v33c-7-6-16-7-25-3z" fill="${fg}"/><path d="M58 16c-9-4-18-3-25 3v33c7-6 16-7 25-3z" fill="${fg}" opacity=".72"/><path d="M29 44h6v14l-3-3-3 3z" fill="${C}"/>` },
+  { name: '2 · Turning page', note: 'One page mid-turn, its corner lifting in coral. Says "flip" without a whole book.',
+    svg: (fg, bg) => `<path d="M18 8h28a8 8 0 0 1 8 8v22L38 56H18a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="${fg}"/><path d="M54 38L38 56V44a6 6 0 0 1 6-6z" fill="${C}"/>` },
+  { name: '3 · Tooth book', note: 'An open book whose outline is a tooth: two cusps on top, the spine runs down between the roots.',
+    svg: (fg, bg) => `<path d="M32 14c-5-5-12-7-18-5-6 2-8 9-7 16 1 7 4 12 5 20 1 6 2 11 6 11 4 0 5-6 6-11 1-4 2-7 3-7h10c1 0 2 3 3 7 1 5 2 11 6 11 4 0 5-5 6-11 1-8 4-13 5-20 1-7-1-14-7-16-6-2-13 0-18 5z" fill="${fg}"/><path d="M32 16v24" stroke="${bg}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="47" r="3.2" fill="${C}"/>` },
+  { name: '4 · F of pages', note: 'The letter F built from two page strips with a coral bookmark hanging off the top one.',
+    svg: (fg, bg) => `<rect x="14" y="8" width="12" height="48" rx="6" fill="${fg}"/><rect x="14" y="8" width="38" height="12" rx="6" fill="${fg}"/><rect x="14" y="28" width="28" height="11" rx="5.5" fill="${fg}" opacity=".72"/><path d="M42 18h7v16l-3.5-3.5L42 34z" fill="${C}"/>` },
+  { name: '5 · Book and smile', note: 'An open book over a coral smile line. Portfolio first, dentistry as a light touch.',
+    svg: (fg, bg) => `<path d="M7 12c9-3 18-2 24 3v26c-6-5-15-6-24-3z" fill="${fg}"/><path d="M57 12c-9-3-18-2-24 3v26c6-5 15-6 24-3z" fill="${fg}" opacity=".72"/><path d="M14 48c10 9 26 9 36 0" stroke="${C}" stroke-width="5" fill="none" stroke-linecap="round"/>` },
+  { name: '6 · Stacked spread', note: 'Three page edges fanning from one spine, the top one coral. Reads as volume and turning.',
+    svg: (fg, bg) => `<path d="M32 54L8 22c8-7 18-9 24-6z" fill="${fg}" opacity=".55"/><path d="M32 54L20 12c6-4 10-4 12 0z" fill="${fg}" opacity=".8"/><path d="M32 54L44 12c-2-4-6-4-12 0z" fill="${fg}"/><path d="M32 54L56 22c-8-7-18-9-24-6z" fill="${C}"/>` }
+];
+const svg = (m, fg, bg) => `<svg viewBox="0 0 64 64" aria-hidden="true">${m.svg(fg, bg)}</svg>`;
+const g = document.getElementById('g');
+for (const m of marks) {
+  const d = document.createElement('section'); d.className = 'card';
+  d.innerHTML = `<h2>${m.name}</h2><p>${m.note}</p>
+    <div class="row"><div class="tile white">${svg(m, B, W)}</div><div class="tile blue">${svg(m, W, B)}</div>
+    <div class="small">${svg(m, B, W)}<span style="font-size:12px;color:#55555c">tab size</span></div></div>
+    <div class="lockup">${svg(m, B, W)}<span>Folio Studio</span></div>`;
+  d.setAttribute('aria-label', m.name);
+  g.append(d);
+}
+</script>
+</body>
+</html>
