@@ -25,7 +25,6 @@ Plan limits are placeholders until the pricing step: Free 1 portfolio / 5 cases 
 
 ## Known issues
 - The PDF uses the browser's print dialog (keeps text sharp, any language). Its look depends slightly on the browser; Chrome and Edge tested.
-- Viewer text pages do not paginate yet: a very long biography or a long profile list is cut at the page end. Add a measuring paginator (as OrthoBoard's makePaginator) in Phase 7.
 - A case's intro page faces a blank page when its first photo page is a Before/After pair (pairs must start on a left page). Consider putting the intro on the right in a later design pass.
 - Changing a password link's mode or replacing the link shows the password screen to holders of the old link (the server cannot tell an old link from a wrong password without leaking which is which); the old link never opens.
 - The ONNX Runtime wasm is 14.8 MB (3.9 MB gzipped). It loads only in the sorting worker, the first time a photo is sorted, and is cached as immutable. Revisit (smaller runtime build) in Phase 7.
@@ -84,3 +83,9 @@ Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review be
 - Theme: blue #257de0 everywhere (--brand vars in src/shared/fonts.css), white backgrounds, no cream (linen cover maps to white).
 - Layout: rows fill the page width (onePage scoring), "Even sizes" layout is the default; Template.soloFirst keeps a lead row alone.
 - Open: premium templates gate goes in with pricing.
+
+## 2026-12-23 — Next phases (pricing still last)
+- Admin on dev for the owner (roles doc + adminSync callable). PDF import pipelined (52 pages 23.8s → 15.6s on a slow link). Book look: gutter shading on PDF pages, rounded page corners and page-edge stacks with a ledge, loading spinner with retries.
+- 3.6 replace a photo in place, 3.7 duplicate a case, 5.3 long text sections continue on the next page, 7.3 phone viewer (upright one page, sideways full spread, refits on rotate).
+- 7.4 accessibility first pass (axe-core): small grey text and link blue darkened to pass 4.5:1; demo page has header/main landmarks. Open: button blue contrast, heading order.
+- Waiting on the owner: Case Library design pick (canvas "Case Library redesign: 3 directions"), US/BAA decision.
