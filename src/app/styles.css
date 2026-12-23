@@ -71,6 +71,7 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 .side { border-right: 1px solid var(--line); padding: 28px 16px; display: flex; flex-direction: column; gap: 28px; position: sticky; top: 0; height: 100vh; }
 .brand { font-family: var(--font-serif); font-size: 20px; padding: 0 10px; }
+.center-page .art .brand, .desktop-only .brand { padding: 0; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a { display: block; padding: 8px 10px; border-radius: var(--radius); text-decoration: none; color: var(--ink-2); font-size: 14px; }
 .nav a:hover { color: var(--ink); background: var(--surface); }
