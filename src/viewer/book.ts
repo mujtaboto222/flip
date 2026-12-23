@@ -26,13 +26,25 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   holder.dataset.font = m.design.font ?? 'light';   // book font choice (book.css)
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The library shows one page when the room is under 2 × minWidth. Phones held upright get one page; wider
+  // but short windows (a phone on its side) may go down to small pages so a whole spread fits the height.
+  const minSize = () => {
+    const minWidth = (holder.closest('.reader')?.clientWidth ?? innerWidth) < 616 ? 240 : 120;
+    return { minWidth, minHeight: Math.round(minWidth * PAGE.h / PAGE.w) };
+  };
   const w = 500, h = Math.round(w * PAGE.h / PAGE.w);
   const book = new PageFlip(holder, {
-    width: w, height: h, size: 'stretch', minWidth: 240, maxWidth: 2400, minHeight: Math.round(240 * PAGE.h / PAGE.w), maxHeight: Math.round(2400 * PAGE.h / PAGE.w),
+    width: w, height: h, size: 'stretch', ...minSize(), maxWidth: 2400, maxHeight: Math.round(2400 * PAGE.h / PAGE.w),
     showCover: true, usePortrait: true, maxShadowOpacity: 0.45, mobileScrollSupport: false,
     flippingTime: reduced ? 220 : 900, disableFlipByClick: true, showPageCorners: !reduced,
   });
   book.loadFromHTML(els);
+  addEventListener('resize', () => {   // runs before the reader's update()
+    const m = minSize();
+    Object.assign(book.getSettings(), m);
+    // The library also wrote these as inline minimums on the holder when it started; keep them in step.
+    holder.style.minWidth = `${m.minWidth}px`; holder.style.minHeight = `${m.minHeight}px`;
+  });
 
   // ----- volume: a hard cover board behind the pages and a block of page edges on each side, as thick as
   // the pages still to read (right) and already read (left), so the book looks like a real, bound book.

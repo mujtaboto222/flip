@@ -18,6 +18,7 @@ declare module 'page-flip/dist/js/page-flip.module.js' {
     getOrientation(): 'portrait' | 'landscape';
     getState(): FlipState;
     update(): void;
+    getSettings(): Record<string, unknown>;   // the live settings object
     destroy(): void;
   }
 }

@@ -36,7 +36,8 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
   };
   fit();
   const b = showBook(holder, m, photos, watermark);
-  addEventListener('resize', () => { fit(); b.book.update(); });
+  // Once more on the next frame: after a rotation the page's height settles a frame late.
+  addEventListener('resize', () => { fit(); b.book.update(); requestAnimationFrame(() => { fit(); b.book.update(); }); });
   bookZoom(root.querySelector<HTMLElement>('.nav')!, stage, z => { zoom = z; fit(); b.book.update(); });
 
   const count = root.querySelector('.count')!;

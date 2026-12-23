@@ -48,6 +48,7 @@
 
 .s-demo { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .s-demo-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #fff; font-size: 14px; }
+@media (max-height: 500px) { .s-demo-bar { padding: 4px 12px; } .s-demo-bar .s-btn { padding: 6px 12px; } }
 .s-demo-bar a:not(.s-btn) { color: var(--ink-2); text-decoration: none; }
 .s-demo-book { min-height: 0; }
 
