@@ -2,32 +2,32 @@
 
 exports[`determinism and snapshots > orthodontic record sheet with 1 photos 1`] = `
 [
-  "1/1: frontal-smile@246,345 507x674",
+  "1/1: frontal-smile@255,377 489x650",
 ]
 `;
 
 exports[`determinism and snapshots > orthodontic record sheet with 3 photos 1`] = `
 [
-  "1/1: frontal-smile@129,144 382x503 | frontal-rest@526,144 345x503 | profile@263,663 475x580",
+  "1/1: frontal-smile@135,184 375x494 | frontal-rest@526,184 339x494 | profile@275,693 449x550",
 ]
 `;
 
 exports[`determinism and snapshots > orthodontic record sheet with 6 photos 1`] = `
 [
-  "1/1: frontal-smile@70,384 245x373 | frontal-rest@331,384 303x373 | profile@650,384 280x373 | lateral-right@70,774 297x205 | frontal@383,774 251x205 | lateral-left@650,774 280x205",
+  "1/1: frontal-smile@70,404 245x373 | frontal-rest@331,404 303x373 | profile@650,404 280x373 | lateral-right@70,794 297x205 | frontal@383,794 251x205 | lateral-left@650,794 280x205",
 ]
 `;
 
 exports[`determinism and snapshots > orthodontic record sheet with 10 photos 1`] = `
 [
-  "1/1: frontal-smile@104,144 238x355 | frontal-rest@357,144 295x355 | profile@668,144 227x355 | lateral-right@104,515 262x185 | frontal@382,515 254x185 | lateral-left@651,515 244x185 | upper-occlusal@105,716 364x293 | lower-occlusal@484,716 411x293 | opg@105,1024 483x219 | lateral-ceph@603,1024 292x219",
+  "1/1: frontal-smile@119,184 229x342 | frontal-rest@363,184 284x342 | profile@663,184 219x342 | lateral-right@119,542 252x178 | frontal@386,542 244x178 | lateral-left@646,542 235x178 | upper-occlusal@119,735 350x282 | lower-occlusal@485,735 396x282 | opg@119,1033 465x210 | lateral-ceph@600,1033 281x210",
 ]
 `;
 
 exports[`determinism and snapshots > orthodontic record sheet with 20 photos 1`] = `
 [
-  "1/3: frontal-smile@104,144 248x354 | frontal-rest@368,144 231x354 | profile@615,144 281x354 | lateral-right@104,514 250x191 | frontal@370,514 292x191 | lateral-left@677,514 219x191 | upper-occlusal@105,721 385x267 | lower-occlusal@506,721 390x267 | opg@105,1004 463x239 | lateral-ceph@583,1004 312x239",
-  "2/3: other@70,198 860x575 | frontal-smile@70,789 263x376 | frontal-rest@349,789 311x376 | profile@676,789 254x376",
-  "3/3: lateral-right@70,192 290x208 | frontal@376,192 289x208 | lateral-left@682,192 248x208 | upper-occlusal@70,416 429x300 | lower-occlusal@515,416 415x300 | opg@70,733 860x438",
+  "1/3: frontal-smile@119,184 239x341 | frontal-rest@373,184 223x341 | profile@611,184 270x341 | lateral-right@119,541 241x184 | frontal@375,541 280x184 | lateral-left@671,541 210x184 | upper-occlusal@119,741 371x257 | lower-occlusal@506,741 375x257 | opg@119,1013 446x230 | lateral-ceph@581,1013 300x230",
+  "2/3: other@70,218 860x575 | frontal-smile@70,809 263x376 | frontal-rest@349,809 311x376 | profile@676,809 254x376",
+  "3/3: lateral-right@70,212 290x208 | frontal@376,212 289x208 | lateral-left@682,212 248x208 | upper-occlusal@70,436 429x300 | lower-occlusal@515,436 415x300 | opg@70,753 860x438",
 ]
 `;

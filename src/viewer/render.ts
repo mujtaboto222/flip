@@ -9,7 +9,7 @@ import { LIST_SECTIONS } from '../shared/profile';
 import { safeUrl } from '../shared/profile';
 import { SECTION_NAMES } from '../shared/portfolio';
 import type { Manifest } from '../shared/publish';
-import { PAGE, type CaseTextKey, type TextBlock } from '../shared/layout';
+import { headTops, PAGE, type CaseTextKey, type TextBlock } from '../shared/layout';
 import { editFilter, editKey } from '../shared/edit';
 import type { FreeBox } from '../shared/free';
 
@@ -145,9 +145,9 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   // First page of a case: the case title on the left of the top band, the stage name on the right.
   const c = m.cases[page.caseIndex];
   const head = page.heading
-    ? (page.pair !== 'after' ? `<div class="case-head" style="left:${u(PAGE.marginX)};top:${u(30)};right:${u(PAGE.marginX + 220)}"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2></div>` : '')
-      + (page.labels ? '' : `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(62)}">${title}</p>`)
-    : `<p class="stage" style="left:${u(PAGE.marginX)};top:${u(50)}">${title}</p>`;
+    ? (page.pair !== 'after' ? `<div class="case-head" style="left:${u(PAGE.marginX)};top:${u(headTops(page).title)};right:${u(PAGE.marginX + 220)}"><p class="eyebrow">Case ${page.caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2></div>` : '')
+      + (page.labels ? '' : `<p class="stage right" style="right:${u(PAGE.marginX)};top:${u(headTops(page).stage)}">${title}</p>`)
+    : `<p class="stage" style="left:${u(PAGE.marginX)};top:${u(headTops(page).stage)}">${title}</p>`;
   const text = page.text ? textBlock(page.text, c) : '';
   const labels = (page.labels ?? []).map(l => `<p class="side" style="left:${u(l.x)};top:${u(l.y)};width:${u(l.w)}">${esc(l.text)}</p>`).join('');
   return { html: `<div class="pg photos"${pair}>${head}${labels}${cells}${text}${foot}</div>` };

@@ -60,8 +60,8 @@ export function freeFrom(pages: Page[], c: ResolvedCase, textHeight: TextHeight)
   return cleanFree(pages.map((p): FreePage => {
     if (p.kind === 'case-intro') return { photos: [], boxes: [title(120), ...flow((p.fields ?? FIELDS).filter(k => c.text[k]?.trim()), 70, 230, 860, 1)] };
     const boxes: FreeBox[] = [];
-    if (p.heading && p.pair !== 'after') boxes.push(title(30));
-    if (!p.labels) boxes.push(p.heading ? note(p.title, 710, 62, 220, 26, 'right') : note(p.title, 70, 50, 500, 34));
+    if (p.heading && p.pair !== 'after') boxes.push(title(p.headY ?? 30));
+    if (!p.labels) boxes.push(p.heading ? note(p.title, 710, (p.headY ?? 30) + 32, 220, 26, 'right') : note(p.title, 70, (p.headY ?? 30) + 20, 500, 34));
     for (const l of p.labels ?? []) boxes.push(note(l.text, l.x, l.y, l.w, 22));
     if (p.text) boxes.push(...flow(p.text.fields, p.text.x, p.text.y, p.text.w, p.text.cols));
     return { boxes, photos: p.cells.flatMap(cell => { const k = cell.assetId && key.get(cell.assetId); return k ? [{ key: k, x: cell.x, y: cell.y, w: cell.w, h: cell.h }] : []; }) };

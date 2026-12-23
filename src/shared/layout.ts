@@ -8,7 +8,7 @@ import type { CasePhoto } from './cases';
 import { freePages, type FreeBox } from './free';
 import { editedSize, type PhotoEdit } from './edit';
 
-export const PAGE = { w: 1000, h: 1333, marginX: 70, top: 120, bottom: 90, gap: 16 } as const;
+export const PAGE = { w: 1000, h: 1333, marginX: 70, head: 70, top: 160, bottom: 90, gap: 16 } as const;
 const BOX = { x: PAGE.marginX, y: PAGE.top, w: PAGE.w - 2 * PAGE.marginX, h: PAGE.h - PAGE.top - PAGE.bottom };
 
 export interface Template {
@@ -53,6 +53,7 @@ export interface TextBlock { fields: CaseTextKey[]; x: number; y: number; w: num
 export type Page =
   | { kind: 'case-intro'; caseIndex: number; fields?: CaseTextKey[] }   // fields: what did not fit beside the photos (all when absent)
   | { kind: 'photos'; caseIndex: number; stageId: string; title: string; part: number; parts: number; cells: Cell[]; pair?: 'before' | 'after'; heading?: true; text?: TextBlock;
+      headY?: number;                                                 // top of the title band; books published before this field have it at 30
       labels?: { text: string; x: number; y: number; w: number }[];   // Before and After together on this page: a name over each
       free?: true; boxes?: FreeBox[] };                               // placed by hand (free.ts)
 
@@ -201,6 +202,7 @@ export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIn
     const facing = pages[1];
     if (firstPhotos.pair === 'before' && facing?.kind === 'photos' && facing.pair === 'after') facing.heading = true;
   }
+  for (const p of pages) if (p.kind === 'photos') p.headY = PAGE.head;
   fitPhotos(applySwaps(pages, c), c);
   // The case's text goes into the free space of its first spread, like a magazine; only what does not fit
   // there gets a text page after the photos. A case without photos starts with its text page.
@@ -212,6 +214,9 @@ export function layoutCase(c: ResolvedCase, specialty: string | Template, caseIn
   if (left.length) pages.push({ kind: 'case-intro', caseIndex, ...(left.length < filled.length ? { fields: left } : {}) });
   return pages;
 }
+
+/** Where a photo page's title band starts, and the stage name in it (beside the title, or alone on later pages). */
+export const headTops = (p: { headY?: number; heading?: true }) => { const y = p.headY ?? 30; return { title: y, stage: y + (p.heading ? 32 : 20) }; };
 
 /** Keep photos clear of the case title band on the first spread (facing pages move alike). */
 function clearHeading(pages: Page[]) {

@@ -3,7 +3,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db, viewerOrigin } from '../../shared/firebase';
 import { cleanProfile, emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
-import { CASE_TEXT, casePairs, layoutCase, textHeight, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
+import { CASE_TEXT, casePairs, headTops, layoutCase, textHeight, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
 import { arrangementFor, FONTS, TEMPLATES, templateById, templatesFor, withTemplate } from '../../shared/templates';
 import { TemplateThumb } from './templates';
 import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
@@ -912,11 +912,11 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
   return (
     <div className="pv-page" style={style}>
       {page.heading && page.pair !== 'after' && (
-        <div className="pv-head" style={{ left: PAGE.marginX * SCALE, top: 30 * SCALE, right: (PAGE.marginX + 220) * SCALE }}>
+        <div className="pv-head" style={{ left: PAGE.marginX * SCALE, top: headTops(page).title * SCALE, right: (PAGE.marginX + 220) * SCALE }}>
           <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{c?.resolved.text.title || 'Untitled case'}</h5>
         </div>
       )}
-      {page.labels ? page.labels.map((l, i) => <p key={i} className="pv-side" style={{ left: l.x * SCALE, top: l.y * SCALE, width: l.w * SCALE }}>{l.text}</p>) : <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: 62 * SCALE } : { left: PAGE.marginX * SCALE, top: 50 * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>}
+      {page.labels ? page.labels.map((l, i) => <p key={i} className="pv-side" style={{ left: l.x * SCALE, top: l.y * SCALE, width: l.w * SCALE }}>{l.text}</p>) : <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: headTops(page).stage * SCALE } : { left: PAGE.marginX * SCALE, top: headTops(page).stage * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>}
       {page.text && c && (
         <div className={`pv-case-text cols-${page.text.cols}`} style={{ left: page.text.x * SCALE, top: page.text.y * SCALE, width: page.text.w * SCALE, height: page.text.h * SCALE }}>
           <button className="pv-move" onClick={() => onTextAt(c.caseId, page.text!.at === 'above' ? 'below' : 'above')} title="Move the case text">{page.text.at === 'above' ? '↓ Move text below photos' : '↑ Move text above photos'}</button>

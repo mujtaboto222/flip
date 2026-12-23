@@ -33,7 +33,7 @@ function PageSvg({ p, x, t }: { p: Page | undefined; x: number; t: BookTemplate 
   return (
     <g transform={`translate(${x} 0)`}>
       <rect width={PAGE.w} height={PAGE.h} fill="#fff" />
-      <rect x={PAGE.marginX} y={50} width={160} height={14} rx={3} fill={t.design.accent} />
+      <rect x={PAGE.marginX} y={PAGE.head + 20} width={160} height={14} rx={3} fill={t.design.accent} />
       {p.cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} rx={9} fill={FILL[c.group ?? LABEL_GROUP[c.label] ?? 'other']} />)}
       {p.text && Array.from({ length: Math.min(6, Math.max(2, Math.floor(p.text.h / 46))) }, (_, i) => (
         <rect key={i} x={p.text!.x} y={p.text!.y + 20 + i * 40} width={p.text!.w * (i % 3 === 2 ? 0.6 : 0.95)} height={12} rx={6} fill={i === 0 ? t.design.accent : '#e3e3e3'} />
