@@ -1,10 +1,10 @@
 // App-side case and photo helpers: bind the shared modules to this app's Firebase instances and the
 // unlocked master key, and keep decrypted thumbnails as blob: URLs for this session only.
-import { collection, doc, documentId, getDoc, getDocFromCache, getDocs, getDocsFromCache, query, where } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocFromCache, getDocs, getDocsFromCache, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions, storage } from '../../shared/firebase';
 import { readEncrypted, uploadEncryptedStaged, type AssetRecord, type VariantName } from '../../shared/assets';
-import { createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
+import { CASE_TEXT_LIMITS, caseAssetIds, createCase as createCaseShared, openCase, type CaseContent } from '../../shared/cases';
 import { processPhoto, type Processed, type Turn } from '../../media';
 import { bakeMasks, type Mask } from '../../shared/privacy';
 import { masterKey, onLock } from './vault';
@@ -76,6 +76,22 @@ export async function createCase() {
   const uid = auth.currentUser?.uid;
   const specialty = uid ? String((await getDoc(doc(db, 'users', uid)).catch(() => null))?.data()?.specialty ?? '') : '';
   return createCaseShared({ functions }, masterKey(), specialty);
+}
+/**
+ * Copy a case: a new case with its own key and the same text and photos. The photos are shared, not copied
+ * (they stay until no case or portfolio uses them), and keep the consent recorded for them in the original.
+ */
+export async function duplicateCase(caseId: string): Promise<string> {
+  const src = await loadCase(caseId);
+  const title = (src.content.title ? `${src.content.title} (copy)` : 'Untitled case (copy)').slice(0, CASE_TEXT_LIMITS.title);
+  const content: CaseContent = { ...structuredClone(src.content), title };
+  const made = await createCaseShared({ functions }, masterKey(), src.row.specialty, content);
+  const assetIds = caseAssetIds(content);
+  if (assetIds.length) {
+    await updateDoc(doc(db, 'cases', made.caseId), { assetIds, contentVersion: src.row.contentVersion, consentId: src.row.consentId, updatedAt: serverTimestamp() });
+  }
+  caseList = null;   // the list reloads with the copy
+  return made.caseId;
 }
 export const deleteCase = (caseId: string) => httpsCallable(functions, 'deleteCase')({ caseId }).then(r => { forgetCase(caseId); return r; });
 

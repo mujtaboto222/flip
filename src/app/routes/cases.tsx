@@ -7,7 +7,7 @@ import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
-import { addCovered, addPhoto, createCase, deleteCase, editedUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
+import { addCovered, addPhoto, createCase, deleteCase, duplicateCase, editedUrl, listCases, loadCase, rememberCase, seenCase, seenCases, watchOriginals, type CaseRow } from '../lib/cases';
 import { navigate } from '../lib/router';
 import { cleanEdit, editFilter, editKey, NO_EDIT, type PhotoEdit } from '../../shared/edit';
 import { PhotoEditor, turnCrop } from './photo-editor';
@@ -62,6 +62,13 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
     try { const { caseId } = await createCase(); navigate(`/app/cases/${caseId}`); }
     catch (e) { setError(fnMessage(e, 'Could not create a case. Try again.')); setBusy(false); }
   };
+  const [copying, setCopying] = useState<string | null>(null);
+  const duplicate = async (id: string) => {
+    setError(null); setCopying(id);
+    try { await duplicateCase(id); await reload(); }
+    catch (e) { setError(fnMessage(e, 'Could not duplicate this case.')); }
+    finally { setCopying(null); }
+  };
   const remove = async (id: string) => {
     setError(null);
     try { await deleteCase(id); setConfirmDelete(null); await reload(); }
@@ -102,7 +109,10 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
               </a>
               {confirmDelete === row.id
                 ? <div className="row small confirm-delete"><span className="muted">Delete this case?</span><button className="btn danger" onClick={() => remove(row.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
-                : <button className="card-x" onClick={() => setConfirmDelete(row.id)} aria-label="Delete this case" title="Delete">×</button>}
+                : <div className="card-actions">
+                    {content && <button className="btn ghost small" onClick={() => duplicate(row.id)} disabled={copying !== null}>{copying === row.id ? 'Duplicating…' : 'Duplicate'}</button>}
+                    <button className="card-x" onClick={() => setConfirmDelete(row.id)} aria-label="Delete this case" title="Delete">×</button>
+                  </div>}
             </article>
           );
         })}
@@ -178,8 +188,9 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
 
   // Photos: process (2 at a time) → preview → sort and turn upright → encrypt and upload (3 at a time).
   // Photos join the stage in the order they were added, whatever order they finish in.
-  const addFiles = useCallback((files: File[], stageId: string) => {
-    const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  // replace: the photo (by asset id) that the first file takes the place of, keeping its place, type and view.
+  const addFiles = useCallback((files: File[], stageId: string, replace?: string) => {
+    const images = files.filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)).slice(0, replace ? 1 : undefined);
     for (const file of images) {
       const key = ++uploadSeq.current;
       setUploads(u => [...u, { key, name: file.name || 'Pasted image', stageId, progress: 0, file }]);
@@ -200,7 +211,13 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
           const { assetId, photo } = await work;
           const { label, sortedBy } = sorted;
           const entry: CasePhoto = { assetId, label, group: LABEL_GROUP[label] ?? 'other', sortedBy, w: photo.view.w, h: photo.view.h };
-          editStage(stageId, s => ({ ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) }));
+          editStage(stageId, s => {
+            const at = replace ? s.photos.findIndex(p => p.assetId === replace) : -1;
+            if (at < 0) return { ...s, photos: [...s.photos, entry].slice(0, L.photosPerStage) };
+            // A replacement keeps a type or view the dentist set by hand; edits and covers belonged to the old photo.
+            const old = s.photos[at]!, kept = old.sortedBy === 'manual' ? { label: old.label, group: old.group, sortedBy: old.sortedBy } : {};
+            return { ...s, photos: s.photos.map((p, k) => k === at ? { ...entry, ...kept } : p) };
+          });
           setUploads(u => u.filter(x => x.key !== key));
         } catch (e) {
           set({ error: fnMessage(e, 'Upload failed: the connection dropped.') });
@@ -315,6 +332,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
             onMovePhoto={(i, dir) => movePhoto(s.id, i, dir)}
             onToStage={(i, to) => toStage(s.id, i, to)}
             onRemovePhoto={i => editStage(s.id, x => ({ ...x, photos: x.photos.filter((_, k) => k !== i) }))}
+            onReplacePhoto={(i, file) => { const ph = s.photos[i]; if (ph) addFiles([file], s.id, ph.assetId); }}
             onArrange={() => arrange(s.id)}
             onEdit={(i, edit) => editStage(s.id, x => ({ ...x, photos: x.photos.map((p, k) => k !== i ? p : (({ edit: _old, ...rest }) => edit ? { ...rest, edit } : rest)(p)) }))}
             onOpenEditor={i => setEditing({ stageId: s.id, i })} />
@@ -349,13 +367,14 @@ interface StageProps {
   uid: string; stage: CaseContent['stages'][number]; index: number; count: number; stages: CaseContent['stages']; uploads: Upload[];
   onFocus: () => void; onFiles: (f: File[]) => void; onRetry: (u: Upload) => void; onDismiss: (key: number) => void; onRename: (n: string) => void; onMoveStage: (d: -1 | 1) => void; onRemoveStage: () => void;
   onGroup: (i: number, g: Group) => void; onMovePhoto: (i: number, d: -1 | 1) => void; onToStage: (i: number, to: string) => void;
-  onRemovePhoto: (i: number) => void; onArrange: () => void;
+  onRemovePhoto: (i: number) => void; onReplacePhoto: (i: number, file: File) => void; onArrange: () => void;
   onEdit: (i: number, e: PhotoEdit | undefined) => void; onOpenEditor: (i: number) => void;
 }
 
 function StageCard(p: StageProps) {
   const [over, setOver] = useState(false), [confirmRemove, setConfirmRemove] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null), replaceAt = useRef<number | null>(null);
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); p.onFocus(); p.onFiles(Array.from(e.dataTransfer.files)); };
   return (
     <div className={`card stage${over ? ' over' : ''}`} onFocusCapture={p.onFocus} onMouseDown={p.onFocus}
@@ -401,6 +420,7 @@ function StageCard(p: StageProps) {
               {p.count > 1 && <select className="move" value="" onChange={e => e.target.value && p.onToStage(i, e.target.value)} aria-label="Move to stage">
                 <option value="">Move…</option>{p.stages.filter(s => s.id !== p.stage.id).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>}
+              <button className="btn ghost" onClick={() => { replaceAt.current = i; replaceInput.current?.click(); }} aria-label="Replace photo" title="Replace with another photo, keeping its place">↻</button>
               <button className="btn ghost" onClick={() => p.onRemovePhoto(i)} aria-label="Remove photo">✕</button>
             </div>
           </figure>
@@ -422,6 +442,7 @@ function StageCard(p: StageProps) {
           <span className="faint small">JPEG, PNG, WebP or HEIC</span>
         </button>
         <input ref={input} type="file" accept="image/*,.heic,.heif" multiple hidden onChange={e => { p.onFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+        <input ref={replaceInput} type="file" accept="image/*,.heic,.heif" hidden onChange={e => { const f = e.target.files?.[0]; if (f && replaceAt.current !== null) p.onReplacePhoto(replaceAt.current, f); replaceAt.current = null; e.target.value = ''; }} />
       </div>
     </div>
   );
