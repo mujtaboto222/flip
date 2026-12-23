@@ -199,7 +199,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     const d = pending.current; pending.current = null;
     setSaveState('saving');
     saving.current = saving.current.then(() => saveDraft(portfolioId, base.pdk, base.row.type, d))
-      .then(() => setSaveState(pending.current ? 'pending' : 'saved'), () => { pending.current ??= d; setSaveState('error'); });
+      .then(() => {
+        setSaveState(pending.current ? 'pending' : 'saved');
+        // The saved draft now differs from the live version: the Share button and panel say so.
+        setBase(b => b && !b.row.hasUnpublishedChanges ? { ...b, row: { ...b.row, hasUnpublishedChanges: true } } : b);
+      }, () => { pending.current ??= d; setSaveState('error'); });
   };
   const change = (f: (d: PortfolioDraft) => PortfolioDraft) => setDraft(d => {
     if (!d) return d;
@@ -292,6 +296,9 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
   const [mode, setMode] = useState<ShareMode>('unlisted'), [password, setPassword] = useState('');
   const [editing, setEditing] = useState(false), [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null), [copied, setCopied] = useState(false), [confirmOff, setConfirmOff] = useState(false);
+  // Copy or Open while edits are unpublished asks first: the link shows the last published version.
+  const [ask, setAsk] = useState<'copy' | 'open' | null>(null), [note, setNote] = useState<string | null>(null);
+  const stale = !!row.activeVersion && (row.hasUnpublishedChanges || unsaved);
   useEffect(() => { loadShare(row, pdk).then(s => { setShare(s); if (s) setMode(s.mode); }, () => setShare(null)); }, [row.id, row.encShare]);
   const live = !!row.activeVersion;
   const link = live && row.slug && share ? shareLink(viewerOrigin(), row.slug, share) : '';
@@ -306,8 +313,21 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
       const r = await publish(uid, row.id, pdk, s, next !== null, body, assetIds);
       setShare(s); setEditing(false); setPassword('');
       onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false });
-    } catch (e) { setError(fnMessage(e, (e as Error).message || 'Could not publish. Your previous version is still live.')); }
+      return true;
+    } catch (e) { setError(fnMessage(e, (e as Error).message || 'Could not publish. Your previous version is still live.')); return false; }
     finally { setBusy(null); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch { setNote('Published. Press Copy to copy the link.'); }
+  };
+  const act = (what: 'copy' | 'open') => what === 'copy' ? void copy() : window.open(link, '_blank', 'noopener,noreferrer');
+  const publishThen = async (what: 'copy' | 'open') => {
+    setAsk(null);
+    if (!(await run('update', null))) return;
+    // The browser may refuse a copy or a new tab this long after the click; then the link is ready to use by hand.
+    if (what === 'copy') await copy();
+    else if (!window.open(link, '_blank', 'noopener,noreferrer')) setNote('Published. Press Open to see it.');
   };
   const fresh = async () => {
     try { return await newShareState(mode, mode === 'password' ? password : undefined); } catch (e) { setError((e as Error).message); return null; }
@@ -349,15 +369,23 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
         {reuse && <p className="small faint">Your earlier link{mode === 'password' ? ' and password' : ''} for this portfolio will work again. {mode === 'password' ? 'Type a new password to change it.' : ''}</p>}
       </>) : (<>
         <p className="small"><strong>Published</strong> · {SHARE_MODES.find(m => m.id === share?.mode)?.name ?? row.sharingMode}</p>
+        {stale && !ask && <div className="notice small"><strong>You have changes that are not published yet.</strong> Your link still shows the version you published before.
+          <div style={{ marginTop: 8 }}><button className="btn primary" disabled={!!busy || !share} onClick={() => run('update', null)}>{busy === 'update' ? 'Publishing…' : 'Publish changes'}</button></div></div>}
         {link && <div className="stack">
           <div className="row"><input className="input" readOnly value={link} onFocus={e => e.target.select()} aria-label="Portfolio link" />
-            <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy'}</button>
-            <a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer">Open</a></div>
+            <button className="btn" onClick={() => stale ? setAsk('copy') : act('copy')}>{copied ? 'Copied' : 'Copy'}</button>
+            <a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer" onClick={e => { if (stale) { e.preventDefault(); setAsk('open'); } }}>Open</a></div>
+          {ask && stale && <div className="notice small" role="alertdialog" aria-label="Unpublished changes">
+            <strong>Your latest changes are not published.</strong> This link still shows the version you published before. Publish them first?
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="btn primary" disabled={!!busy} onClick={() => publishThen(ask)}>{busy === 'update' ? 'Publishing…' : ask === 'copy' ? 'Publish and copy' : 'Publish and open'}</button>
+              <button className="btn" onClick={() => { const w = ask; setAsk(null); act(w); }}>{ask === 'copy' ? 'Copy old version' : 'Open old version'}</button>
+              <button className="btn ghost" onClick={() => setAsk(null)}>Cancel</button>
+            </div></div>}
+          {note && <p className="small muted" role="status">{note}</p>}
           {share?.mode !== 'public' && <p className="small faint">The key is the part after “#”. It never reaches our servers, so we cannot resend it: keep this page or your own copy of the link.</p>}
         </div>}
         {link && row.slug && <ShareExtras row={row} link={link} mode={share!.mode} onSlug={slug => onChange({ slug })} />}
-        {(row.hasUnpublishedChanges || unsaved) && <div className="notice small">You have changes that are not published yet.
-          <div style={{ marginTop: 8 }}><button className="btn primary" disabled={!!busy || !share} onClick={() => run('update', null)}>{busy === 'update' ? 'Publishing…' : 'Publish changes'}</button></div></div>}
         {!editing ? <div className="row">
           <button className="btn ghost" onClick={() => { setEditing(true); setMode(share?.mode ?? 'unlisted'); }}>Change sharing or replace link…</button>
           {confirmOff ? <><span className="small muted">Unpublish?</span><button className="btn danger" disabled={!!busy} onClick={off}>Unpublish</button><button className="btn ghost" onClick={() => setConfirmOff(false)}>Keep</button></>
