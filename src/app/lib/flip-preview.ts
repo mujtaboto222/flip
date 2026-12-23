@@ -4,6 +4,7 @@ import { showBook, type PhotoSource } from '../../viewer/book';
 import '../../viewer/book.css';
 import { attachZoom } from '../../viewer/zoom';
 import { bookZoom } from '../../viewer/book-zoom';
+import { applyBackdrop } from '../../viewer/background';
 import type { Manifest, ManifestBody } from '../../shared/publish';
 import { imageBlob } from './cases';
 
@@ -42,6 +43,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
     },
   };
   const b = showBook(holder, m, photos, watermark);
+  const dropBackdrop = applyBackdrop(root, m.design.bg, id => imageBlob(uid, id, 'view'));
   const detachZoom = attachZoom(holder, root);
   const detachBookZoom = bookZoom(root.querySelector<HTMLElement>('.fp-nav')!, stage, z => { zoom = z; fit(); b.book.update(); });
   const onResize = () => { fit(); b.book.update(); };
@@ -54,7 +56,7 @@ export function openFlipPreview(uid: string, body: ManifestBody, assetIds: strin
   const close = () => {
     removeEventListener('resize', onResize);
     removeEventListener('keydown', onEsc);
-    detachZoom(); detachBookZoom();
+    detachZoom(); detachBookZoom(); dropBackdrop();
     b.destroy();
     root.remove();
     document.body.style.overflow = '';

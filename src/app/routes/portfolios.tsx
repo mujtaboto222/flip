@@ -7,10 +7,10 @@ import { CASE_TEXT, casePairs, LAYOUT_MODES, PAGE, type CaseTextKey } from '../.
 import { arrangementFor, FONTS, TEMPLATES, templateById, templatesFor, withTemplate } from '../../shared/templates';
 import { TemplateThumb } from './templates';
 import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
-import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
+import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, BG_COLORS, MAX_BLUR, type Backdrop, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
-import { listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
+import { addPhoto, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
 import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
@@ -264,7 +264,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           ? <div className="stack"><p className="notice">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then Publish to share it.</p></div>
           : <ContentPanel draft={draft} change={change} />)}
         {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
-        {tab === 'design' && <DesignPanel draft={draft} change={change} specialty={profile.specialty} />}
+        {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={() => buildManifest(draft, profile, bookCases, pages)}
@@ -323,7 +323,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
       const { body, assetIds } = build();
       const r = await publish(uid, row.id, pdk, s, next !== null, body, assetIds);
       setShare(s); setEditing(false); setPassword('');
-      onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false });
+      onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false, ...(r.encShare ? { encShare: r.encShare } : {}) });
       return true;
     } catch (e) { setError(fnMessage(e, (e as Error).message || 'Could not publish. Your previous version is still live.')); return false; }
     finally { setBusy(null); }
@@ -631,7 +631,7 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
   );
 }
 
-function DesignPanel({ draft, change, specialty }: { draft: PortfolioDraft; change: Change; specialty: string }) {
+function DesignPanel({ uid, draft, change, specialty }: { uid: string; draft: PortfolioDraft; change: Change; specialty: string }) {
   const d = draft.design;
   const current = templateById(d.template);
   const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
@@ -642,6 +642,7 @@ function DesignPanel({ draft, change, specialty }: { draft: PortfolioDraft; chan
         <div className="row">{ACCENTS.map(a => <button key={a} className={`swatch${d.accent === a ? ' on' : ''}`} style={{ background: a }} aria-label={`Colour ${a}`} aria-pressed={d.accent === a} onClick={() => change(x => ({ ...x, design: { ...x.design, accent: a } }))} />)}</div>
       </div>
       <p className="small faint">The pages keep the PDF's own design.</p>
+      <BackdropField uid={uid} bg={d.bg} change={change} />
     </div>
   );
   return (
@@ -690,6 +691,44 @@ function DesignPanel({ draft, change, specialty }: { draft: PortfolioDraft; chan
         <span className="small faint">Each case can choose its own in the Cases tab.</span>
       </fieldset>
       <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
+      <BackdropField uid={uid} bg={d.bg} change={change} />
+    </div>
+  );
+}
+
+/** What surrounds the open book in the viewer: a colour or a photo of the dentist's choice, optionally blurred. */
+function BackdropField({ uid, bg, change }: { uid: string; bg: Backdrop | undefined; change: Change }) {
+  const [busy, setBusy] = useState<number | null>(null), [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const color = bg?.color ?? '#ffffff';
+  const set = (patch: Partial<Backdrop>) => change(x => ({ ...x, design: { ...x.design, bg: { color: '#ffffff', blur: 0, ...x.design.bg, ...patch } } }));
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null); setBusy(0);
+    try {
+      const { assetId, photo } = await addPhoto(uid, file, f => setBusy(f));
+      set({ image: { assetId, w: photo.view.w, h: photo.view.h }, blur: bg?.blur ?? 8 });
+    } catch (e) { setError(fnMessage(e, (e as Error).message || 'This photo could not be added.')); }
+    finally { setBusy(null); if (input.current) input.current.value = ''; }
+  };
+  const remove = () => change(x => ({ ...x, design: { ...x.design, bg: x.design.bg && { color: x.design.bg.color, blur: x.design.bg.blur } } }));
+  return (
+    <div className="field"><span>Background behind the book</span>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {BG_COLORS.map(c => <button key={c} type="button" className={`swatch${color === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Background ${c}`} aria-pressed={color === c} onClick={() => set({ color: c })} />)}
+        <label className="bg-custom" title="Choose any colour"><input type="color" value={color} onChange={e => set({ color: e.target.value })} aria-label="Custom background colour" /></label>
+      </div>
+      <div className="row" style={{ gap: 10, marginTop: 6 }}>
+        {bg?.image && <span className="bg-thumb"><Thumb uid={uid} assetId={bg.image.assetId} alt="Background photo" /></span>}
+        <button type="button" className="btn small" disabled={busy !== null} onClick={() => input.current?.click()}>{busy !== null ? `Adding… ${Math.round(busy * 100)}%` : bg?.image ? 'Change photo' : 'Add a photo'}</button>
+        {bg?.image && <button type="button" className="btn ghost small" onClick={remove}>Remove photo</button>}
+        <input ref={input} type="file" accept="image/*,.heic,.heif" hidden onChange={e => void pick(e.target.files?.[0])} />
+      </div>
+      {bg?.image && <label className="bg-blur"><span className="small">Blur</span>
+        <input type="range" min={0} max={MAX_BLUR} value={bg.blur} onChange={e => set({ blur: Number(e.target.value) })} aria-label="Background blur" />
+        <span className="small faint">{bg.blur === 0 ? 'Off' : bg.blur}</span></label>}
+      {error && <p className="notice error small" role="alert">{error}</p>}
+      <span className="small faint">{bg?.image ? 'The colour shows behind the photo while it loads. ' : ''}See it with Preview flipbook. Use only pictures you are allowed to share.</span>
     </div>
   );
 }

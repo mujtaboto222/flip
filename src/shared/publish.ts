@@ -74,7 +74,7 @@ export function buildManifest(draft: PortfolioDraft, profile: Profile, cases: Bo
     website: contact ? profile.website : '', linkedin: contact ? profile.linkedin : '',
     lists,
   };
-  const assetIds = [...new Set(pages.flatMap(p => p.kind === 'photos' ? p.cells.map(c => c.assetId).filter((x): x is string => !!x) : p.kind === 'sheet' ? [p.assetId] : []))];
+  const assetIds = [...new Set(pages.flatMap(p => p.kind === 'photos' ? p.cells.map(c => c.assetId).filter((x): x is string => !!x) : p.kind === 'sheet' ? [p.assetId] : []).concat(draft.design.bg?.image ? [draft.design.bg.image.assetId] : []))];
   return {
     body: {
       v: 1, title: draft.title, subtitle: draft.subtitle, design: draft.design, profile: pub,

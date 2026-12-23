@@ -3,7 +3,7 @@ import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, wh
 import { httpsCallable } from 'firebase/functions';
 import { db, functions, storage } from '../../shared/firebase';
 import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
-import { createPortfolio as createShared, openDraft, sealDraft, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
+import { createPortfolio as createShared, openDraft, sealDraft, draftAssetIds, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
 import { masterKey, onLock } from './vault';
 
 export interface PortfolioRow {
@@ -13,7 +13,7 @@ export interface PortfolioRow {
   fromPdf: boolean;   // a book made from a PDF (page images, no cases)
 }
 const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
-  id, fromPdf: Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
+  id, fromPdf: typeof d.fromPdf === 'boolean' ? d.fromPdf : Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
   status: String(d.status ?? 'draft'), activeVersion: (d.activeVersion as string | null) ?? null, hasUnpublishedChanges: d.hasUnpublishedChanges === true,
   updatedAt: (d.updatedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null, encDraft: String(d.encDraft ?? ''), wrappedPDK: String(d.wrappedPDK ?? ''),
   slug: typeof d.slug === 'string' ? d.slug : null, sharingMode: typeof d.sharingMode === 'string' ? d.sharingMode : null,
@@ -60,7 +60,7 @@ export async function saveDraft(pid: string, pdk: CryptoKey, type: PortfolioType
   if (seen) opened.set(pid, { ...seen, draft });
   const encDraft = await sealDraft(pdk, pid, draft, type);
   await updateDoc(doc(db, 'portfolios', pid), {
-    encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), assetIds: (draft.sheets ?? []).map(s => s.assetId), hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
+    encDraft, title: draft.title.slice(0, 120), caseIds: draft.cases.map(c => c.caseId), assetIds: draftAssetIds(draft), fromPdf: !!draft.sheets, hasUnpublishedChanges: true, updatedAt: serverTimestamp(),
   });
 }
 
@@ -72,13 +72,15 @@ export const loadShare = (row: PortfolioRow, pdk: CryptoKey) => row.encShare ? o
  * can always show the link again; the live version switches only when the server accepts the new one.
  */
 export async function publish(uid: string, pid: string, pdk: CryptoKey, share: ShareState, saveShare: boolean, body: ManifestBody, assetIds: string[]) {
-  if (saveShare) await updateDoc(doc(db, 'portfolios', pid), { encShare: await sealShare(pdk, pid, share), updatedAt: serverTimestamp() });
+  const encShare = saveShare ? await sealShare(pdk, pid, share) : null;
+  if (encShare) await updateDoc(doc(db, 'portfolios', pid), { encShare, updatedAt: serverTimestamp() });
   const wrappedDEKs = new Map<string, string>();
   await Promise.all(assetIds.map(async id => {
     const a = await getDoc(doc(db, 'assets', id));
     if (a.exists()) wrappedDEKs.set(id, String(a.get('wrappedDEK')));
   }));
-  return publishVersion({ functions, storage }, { uid, pid, masterKey: masterKey(), share, body, assetIds, wrappedDEKs });
+  const r = await publishVersion({ functions, storage }, { uid, pid, masterKey: masterKey(), share, body, assetIds, wrappedDEKs });
+  return { ...r, ...(encShare ? { encShare } : {}) };
 }
 
 export const unpublish = (portfolioId: string) => httpsCallable(functions, 'unpublish')({ portfolioId });

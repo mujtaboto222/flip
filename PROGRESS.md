@@ -89,3 +89,4 @@ Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review be
 - 3.6 replace a photo in place, 3.7 duplicate a case, 5.3 long text sections continue on the next page, 7.3 phone viewer (upright one page, sideways full spread, refits on rotate).
 - 7.4 accessibility first pass (axe-core): small grey text and link blue darkened to pass 4.5:1; demo page has header/main landmarks. Open: button blue contrast, heading order.
 - Waiting on the owner: Case Library design pick (canvas "Case Library redesign: 3 directions"), US/BAA decision.
+- 2026-12-23: Design tab has "Background behind the book" (colour, photo, blur), shown in preview, shared link and embed. Also fixed: the link and "Publish changes" button were lost after switching tabs following a first publish, until a reload.

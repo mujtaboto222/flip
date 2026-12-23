@@ -4,6 +4,7 @@ import type { Manifest } from '../shared/publish';
 import { showBook, type PhotoSource } from './book';
 import { attachZoom } from './zoom';
 import { bookZoom } from './book-zoom';
+import { applyBackdrop } from './background';
 
 export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource, watermark: string | null,
   o: { embedded?: boolean; fullHref?: string; badgeHref?: string; onPages?: (pages: number[], nearEnd: boolean) => void; report?: (reason: string, detail: string) => Promise<void> } = {}) {
@@ -36,6 +37,7 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
   };
   fit();
   const b = showBook(holder, m, photos, watermark);
+  applyBackdrop(root, m.design.bg, id => photos.load([id]).then(x => x.get(id) ?? null));
   // Once more on the next frame: after a rotation the page's height settles a frame late.
   addEventListener('resize', () => { fit(); b.book.update(); requestAnimationFrame(() => { fit(); b.book.update(); }); });
   bookZoom(root.querySelector<HTMLElement>('.nav')!, stage, z => { zoom = z; fit(); b.book.update(); });

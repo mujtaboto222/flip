@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDraft, defaultSections, newDraft, openDraft, sealDraft } from './portfolio';
+import { cleanDraft, defaultSections, newDraft, openDraft, sealDraft, draftAssetIds, MAX_BLUR } from './portfolio';
 import { newContentKey, newMasterKey, toB64url, wrap } from '../crypto';
 
 describe('portfolio drafts', () => {
@@ -21,5 +21,14 @@ describe('portfolio drafts', () => {
     const rec = { encDraft: await sealDraft(pdk, 'p1', newDraft('clinical', 'Smile cases'), 'clinical'), wrappedPDK: toB64url(await wrap(pdk, mk, 'pdk|p1')), type: 'clinical' as const };
     expect((await openDraft(rec, 'p1', mk)).draft.title).toBe('Smile cases');
     await expect(openDraft(rec, 'p2', mk)).rejects.toThrow();
+  });
+});
+
+describe('background behind the book', () => {
+  it('keeps a valid colour, photo and blur, and drops the rest', () => {
+    const d = cleanDraft({ design: { bg: { color: '#1D3557', blur: 99, image: { assetId: 'a'.repeat(20), w: 800, h: 600 } } } as never }, 'clinical');
+    expect(d.design.bg).toEqual({ color: '#1d3557', blur: MAX_BLUR, image: { assetId: 'a'.repeat(20), w: 800, h: 600 } });
+    expect(draftAssetIds(d)).toEqual(['a'.repeat(20)]);
+    expect(cleanDraft({ design: { bg: { color: 'url(x)', blur: -1 } } as never }, 'clinical').design.bg).toBeUndefined();
   });
 });

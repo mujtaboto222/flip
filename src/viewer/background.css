@@ -1,0 +1,19 @@
+/* Book backdrop (background.ts). */
+.has-bg { isolation: isolate; position: relative; overflow: hidden; }
+.reader.has-bg, .flip-preview.has-bg { background: var(--bg-color); }
+.flip-preview.has-bg { position: fixed; }
+.has-bg > .backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* Grown past the edges, so a blurred photo keeps solid corners. */
+.has-bg > .backdrop img { position: absolute; top: -40px; left: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; }
+.has-bg.bg-dark { --ink: #fff; --ink-2: #e7e7ea; --ink-3: #cfcfd4; --line: rgba(255,255,255,.3); color: #fff; }
+.has-bg.bg-dark .bar button:hover, .has-bg.bg-dark .nav button:hover, .has-bg.bg-dark .fp-nav button:hover { background: rgba(255,255,255,.14); }
+.has-bg.bg-dark .fp-close { background: rgba(255,255,255,.14); color: #fff; }
+.has-bg.bg-dark .badge, .has-bg.bg-dark .fp-note { color: #cfcfd4; }
+/* Over a photo the bars sit on their own light plate, so their text reads whatever the photo is. */
+.has-bg.has-photo { --ink: #1c1b19; --ink-2: #44403c; --ink-3: #57534e; --line: #e7e5e2; color: var(--ink); }
+.has-bg.has-photo > .bar, .has-bg.has-photo > .nav, .has-bg.has-photo > .fp-bar, .has-bg.has-photo > .fp-nav {
+  justify-self: center; margin: 6px 10px; padding-block: 6px; border-radius: 12px; background: rgba(255,255,255,.88); color: var(--ink); max-width: calc(100% - 20px); box-sizing: border-box; }
+.has-bg.has-photo > .bar, .has-bg.has-photo > .fp-bar { justify-self: stretch; }
+.has-bg.has-photo .badge, .has-bg.has-photo .fp-note { color: var(--ink-3); }
+.has-bg.has-photo .fp-close { background: #fff; color: var(--ink); }
+.has-bg.has-photo .bar button:hover, .has-bg.has-photo .nav button:hover, .has-bg.has-photo .fp-nav button:hover { background: #fff; }

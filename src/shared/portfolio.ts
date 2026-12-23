@@ -23,7 +23,11 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string }   // template: a BookTemplate id; none = each case's own specialty
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop }   // template: a BookTemplate id; none = each case's own specialty
+/** What surrounds the open book: a colour, optionally a photo over it, which can be blurred (px). */
+export interface Backdrop { color: string; blur: number; image?: Sheet }
+export const BG_COLORS = ['#ffffff', '#f2f4f7', '#e8f0fb', '#e9efe9', '#1d3557', '#1f3b2d', '#2b2b2e', '#0e0e10'] as const;
+export const MAX_BLUR = 30;
 // First = the brand's text blue (owner, 2026-12-20); new portfolios start with it. Then the brand's red orange.
 export const ACCENTS = ['#257de0', '#c93c00', '#1f3b2d', '#1d3557', '#5a2a27', '#3d3d3d', '#7a5c2e'] as const;
 
@@ -65,6 +69,17 @@ function cleanSheets(v: unknown): { sheets?: Sheet[] } {
   return sheets.length ? { sheets } : {};
 }
 
+function cleanBackdrop(v: unknown): { bg?: Backdrop } {
+  const b = v as Partial<Backdrop> | undefined;
+  if (!b || typeof b !== 'object') return {};
+  const color = typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color.toLowerCase() : '#ffffff';
+  const blur = Math.round(Math.min(MAX_BLUR, Math.max(0, Number(b.blur) || 0)));
+  const image = cleanSheets(b.image ? [b.image] : []).sheets?.[0];
+  return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
+}
+/** Every encrypted image a draft holds beyond its cases: PDF pages and the background photo. */
+export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : [])];
+
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
   const sections = (Array.isArray(d.sections) ? d.sections : defaultSections(type)).slice(0, L.sections)
@@ -84,6 +99,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       layout: design.layout === 'image' || design.layout === 'text' ? design.layout : 'even',   // Even sizes is the default (owner, 2026-12-20)
       font: isFont(design.font) ? design.font : 'light',
       ...(templateById(design.template) ? { template: design.template } : {}),
+      ...cleanBackdrop(design.bg),
     },
   };
 }
