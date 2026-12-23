@@ -142,7 +142,7 @@ export function demoBook(): { manifest: Manifest; photos: PhotoSource } {
     experience: [{ id: 'e1', title: 'Orthodontist', org: 'Example Dental Clinic', start: '2017', end: '', detail: 'Sample entry.' }],
   };
   const bookCases: BookCase[] = cases.map((c, i) => ({ caseId: `case${i}`, specialty: 'Orthodontics', resolved: resolveCase(c) }));
-  const pages = composeBook(draft, bookCases);
+  const pages = composeBook(draft, bookCases, profile);
   const { body, assetIds } = buildManifest(draft, profile, bookCases, pages);
   const drawn = new Map<string, Promise<Blob>>();
   return {

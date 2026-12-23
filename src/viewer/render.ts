@@ -80,14 +80,16 @@ export function pageHtml(page: BookPage, index: number, ctx: RenderContext): { h
   if (page.kind === 'section') {
     const s = page.section, title = s.title || SECTION_NAMES[s.kind];
     let body = '';
-    if (s.kind === 'about') body = para(m.profile.bio);
+    const cut = (t: string) => page.chars ? t.slice(page.chars[0], page.chars[1]) : t;
+    if (s.kind === 'about') body = para(cut(m.profile.bio));
     else if (s.kind === 'contact') body = `<ul class="contact">${contact(m)}</ul>`;
-    else if (s.kind === 'text') body = para(s.body ?? '');
+    else if (s.kind === 'text') body = para(cut(s.body ?? ''));
     else {
-      const list = m.profile.lists[s.kind as keyof Manifest['profile']['lists']] ?? [];
+      const all = m.profile.lists[s.kind as keyof Manifest['profile']['lists']] ?? [];
+      const list = page.items ? all.slice(page.items[0], page.items[1]) : all;
       body = `<ul class="entries">${list.map(e => `<li><strong>${esc(e.title)}</strong>${e.org ? ` <span class="org">${esc(e.org)}</span>` : ''}${e.start || e.end ? ` <span class="when">${esc([e.start, e.end].filter(Boolean).join(' – '))}</span>` : ''}${e.detail ? `<p>${esc(e.detail)}</p>` : ''}</li>`).join('')}</ul>`;
     }
-    return { html: `<div class="pg text"><p class="eyebrow">${esc(LIST_NAMES[s.kind] ?? '')}</p><h2>${esc(title)}</h2>${body}${foot}</div>`, hard: false };
+    return { html: `<div class="pg text"><p class="eyebrow">${esc(LIST_NAMES[s.kind] ?? '')}</p><h2>${esc(title)}${page.part ? ' <span class="cont">(continued)</span>' : ''}</h2>${body}${foot}</div>`, hard: false };
   }
   if (page.kind === 'case-intro') {
     const c = m.cases[page.caseIndex];

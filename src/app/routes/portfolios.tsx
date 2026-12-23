@@ -219,7 +219,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     const m = library.get(pc.caseId);
     return m ? [{ caseId: pc.caseId, specialty: m.row.specialty, resolved: resolveCase(m.content, pc.override) }] : [];
   }), [draft, library]);
-  const pages = useMemo(() => draft ? composeBook(draft, bookCases) : [], [draft, bookCases]);
+  const pages = useMemo(() => draft ? composeBook(draft, bookCases, profile) : [], [draft, bookCases, profile]);
   const plan = usePlan();
 
   if (loadError) return (<><header className="page-head"><h1>Portfolio</h1></header><p className="notice error">{loadError}</p></>);
@@ -720,11 +720,11 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
     const entries = s.kind in profile && Array.isArray(profile[s.kind as keyof Profile]) ? profile[s.kind as keyof Profile] as Profile['qualifications'] : null;
     return (
       <div className="pv-page pv-text" style={style}>
-        <h5>{title}</h5>
-        {s.kind === 'about' && <p>{profile.bio || <em className="faint">Add a biography in your Professional Profile.</em>}</p>}
+        <h5>{title}{page.part ? ' (continued)' : ''}</h5>
+        {s.kind === 'about' && <p>{(page.chars ? profile.bio.slice(...page.chars) : profile.bio) || <em className="faint">Add a biography in your Professional Profile.</em>}</p>}
         {s.kind === 'contact' && <p>{[profile.email, profile.phone, profile.website].filter(Boolean).join(' · ') || <em className="faint">Add contact details in your Professional Profile.</em>}</p>}
-        {s.kind === 'text' && <p>{s.body}</p>}
-        {entries && (entries.length ? <ul>{entries.slice(0, 8).map(e => <li key={e.id}><strong>{e.title}</strong> {e.org}</li>)}</ul> : <p><em className="faint">Nothing in this section of your profile yet.</em></p>)}
+        {s.kind === 'text' && <p>{page.chars ? (s.body ?? '').slice(...page.chars) : s.body}</p>}
+        {entries && (entries.length ? <ul>{(page.items ? entries.slice(...page.items) : entries).slice(0, 8).map(e => <li key={e.id}><strong>{e.title}</strong> {e.org}</li>)}</ul> : <p><em className="faint">Nothing in this section of your profile yet.</em></p>)}
       </div>
     );
   }
