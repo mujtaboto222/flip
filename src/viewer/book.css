@@ -1,9 +1,12 @@
 /* Book page styles, shared by the public viewer and the owner's PDF export. Everything sits under .book,
    so the same page HTML looks the same in both. */
 .book {
-  --ink: #1c1b19; --ink-2: #57534e; --ink-3: #6b6660; --line: #e7e5e2;
-  --serif: "Folio Display", "Segoe UI", system-ui, sans-serif;
-  --sans: "Folio Text", "Segoe UI", system-ui, sans-serif;
+  --ink: #0a0a0a; --ink-2: #6b6b6b; --ink-3: #737373; --line: #e5e5e5;
+  --serif: "Folio Page", "Segoe UI", system-ui, sans-serif;   /* headings */
+  --sans: "Folio Page", "Segoe UI", system-ui, sans-serif;
+  --head: 600;            /* heading weight */
+  --lh: 1.5;              /* books published before Geist keep the line height they were laid out with */
+  --rule: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7dd3fc));
 }
 /* Book pages: 1000 layout units = 100cqw of the page */
 .book { --page-r: 18px; }
@@ -16,11 +19,13 @@
 .book .page.--left { box-shadow: -1.5px 1.5px 0 rgba(0,0,0,.05), -3px 3px 4px -1px rgba(0,0,0,.22); }
 .book .page.--right { box-shadow: 1.5px 1.5px 0 rgba(0,0,0,.05), 3px 3px 4px -1px rgba(0,0,0,.22); }
 .book .page.--right .pg { box-shadow: inset 2.4cqw 0 3cqw -2.4cqw rgba(0,0,0,.22); }
-.book .eyebrow { margin: 0 0 1.2cqw; font-size: 1.9cqw; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-.book .text { padding: 12cqw 7cqw 9cqw; box-sizing: border-box; font-size: 2.5cqw; line-height: 1.5; }
-.book .text h2 { font: 400 5.2cqw/1.15 var(--serif); color: var(--accent); margin: 0 0 3.2cqw; }
+.book .eyebrow { margin: 0 0 1.2cqw; font-size: 2cqw; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.book .eyebrow:empty { display: none; }
+.book .text { padding: 12cqw 7cqw 9cqw; box-sizing: border-box; font-size: 2.33cqw; line-height: 1.61; }
+.book .text h2 { font: var(--head) 4cqw/1.25 var(--serif); letter-spacing: -.02em; color: var(--ink); margin: 0 0 2.6cqw; }
+.book .text h2::after { content: ""; display: block; width: 5.33cqw; height: .33cqw; border-radius: 1cqw; background: var(--rule); margin-top: 1.6cqw; }
 .book .text h2 .cont { font-size: .55em; color: var(--ink-3); white-space: nowrap; }
-.book .text h3 { font: 600 2.1cqw/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 3cqw 0 .8cqw; }
+.book .text h3 { font: 500 2cqw/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 3cqw 0 .8cqw; }
 .book .text p { margin: 0 0 1.6cqw; }
 .book .text ul, .book .text ol { margin: 0; padding: 0; list-style: none; }
 .book .entries li { padding: 1.6cqw 0; border-top: 1px solid var(--line); }
@@ -31,16 +36,17 @@
 .book .toc li a:hover span:first-child { color: var(--accent); }
 /* Titles stay on one line, so the rows planned for a contents page always fit it (CONTENTS_ROWS in shared/book.ts). */
 .book .toc li a span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book .toc .ch { padding: 2cqw 0 1.2cqw; font: 600 2.1cqw/1.3 var(--sans); letter-spacing: .06em; color: var(--accent); } .book .toc .more { padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink-3); }
+.book .toc .ch { padding: 2cqw 0 1.2cqw; font: 500 2cqw/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); } .book .toc .more { padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink-3); }
 .book .toc .pn { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .book .contact li { padding: .8cqw 0; }
 .book a { color: var(--accent); }
-.book .pg-foot { position: absolute; left: 7cqw; right: 7cqw; bottom: 3.4cqw; display: flex; justify-content: space-between; font-size: 1.7cqw; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 1.2cqw; }
-.book .stage { position: absolute; margin: 0; font: 400 3.4cqw/1 var(--serif); color: var(--accent); }
-.book .stage.right { text-align: right; font-size: 2.6cqw; }
+.book .pg-foot { position: absolute; left: 7cqw; right: 7cqw; bottom: 3.4cqw; display: flex; justify-content: space-between; gap: 3cqw; font-size: 2cqw; line-height: 1.5; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.book .pg-foot span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.book .stage { position: absolute; margin: 0; font: var(--head) 3cqw/1.1 var(--serif); color: var(--ink); }
+.book .stage.right { text-align: right; font: 500 2.33cqw/1.1 var(--sans); color: var(--ink-3); }
 .book .case-head { position: absolute; margin: 0; }
-.book .case-head .eyebrow { margin: 0 0 .8cqw; font: 500 1.5cqw/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-.book .case-head h2 { margin: 0; font: 400 3.6cqw/1.1 var(--serif); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.book .case-head .eyebrow { margin: 0 0 .8cqw; font: 500 1.7cqw/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.book .case-head h2 { margin: 0; font: var(--head) 3cqw/1.25 var(--serif); letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book .stage .part { font: 400 2cqw var(--sans); color: var(--ink-3); }
 .book .cell { position: absolute; margin: 0; overflow: hidden; background: #f5f5f7; border-radius: .9cqw; }
 .book .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; user-select: none; -webkit-user-drag: none; cursor: zoom-in; }
@@ -52,40 +58,40 @@
 
 /* Case text, magazine style (sizes match TEXT_METRICS in shared/layout.ts: 10 layout units = 1cqw) */
 .book .case-text { position: absolute; overflow: hidden; color: var(--ink-2); overflow-wrap: anywhere; }
-.book .case-text::before { content: ""; display: block; width: 6cqw; height: 2px; background: var(--accent); margin: 0 0 2.2cqw; }
-.book .lead { margin: 0 0 2.2cqw; font: italic 400 3cqw/1.38 var(--serif); color: var(--ink); }
-.book .meta { margin: 0 0 1.4cqw; font-size: 2.1cqw; color: var(--ink-2); }
-.book .meta span { font: 600 1.8cqw/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-right: 1cqw; }
-.book .case-text .body, .book .case-page .body { font-size: 2.3cqw; line-height: 1.5; }
+.book .case-text::before { content: ""; display: block; width: 5.33cqw; height: .33cqw; border-radius: 1cqw; background: var(--rule); margin: 0 0 1.9cqw; }
+.book .lead { margin: 0 0 2.2cqw; font: 400 2.6cqw/1.5 var(--serif); color: var(--ink); }
+.book .meta { margin: 0 0 1.8cqw; font-size: 2.1cqw; line-height: 1.3; color: var(--ink-2); }
+.book .meta span { font: 500 1.8cqw/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-right: 1cqw; }
+.book .case-text .body, .book .case-page .body { font-size: 2.3cqw; line-height: var(--lh); }
 .book .case-text.cols-2 .body { columns: 2; column-gap: 4.4cqw; column-fill: balance; }
 .book .case-text section, .book .case-page section { break-inside: avoid-column; }
-.book .case-text h3, .book .case-page h3 { font: 600 1.8cqw/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 2.2cqw 0 .8cqw; }
+.book .case-text h3, .book .case-page h3 { font: 500 1.9cqw/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 2.1cqw 0 .7cqw; }
 .book .case-text section:first-child h3 { margin-top: 0; }
 .book .case-text p, .book .case-page .body p { margin: 0 0 1.4cqw; }
 .book .f-outcome p { color: var(--ink); }
-.book .case-page .lead { font-size: 3.4cqw; }
+.book .case-page .lead { font-size: 3cqw; }
 
 /* A specialty opens in an automatic portfolio */
 .book .chapter { background: var(--accent); color: #fff; display: flex; align-items: flex-end; padding: 10cqw 7cqw; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .book .chapter > div { width: 100%; }
 .book .chapter .eyebrow { color: inherit; font-size: 2.1cqw; letter-spacing: 0; text-transform: none; }
-.book .chapter h2 { font: 300 8.4cqw/1.08 var(--serif); letter-spacing: -.025em; margin: 0 0 5cqw; }
+.book .chapter h2 { font: var(--head) 7.6cqw/1.12 var(--serif); letter-spacing: -.025em; margin: 0 0 5cqw; }
 .book .chapter .toc { font-size: 2.5cqw; line-height: 1.5; margin: 0; padding: 0; list-style: none; }
 .book .chapter .toc li a, .book .chapter .toc .more { color: inherit; border-color: rgba(255,255,255,.35); } .book .chapter .toc .pn, .book .chapter .toc li a:hover span:first-child { color: inherit; }
 
 /* Before and After together on one page */
-.book .side { position: absolute; margin: 0; font: 400 2.4cqw/1.1 var(--serif); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.book .side { position: absolute; margin: 0; font: var(--head) 2.33cqw/1.1 var(--serif); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Pages placed by hand: text boxes, sized by their own font size */
 .book .fbox { position: absolute; line-height: 1.5; overflow-wrap: anywhere; }
 .book .fbox p { margin: 0 0 .6em; } .book .fbox p:last-child { margin: 0; }
 .book .fbox.c-ink, .book .fbox.c-ink h2 { color: var(--ink); } .book .fbox.c-soft, .book .fbox.c-soft h2 { color: var(--ink-2); } .book .fbox.c-accent, .book .fbox.c-accent h2 { color: var(--accent); }
 .book .fbox.a-center { text-align: center; } .book .fbox.a-right { text-align: right; } .book .fbox.bold, .book .fbox.bold h2 { font-weight: 600; }
-.book .fbox .eyebrow { margin: 0 0 .22em; font: 500 .42em/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-.book .fbox h2 { margin: 0; font: 400 1em/1.1 var(--serif); }
-.book .fbox h3 { font: 600 .78em/1.3 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 .35em; }
-.book .fbox .meta { font-size: .92em; } .book .fbox .meta span { font: 600 .86em/1 var(--sans); }
-.book .fbox.k-note { font-family: var(--serif); line-height: 1.25; } .book .fbox.f-summary { font: italic 400 1em/1.38 var(--serif); } .book .fbox.f-summary.bold { font-weight: 600; }
+.book .fbox .eyebrow { margin: 0 0 .22em; font: 500 .45em/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.book .fbox h2 { margin: 0; font: var(--head) 1em/1.1 var(--serif); }
+.book .fbox h3 { font: 500 .8em/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .35em; }
+.book .fbox .meta { font-size: .92em; } .book .fbox .meta span { font: 500 .86em/1 var(--sans); }
+.book .fbox.k-note { font-family: var(--serif); line-height: 1.25; } .book .fbox.f-summary { font: 400 1em/1.4 var(--serif); } .book .fbox.f-summary.bold { font-weight: 600; }
 
 /* Covers (OrthoBoard presets: linen, noir) */
 .book .cover { display: flex; }
@@ -94,11 +100,11 @@
 .book .cover-plain { background: #fff; color: var(--ink); }
 .book .cv { display: flex; flex-direction: column; justify-content: center; gap: 1.6cqw; padding: 10cqw; width: 100%; box-sizing: border-box; }
 .book .cv.back { justify-content: flex-end; }
-.book .cv h1 { font: 400 8cqw/1.1 var(--serif); margin: 0; color: inherit; }
+.book .cv h1 { font: var(--head) 7.4cqw/1.14 var(--serif); letter-spacing: -.025em; margin: 0; color: inherit; }
 .book .cv .eyebrow { color: inherit; opacity: .75; }
 .book .cover-noir .eyebrow { color: #d9a58c; opacity: 1; }
 .book .cv .sub { margin: 0; font-size: 2.8cqw; opacity: .85; }
-.book .cv .name { margin: 6cqw 0 0; font-size: 2.4cqw; letter-spacing: .12em; text-transform: uppercase; }
+.book .cv .name { margin: 6cqw 0 0; font-size: 2.4cqw; letter-spacing: .1em; text-transform: uppercase; }
 .book .cv.back .name { margin: 0; }
 .book .cv .contact { list-style: none; padding: 0; margin: 0; font-size: 2.2cqw; }
 .book .cv a { color: inherit; }
@@ -142,9 +148,24 @@
   background: repeating-linear-gradient(180deg, #fdfdfd 0 1px, #e2e2e2 1px 2px); box-shadow: 0 12px 16px -10px rgba(0,0,0,.45); }
 @media (prefers-reduced-motion: reduce) { .volume > div { transition: none; } }
 
-/* Font choice per book (Design > Font). Light is the default: Folio Display = Segoe UI Light. */
-.book[data-font="classic"] { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
-.book[data-font="bold"] :is(h1, h2, h3, h4, .stage) { font-weight: 600 !important; letter-spacing: -.01em; }
+/* Turning pages (curl.ts). A closed book lies in the middle and slides aside as it opens. */
+.book-wrap.slides { transition: translate .7s cubic-bezier(.3, .1, .2, 1); }
+.book.curl { width: 100%; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.zoomed .book.curl { touch-action: auto; }
+.book.curl.curling { cursor: grabbing; }
+.book.curl .page { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.book.curl.curling .page { will-change: transform, clip-path; }
+.curl-shade { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.book.curl .page.flap { box-shadow: none; }
+.curl-cast { position: absolute; top: 0; z-index: 3; transform-origin: 0 0; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 0 16px rgba(0,0,0,.2); }
+.curl-cast[hidden], .curl-shade[hidden], .book.curl .page[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .book-wrap.slides { transition: none; } }
+
+/* Font choice per book (Design > Font). Modern (Geist) is the default. Books published before it say "light"
+   and take its look, with their old line height. */
+.book[data-font="modern"] { --lh: 1.6; }
+.book[data-font="classic"] { --head: 400; --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+.book[data-font="bold"] { --head: 700; }
 
 /* A page of a book made from a PDF: the page image fitted on a white page. */
 .book .pg.sheet { background: #fff; display: grid; place-items: center; }

@@ -1,10 +1,10 @@
-// The page-turning book (StPageFlip, set up the way OrthoBoard's shared viewer does: stretch size,
-// portrait on narrow screens, click-flipping off, 220 ms turns when the reader prefers reduced motion).
+// The page-turning book: page elements from the manifest, turned by curl.ts (one page at a time on narrow
+// screens, short turns when the reader prefers reduced motion).
 // Photos are decrypted only for pages near the open one, never while a page is turning, and their
 // blob: URLs are revoked once the reader moves away.
-import { PageFlip } from 'page-flip/dist/js/page-flip.module.js';
 import { PAGE } from '../shared/layout';
 import type { Manifest } from '../shared/publish';
+import { Curl } from './curl';
 import { caseStarts, pageHtml } from './render';
 import { parseEditKey, renderGeometry } from '../shared/edit';
 
@@ -16,35 +16,32 @@ const AHEAD = 6, BEHIND = 2, KEEP = 10;   // about three spreads ahead, so pages
 export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, watermark: string | null) {
   const starts = caseStarts(m.pages);
   const els = m.pages.map((p, i) => {
-    const { html, hard } = pageHtml(p, i, { m, caseStarts: starts, watermark });
+    const { html } = pageHtml(p, i, { m, caseStarts: starts, watermark });
     const el = document.createElement('div');
     el.className = 'page';
-    if (hard) el.dataset.density = 'hard';
     el.innerHTML = html;
     return el;
   });
   holder.style.setProperty('--accent', m.design.accent);
   holder.dataset.font = m.design.font ?? 'light';   // book font choice (book.css)
 
+  let ready = false;   // the book calls back once while it is being made
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // The library shows one page when the room is under 2 × minWidth. Phones held upright get one page; wider
-  // but short windows (a phone on its side) may go down to small pages so a whole spread fits the height.
-  const minSize = () => {
-    const minWidth = (holder.closest('.reader')?.clientWidth ?? innerWidth) < 616 ? 240 : 120;
-    return { minWidth, minHeight: Math.round(minWidth * PAGE.h / PAGE.w) };
+  // Phones held upright get one page; wider but short windows (a phone on its side) may go down to small pages
+  // so a whole spread fits the height.
+  const minPage = () => (holder.closest('.reader')?.clientWidth ?? innerWidth) < 616 ? 240 : 120;
+  const wrap = holder.parentElement!, last = els.length - 1;
+  const closed = (i: number) => i === 0 || i >= last;
+  // A closed book lies in the middle; it slides aside as it opens.
+  const centre = (i: number) => {
+    const land = book.getOrientation() === 'landscape';
+    wrap.style.translate = land && i === 0 ? '-25%' : land && i >= last && last % 2 ? '25%' : '';
   };
-  const w = 500, h = Math.round(w * PAGE.h / PAGE.w);
-  const book = new PageFlip(holder, {
-    width: w, height: h, size: 'stretch', ...minSize(), maxWidth: 2400, maxHeight: Math.round(2400 * PAGE.h / PAGE.w),
-    showCover: true, usePortrait: true, maxShadowOpacity: 0.45, mobileScrollSupport: false,
-    flippingTime: reduced ? 220 : 900, disableFlipByClick: true, showPageCorners: !reduced,
-  });
-  book.loadFromHTML(els);
-  addEventListener('resize', () => {   // runs before the reader's update()
-    const m = minSize();
-    Object.assign(book.getSettings(), m);
-    // The library also wrote these as inline minimums on the holder when it started; keep them in step.
-    holder.style.minWidth = `${m.minWidth}px`; holder.style.minHeight = `${m.minHeight}px`;
+  const book: Curl = new Curl(holder, els, {
+    ratio: PAGE.h / PAGE.w, minPage, reduced,
+    onStart: i => { centre(i); if (closed(i)) volume(i); },
+    onOpen: i => { volume(i); void fill(); onTurn(); },
+    onLayout: () => { if (ready) { centre(book.getCurrentPageIndex()); volume(); } },
   });
 
   // ----- volume: a hard cover board behind the pages and a block of page edges on each side, as thick as
@@ -55,8 +52,8 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   vol.setAttribute('aria-hidden', 'true');
   vol.innerHTML = '<div class="board"></div><div class="stack l"></div><div class="stack r"></div>';
   holder.before(vol);
-  const volume = () => {
-    const n = els.length, c = book.getCurrentPageIndex(), land = book.getOrientation() === 'landscape';
+  const volume = (c = book.getCurrentPageIndex()) => {
+    const n = els.length, land = book.getOrientation() === 'landscape';
     const max = holder.clientWidth < 500 ? 9 : 20;
     const depth = (k: number) => k <= 0 ? 0 : Math.min(max, 6 + k * 0.6);
     const coverAlone = land && c === 0, backAlone = land && c >= n - 1;   // closed book: one page shown
@@ -68,8 +65,10 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     st.setProperty('--to', backAlone ? '50%' : '0%');
     vol.classList.toggle('closed', coverAlone || backAlone);   // a closed book shows its cover, not the board
   };
+  ready = true;
+  centre(0);
   volume();
-  book.on('changeOrientation', volume);
+  requestAnimationFrame(() => wrap.classList.add('slides'));   // no slide for the first placement
 
   // ----- lazy photo filling -----
   const urls = new Map<string, string>();            // assetId|edit → blob: URL
@@ -81,8 +80,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   };
   async function fill() {
     if (busy) { again = true; return; }
-    const state = book.getState();
-    if (state === 'flipping' || state === 'user_fold') { setTimeout(() => void fill(), 300); return; }
+    if (book.isTurning()) { setTimeout(() => void fill(), 300); return; }
     busy = true;
     try {
       const c = book.getCurrentPageIndex();
@@ -135,8 +133,6 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
       if (again) { again = false; void fill(); }
     }
   }
-  book.on('flip', () => { void fill(); onTurn(); volume(); });   // one 'flip' listener only: off() would remove every listener
-  book.on('changeState', e => { if (e.data === 'read') void fill(); });
   void fill();
 
   // ----- navigation -----
@@ -144,36 +140,19 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     const go = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
     if (go) { e.preventDefault(); book.flip(Number(go.dataset.goto)); }
   });
-  // A press on the outer edge of a page turns it (10% of the page, at most 48 px). Like OrthoBoard, this
-  // briefly lets the library's own click-flip handle the press: the library refuses a programmatic
-  // backward turn on a portrait page, but turns it fine from a click.
-  const settings = (book as unknown as { getSettings(): { disableFlipByClick: boolean } }).getSettings();
-  holder.addEventListener('pointerdown', e => {
-    const t = e.target as HTMLElement;
-    if (t.closest('a, button, input, img, .cap, [data-goto]')) return;
-    const pageEl = t.closest<HTMLElement>('.page');
-    if (!pageEl) return;
-    const r = pageEl.getBoundingClientRect(), edge = Math.min(48, r.width * 0.1), x = e.clientX - r.left;
-    if (x < edge || x > r.width - edge) {
-      settings.disableFlipByClick = false;
-      const restore = () => setTimeout(() => { settings.disableFlipByClick = true; }, 0);
-      addEventListener('pointerup', restore, { once: true, capture: true });
-    }
-  }, true);
-  const back = () => book.getOrientation() === 'portrait' ? book.turnToPage(Math.max(0, book.getCurrentPageIndex() - 1)) : book.flipPrev();
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); book.flipNext(); }
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); back(); }
-    if (e.key === 'Home') book.turnToPage(0);
-    if (e.key === 'End') book.turnToPage(book.getPageCount() - 1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); book.flipPrev(); }
+    if (e.key === 'Home') book.flip(0);
+    if (e.key === 'End') book.flip(last);
   };
   addEventListener('keydown', onKey);
 
   let turnCb: ((i: number) => void) | null = null;
   const onTurn = () => turnCb?.(book.getCurrentPageIndex());
   return {
-    book, next: () => book.flipNext(), prev: back, goTo: (i: number) => book.flip(i),
+    book, next: () => book.flipNext(), prev: () => book.flipPrev(), goTo: (i: number) => book.flip(i),
     onTurn: (cb: (i: number) => void) => { turnCb = cb; cb(book.getCurrentPageIndex()); },
     count: m.pages.length, caseStarts: starts,
     destroy() { removeEventListener('keydown', onKey); book.destroy(); vol.remove(); for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); },

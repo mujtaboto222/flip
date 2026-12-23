@@ -227,7 +227,7 @@ function clearHeading(pages: Page[]) {
 }
 
 // Text metrics in layout units (the viewer's CSS uses the same sizes: 10 units = 1cqw).
-export const TEXT_METRICS = { headClear: 24, gap: 48, lead: 30, leadLine: 1.38, body: 23, bodyLine: 1.5, label: 54, para: 14, meta: 46, colGap: 44, minPhotoScale: 0.5 } as const;
+export const TEXT_METRICS = { headClear: 24, gap: 48, lead: 26, leadLine: 1.5, body: 23, bodyLine: 1.6, label: 54, para: 14, meta: 46, colGap: 44, minPhotoScale: 0.5 } as const;
 const M = TEXT_METRICS;
 const lineCount = (s: string, width: number, font: number, charEm: number) =>
   s.split(/\n+/).reduce((n, p) => n + Math.max(1, Math.ceil(p.trim().length * font * charEm / width)), 0);
@@ -235,7 +235,7 @@ const lineCount = (s: string, width: number, font: number, charEm: number) =>
 /** Height the fields need in a block of width w (with 1 or 2 body columns). */
 export function textHeight(text: Partial<Record<CaseTextKey, string>>, fields: CaseTextKey[], w: number): { h: number; cols: 1 | 2 } {
   let h = 0;
-  if (fields.includes('summary')) h += lineCount(text.summary ?? '', w, M.lead, 0.47) * M.lead * M.leadLine + M.para + 8;
+  if (fields.includes('summary')) h += lineCount(text.summary ?? '', w, M.lead, 0.52) * M.lead * M.leadLine + M.para + 8;
   if (fields.includes('duration')) h += M.meta;
   const body = fields.filter(k => k !== 'summary' && k !== 'duration');
   const one = (cw: number) => body.reduce((s, k) => s + M.label + lineCount(text[k] ?? '', cw, M.body, 0.52) * M.body * M.bodyLine + M.para, 0);

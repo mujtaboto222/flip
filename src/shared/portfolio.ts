@@ -60,7 +60,7 @@ export function defaultSections(type: PortfolioType): Section[] {
 }
 
 export function newDraft(type: PortfolioType, title: string): PortfolioDraft {
-  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'even', font: 'light' } };
+  return { v: 1, title, subtitle: '', sections: defaultSections(type), cases: [], design: { cover: 'plain', accent: ACCENTS[0], captions: true, layout: 'even', font: 'modern' } };
 }
 
 const clip = (v: unknown, n: number) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -119,7 +119,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
       captions: design.captions !== false,
       layout: design.layout === 'image' || design.layout === 'text' ? design.layout : 'even',   // Even sizes is the default (owner, 2026-12-20)
-      font: isFont(design.font) ? design.font : 'light',
+      font: isFont(design.font) ? design.font : 'modern',
       ...(templateById(design.template) ? { template: design.template } : {}),
       ...cleanBackdrop(design.bg),
       ...cleanFront(design.front),

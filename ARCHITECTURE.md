@@ -23,7 +23,7 @@ Gaps we must handle (no silent claims):
 ### 1.2 OrthoBoard Flipbook (source found)
 Location: `Desktop/My Apps/smile-preview/smile-preview/` (read-only, not modified). Firebase project there is `smile-preview-c2af5`; we never touch it.
 Files to copy and adapt:
-- `public/vendor/page-flip.js` (+ LICENSE, MIT): StPageFlip engine.
+- `public/vendor/page-flip.js` (+ LICENSE, MIT): StPageFlip engine (OrthoBoard; replaced here by `src/viewer/curl.ts` on 2026-12-23).
 - `public/flipbook-edges.js` `bindFlipbookEdges`: edge-click turning. Copy as is.
 - `public/flipbook-book.js` `showBook`: viewer setup (`size:'stretch'`, `usePortrait`, reduced-motion 220/900 ms, phone back-turn workaround, zoom/pan/pinch that blocks page turns, TOC `data-case` jumps, keyboard). Adapt: pages come from our layout engine, photos are decrypted blob URLs filled lazily. Drop `packBook`/`.smilebook` (we share by link).
 - `src/board.jsx`: `makePaginator` (text flow with word-level binary search), `bookSpecs` (cover, inside, contents, cases start on a left page, back cover), `fitPhotoColumns`, `tileJpeg` + `bookPdf` (html2canvas + jsPDF, 2.5x/4x scale). Rewrite `casePlan`/`bookVisitHtml` around our case model and layout engine. Self-host jsPDF/html2canvas instead of cdnjs (CSP).
@@ -37,7 +37,7 @@ Files to copy and adapt:
 | Part | Choice | Why |
 |---|---|---|
 | Builder app | Vite + React + TypeScript | Desktop editor with real state; fast build |
-| Viewer (`/p/*`) | Separate Vite entry, vanilla TS + StPageFlip | Small, fast on phones, no React, fewest scripts near decrypted content |
+| Viewer (`/p/*`) | Separate Vite entry, vanilla TS + own page-curl engine (src/viewer/curl.ts) | Small, fast on phones, no React, fewest scripts near decrypted content |
 | Backend | Firebase: Auth, Firestore, Storage, Functions (2nd gen, Node 22, TS), Hosting, App Check | Spec |
 | Crypto | Web Crypto only (AES-256-GCM, HKDF-SHA-256, PBKDF2-SHA-256, AES-KW) | Audited platform API, no crypto deps |
 | AI | onnxruntime-web (reused vendor files) | Local inference |

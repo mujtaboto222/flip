@@ -14,7 +14,7 @@ describe('portfolio drafts', () => {
       design: { cover: 'neon' as never, accent: 'javascript:alert(1)', captions: false, layout: 'text', font: 'comic' as never, template: 'nope' } }, 'flexible');
     expect(d.sections.map(s => s.kind)).toEqual(['about']);
     expect(d.cases).toHaveLength(1);
-    expect(d.design).toEqual({ cover: 'plain', accent: '#257de0', captions: false, layout: 'text', font: 'light' });
+    expect(d.design).toEqual({ cover: 'plain', accent: '#257de0', captions: false, layout: 'text', font: 'modern' });
   });
   it('seals and opens bound to the portfolio id', async () => {
     const mk = await newMasterKey(), pdk = await newContentKey();

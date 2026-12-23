@@ -24,7 +24,7 @@ const photo = (seed: number) => ({ thumb: { bytes: bytes(50, seed), w: 4, h: 3 }
 function body(assetIds: string[]): ManifestBody {
   const pages: BookPage[] = [{ kind: 'cover' }, { kind: 'photos', caseIndex: 0, stageId: 's', title: 'Before', part: 1, parts: 1,
     cells: assetIds.map((a, i) => ({ assetId: a, label: 'frontal', x: 70, y: 120 + i * 300, w: 400, h: 300 })) }, { kind: 'blank' }, { kind: 'back' }];
-  return { v: 1, title: 'Synthetic cases', subtitle: '', design: { cover: 'linen', accent: '#1f3b2d', captions: true, layout: 'text', font: 'light' },
+  return { v: 1, title: 'Synthetic cases', subtitle: '', design: { cover: 'linen', accent: '#1f3b2d', captions: true, layout: 'text', font: 'modern' },
     profile: { fullName: 'Dr Demo', title: '', specialty: '', bio: '', email: '', phone: '', website: '', linkedin: '', lists: {} },
     cases: [{ title: 'Demo', summary: '', diagnosis: '', treatment: '', duration: '', outcome: '' }], pages };
 }

@@ -76,6 +76,15 @@ await page.getByRole('button', { name: 'Preview flipbook' }).click();
 await page.locator('.flip-preview .backdrop img').waitFor({ timeout: 20000 });
 await page.waitForTimeout(1500);
 await page.screenshot({ path: OUT + 'bg-preview.png' });
+// Dragging a page turns the preview, too.
+await page.waitForTimeout(2600);
+const bk = await page.locator('.flip-preview .book').boundingBox();
+await page.mouse.move(bk.x + bk.width - 60, bk.y + bk.height - 80); await page.mouse.down();
+await page.mouse.move(bk.x + bk.width / 2 + 40, bk.y + bk.height - 160, { steps: 8 }); await page.screenshot({ path: OUT + 'bg-curl.png' });
+await page.mouse.move(bk.x + bk.width / 2 - 200, bk.y + bk.height - 120, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(1000);
+const at = await page.locator('.fp-count').innerText();
+if (!at.startsWith('1 ')) throw new Error('drag did not turn the page: ' + at);
+console.log('preview: a drag turned the page to', at);
 await page.getByRole('button', { name: 'Close preview' }).click();
 await page.getByRole('button', { name: 'Remove photo' }).click();
 await page.getByRole('button', { name: 'Preview flipbook' }).click();

@@ -30,7 +30,7 @@ describe('text pagination', () => {
   });
   it('composeBook adds continuation pages for a long biography', () => {
     const profile = { ...emptyProfile(), bio: words(600) };
-    const draft = { title: 't', type: 'professional', sections: [{ id: 'a', kind: 'about', enabled: true }], design: { cover: 'plain', accent: '#257de0', captions: true, layout: 'even', font: 'light' } } as never;
+    const draft = { title: 't', type: 'professional', sections: [{ id: 'a', kind: 'about', enabled: true }], design: { cover: 'plain', accent: '#257de0', captions: true, layout: 'even', font: 'modern' } } as never;
     const pages = composeBook(draft, [], profile).filter(p => p.kind === 'section');
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.map(p => p.kind === 'section' && p.part)).toEqual(pages.map((_, i) => i));

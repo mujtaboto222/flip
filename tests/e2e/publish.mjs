@@ -76,7 +76,7 @@ async function openViewer(url, viewport, label) {
   return { v, ctx, errs };
 }
 const { v, ctx: vctx, errs } = await openViewer(link, { width: 1400, height: 900 });
-await v.locator('.stf__parent').waitFor({ timeout: 20000 });
+await v.locator('.book.curl').waitFor({ timeout: 20000 });
 console.log('5 viewer address bar after load:', v.url().includes('#') ? 'STILL HAS FRAGMENT' : 'fragment removed');
 await v.screenshot({ path: OUT + 'v1-cover.png' });
 await v.locator('.next').click(); await v.waitForTimeout(1300);
@@ -86,7 +86,7 @@ console.log('6 photos decrypted on screen:', await v.locator('.book img[data-ass
 await v.screenshot({ path: OUT + 'v2-spread.png' });
 // Edge click turns the page.
 const before = await v.locator('.count').innerText();
-const right = await v.locator('.stf__item.--right').first().boundingBox().catch(() => null);
+const right = await v.locator('.page.--right:not([style*="hidden"])').first().boundingBox().catch(() => null);
 if (right) { await v.mouse.click(right.x + right.width - 10, right.y + right.height / 2); await v.waitForTimeout(1300); }
 console.log('7 edge click:', before, '->', await v.locator('.count').innerText());
 await v.keyboard.press('ArrowLeft'); await v.waitForTimeout(1300);
@@ -96,7 +96,7 @@ await vctx.close();
 
 // Phone
 const ph = await openViewer(link, null);
-await ph.v.locator('.stf__parent').waitFor({ timeout: 20000 });
+await ph.v.locator('.book.curl').waitFor({ timeout: 20000 });
 await ph.v.locator('.next').click(); await ph.v.waitForTimeout(1300);
 await ph.v.locator('.next').click(); await ph.v.waitForTimeout(1300);
 await ph.v.locator('.next').click(); await ph.v.waitForTimeout(1500);
@@ -122,7 +122,7 @@ await pw2.v.getByLabel('Password').fill('wrong-password'); await pw2.v.getByRole
 await pw2.v.getByText('That password did not work.').waitFor({ timeout: 20000 });
 console.log('11 wrong password rejected');
 await pw2.v.getByLabel('Password').fill('synthetic-pass-1'); await pw2.v.getByRole('button', { name: 'Open' }).click();
-await pw2.v.locator('.stf__parent').waitFor({ timeout: 20000 });
+await pw2.v.locator('.book.curl').waitFor({ timeout: 20000 });
 console.log('12 right password opens the book');
 await pw2.v.screenshot({ path: OUT + 'v4-password.png' });
 await pw2.ctx.close();

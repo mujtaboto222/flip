@@ -72,7 +72,7 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
 - **Residual risk:** an insider could ship malicious frontend code that captures keys on the next unlock. Every browser-based E2EE system shares this limit. Mitigations: protected deploys (two-person review), Hosting release history, and, later, publishing build hashes.
 
 ### 3.7 Frontend supply chain
-- Runtime dependencies: firebase, react, react-dom, page-flip (vendored copy), qrcode, onnxruntime-web (WASM, served from our origin).
+- Runtime dependencies: firebase, react, react-dom, qrcode, onnxruntime-web (WASM, served from our origin).
 - `npm audit --omit=dev` found 0 known vulnerabilities in the app and in functions (2026-12-19).
 - The only third-party scripts are Google sign-in and reCAPTCHA, on app pages only. The viewer and the public site load none.
 - The ONNX model file is checked against its SHA-256 before use.

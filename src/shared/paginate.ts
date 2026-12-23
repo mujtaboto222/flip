@@ -4,7 +4,7 @@
 // preview and PDF slice the same text the same way.
 import type { ProfileEntry } from './profile';
 
-// In page units (page = 1000 wide, 1333 high; see book.css .text): 2.5cqw type, 1.5 line height.
+// In page units (page = 1000 wide, 1333 high; see book.css .text): 2.33cqw type, 1.61 line height.
 const CPL = 66;            // characters per line, a little under the measured ~75 so wide letters never overflow
 const LH = 37.5;           // line height
 const PARA_GAP = 16;       // paragraph margin

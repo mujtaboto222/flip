@@ -11,7 +11,7 @@ export function BookCover({ uid, title, draft, name, eyebrow }: { uid: string; t
   const d = draft?.design, first = draft?.sheets?.[0], front = d?.front;
   const text = <><b>{title}</b>{first ? <span>{draft!.sheets!.length} page{draft!.sheets!.length === 1 ? '' : 's'}</span> : <>{draft?.subtitle && <span>{draft.subtitle}</span>}{name && <span>{name}</span>}</>}</>;
   return (
-    <div className={`bc cover-${d?.cover ?? 'plain'}${first ? ' pdf' : front ? ' art' : ' type'}`} style={{ '--accent': d?.accent ?? ACCENTS[0] } as CSSProperties} data-font={d?.font ?? 'light'}>
+    <div className={`bc cover-${d?.cover ?? 'plain'}${first ? ' pdf' : front ? ' art' : ' type'}`} style={{ '--accent': d?.accent ?? ACCENTS[0] } as CSSProperties} data-font={d?.font ?? 'modern'}>
       {first || front ? <>
         <div className="bc-pic">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" size="view" /> : 'photo' in front! ? <Thumb uid={uid} assetId={front.photo.assetId} alt="" size="view" /> : <img src={coverArtUrl(front!.art)} alt="" draggable={false} />}</div>
         <div className="bc-band">{text}</div>

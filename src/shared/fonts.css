@@ -19,6 +19,12 @@
 @font-face { font-family: "Folio Text"; font-weight: 651 900; font-display: swap;
   src: local("Segoe UI Bold"), local("SegoeUI-Bold"), url(/fonts/open-sans-latin-700-normal.woff2) format("woff2"); }
 
+/* The books' own type: Geist (SIL OFL), as on the page-curl design the owner chose (2026-12-23). */
+@font-face { font-family: "Folio Page"; font-weight: 100 450; font-display: swap; src: url(/fonts/geist-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Folio Page"; font-weight: 451 550; font-display: swap; src: url(/fonts/geist-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Folio Page"; font-weight: 551 650; font-display: swap; src: url(/fonts/geist-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Folio Page"; font-weight: 651 900; font-display: swap; src: url(/fonts/geist-latin-700-normal.woff2) format("woff2"); }
+
 html { -webkit-font-smoothing: antialiased; }
 
 /* Brand colours for the app and the public site (a portfolio's own accent is chosen per book). */
