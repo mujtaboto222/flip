@@ -235,7 +235,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
 type Tool = 'content' | 'cases' | 'design' | 'layout' | 'privacy' | 'publish';
 const TOOLS: { id: Tool; name: string; icon: IconName; casesOnly?: boolean }[] = [
-  { id: 'content', name: 'Pages', icon: 'pages' }, { id: 'cases', name: 'Cases', icon: 'case', casesOnly: true }, { id: 'design', name: 'Cover and colours', icon: 'colours' },
+  { id: 'content', name: 'Pages', icon: 'pages' }, { id: 'cases', name: 'Cases', icon: 'case', casesOnly: true }, { id: 'design', name: 'Design', icon: 'colours' },
   { id: 'layout', name: 'Layout', icon: 'layout', casesOnly: true }, { id: 'privacy', name: 'Privacy', icon: 'privacy', casesOnly: true }, { id: 'publish', name: 'Share', icon: 'share' },
 ];
 const go = (to: string) => (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); navigate(to); };

@@ -66,7 +66,7 @@ await page.waitForTimeout(900); await shot(page, 'ed-cases');
 const film = page.locator('.ed-film li');
 await film.first().getByRole('button').click(); ok((await count()).startsWith('Cover'), 'the strip turns the book');
 await page.getByRole('button', { name: 'Next pages' }).click(); ok((await count()).startsWith('Pages 1 and 2'), 'so do the arrows'); await page.keyboard.press('ArrowLeft'); ok((await count()).startsWith('Cover'), 'and the arrow keys');
-for (const [name, file] of [['Pages', 'ed-pages'], ['Cover and colours', 'ed-look'], ['Layout', 'ed-layout'], ['Privacy', 'ed-privacy'], ['Share', 'ed-share']]) { await tab(name); await page.waitForTimeout(400); await shot(page, file); ok(await page.locator('.ed-draw').evaluate(e => e.scrollWidth <= e.clientWidth), `${name} fits its panel`); }
+for (const [name, file] of [['Pages', 'ed-pages'], ['Design', 'ed-look'], ['Layout', 'ed-layout'], ['Privacy', 'ed-privacy'], ['Share', 'ed-share']]) { await tab(name); await page.waitForTimeout(400); await shot(page, file); ok(await page.locator('.ed-draw').evaluate(e => e.scrollWidth <= e.clientWidth), `${name} fits its panel`); }
 await tab('Pages');
 const names = () => page.locator('.ed-rows .ed-name b').allInnerTexts(), was = await names();
 await page.getByRole('button', { name: `Move ${was[1]}` }).focus(); await page.keyboard.press('ArrowUp'); ok((await names())[0] === was[1], 'arrow keys move a section');

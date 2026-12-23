@@ -23,7 +23,8 @@ export function PortfolioList({ session }: { session: SignedIn }) {
   const [drafts, setDrafts] = useState<Map<string, PortfolioDraft>>(() => new Map());
   const [importing, setImporting] = useState(false);
   const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
-  useEffect(() => { void reload().then(() => syncAutomatic(uid)).then(changed => { if (changed) { setDrafts(new Map()); setRows(seenPortfolios(uid)); } }, () => undefined); }, [uid]);
+  // Read again after the sync: a case saved a moment ago may have joined a book since the first read.
+  useEffect(() => { void reload().then(() => syncAutomatic(uid)).then(changed => { if (changed) setDrafts(new Map()); return reload(); }, () => undefined); }, [uid]);
   useEffect(() => { if (location.search) navigate(location.pathname, true); }, []);   // ?new=1 opened the form; keep the address clean
   // Each book on the shelf shows its own design: drafts are decrypted here, on this computer.
   useEffect(() => {

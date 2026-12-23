@@ -38,7 +38,7 @@ export function Overview({ uid }: { uid: string }) {
   const load = () => {
     setFailed(false);
     const lists = [listPortfolios(uid).then(setBooks), listCases(uid).then(setCases)];
-    Promise.all(lists).then(() => syncAutomatic(uid), () => { setFailed(true); return false; }).then(changed => { if (changed) setBooks(seenPortfolios(uid)); }, () => undefined);
+    Promise.all(lists).then(() => syncAutomatic(uid), () => { setFailed(true); return false; }).then(() => listPortfolios(uid)).then(setBooks, () => undefined);   // read again: a case saved a moment ago may have joined a book since
     void loadProfile(uid).then(setProfile);
   };
   useEffect(() => { load(); }, [uid]);   // eslint-disable-line react-hooks/exhaustive-deps

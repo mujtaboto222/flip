@@ -65,7 +65,7 @@ await linkBox.waitFor({ timeout: 30000 }).catch(async e => { await shot(page, 'v
 const link = await linkBox.inputValue();
 (await import('node:fs')).writeFileSync(OUT + 'link.txt', link);
 // Background behind the book (colour, photo, blur), in the preview and in the shared book.
-await page.getByRole('tab', { name: 'Cover and colours' }).click();
+await page.getByRole('tab', { name: 'Design' }).click();
 await page.getByRole('button', { name: 'Background #1d3557' }).click();
 await page.locator('.field:has-text("Background behind the book") input[type=file]').setInputFiles(FIX + 'a1.jpg');
 await page.getByRole('button', { name: 'Change photo' }).waitFor({ timeout: 40000 });

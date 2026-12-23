@@ -39,7 +39,7 @@ const make = async title => {
 };
 for (const t of ['Smile Portfolio 2026', 'UserGuide_Medit_ScanforClinics_en_US_with_a_name_that_never_seems_to_end_2601_261120_215828-219-242 (1)', 'Internship', 'Implant cases', 'mmm']) await make(t);
 const mine = () => page.getByRole('link', { name: 'My Portfolios', exact: true }).click(), book = t => page.locator('.wall-book', { hasText: t });
-const design = async () => { await page.getByRole('tab', { name: 'Cover and colours' }).click(); }, saved = async () => { await page.waitForTimeout(1500); await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 }); };
+const design = async () => { await page.getByRole('tab', { name: 'Design' }).click(); }, saved = async () => { await page.waitForTimeout(1500); await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 }); };
 // The cover: an illustration, then the shared book shows the same one.
 await design(); await shot(page, 'wall-picker'); await page.getByRole('button', { name: 'Clear aligner' }).click(); await saved();
 check(await page.locator('.ed-stage .bc img[src="/covers/aligner.webp"]').count() === 1, 'the preview shows the chosen cover');
