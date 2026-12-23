@@ -4,10 +4,12 @@
 .zoom .z-img { max-width: 94vw; max-height: 90vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: default; user-select: none; -webkit-user-drag: none; }
 .zoom .close { position: absolute; top: 10px; right: 14px; background: transparent; border: 0; color: #fff; font-size: 30px; cursor: pointer; }
 
-/* Book zoom controls (book-zoom.ts) and a scrolling stage when the book is larger than the window. */
+/* Book zoom controls (book-zoom.ts) and moving around a book larger than the window. */
 .bz { display: inline-flex; align-items: center; gap: 2px; margin-left: 18px; padding-left: 14px; border-left: 1px solid rgba(0,0,0,.12); }
 .bz button { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 9px; font: inherit; font-size: 16px; color: inherit; cursor: pointer; }
 .bz .bz-pct { font-size: 12px; min-width: 52px; font-variant-numeric: tabular-nums; }
 .bz button:hover:not(:disabled) { border-color: rgba(0,0,0,.12); background: #fff; }
 .bz button:disabled { opacity: .35; cursor: default; }
-.zoomed { overflow: auto !important; place-items: safe center !important; }
+.zoomed { overflow: auto !important; place-items: safe center !important; scrollbar-width: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.zoomed::-webkit-scrollbar { display: none; }
+.zoomed.panning, .zoomed.panning * { cursor: grabbing !important; }

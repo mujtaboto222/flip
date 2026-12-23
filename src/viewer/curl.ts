@@ -293,6 +293,7 @@ export class Curl {
     const { holder } = this, opt = { signal: this.off.signal };
     let down: { id: number; x: number; y: number; u: number; side: 1 | -1; edge: boolean; base: Pt; f: number } | null = null;
     let dragging = false, moved = false, speed = 0, lastX = 0, lastT = 0;
+    const zoomed = () => !!holder.closest('.zoomed');   // a drag moves the zoomed book around instead (book-zoom.ts)
     const where = (e: PointerEvent) => {
       const r = holder.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
       const u = this.portrait ? x : x - this.W, side: 1 | -1 = u >= 0 ? 1 : -1;
@@ -314,7 +315,7 @@ export class Curl {
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!dragging) {
         if (Math.hypot(dx, dy) > 6) moved = true;
-        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 0.8) return;
+        if (zoomed() || Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 0.8) return;
         const d: 1 | -1 = dx < 0 ? 1 : -1;
         const { left, right } = this.spread();
         if (!this.can(d) || (!this.portrait && (d > 0 ? down.side < 0 || right === null : down.side > 0 || left === null))) return;
@@ -355,7 +356,7 @@ export class Curl {
     holder.addEventListener('dragstart', e => e.preventDefault(), opt);
     // A mouse near a lower outer corner lifts it.
     const hover = (e: PointerEvent) => {
-      if (this.o.reduced) return;
+      if (this.o.reduced || zoomed()) return;
       const { u, y, side } = where(e), near = u > this.W * 0.72 && u <= this.W && y > this.H * 0.78 && y <= this.H && !(this.portrait && side < 0);
       if (near) { if (!this.turn) { this.touch(); this.lift(side); } }
       else if (this.lifted && this.touched) this.fallBack();

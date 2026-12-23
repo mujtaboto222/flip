@@ -91,6 +91,16 @@ if (right) { await v.mouse.click(right.x + right.width - 10, right.y + right.hei
 console.log('7 edge click:', before, '->', await v.locator('.count').innerText());
 await v.keyboard.press('ArrowLeft'); await v.waitForTimeout(1300);
 console.log('   arrow key back:', await v.locator('.count').innerText());
+// Zoomed in, a drag moves the book around and does not turn the page or open a photo.
+for (let i = 0; i < 3; i++) await v.locator('.bz-in').click();
+const zs = () => v.locator('.stage.zoomed').evaluate(s => [s.scrollLeft, s.scrollTop]);
+const [zx, zy] = await zs(), page0 = await v.locator('.count').innerText();
+await v.mouse.move(700, 450); await v.mouse.down(); await v.mouse.move(560, 330, { steps: 6 }); await v.mouse.up();
+const [zx2, zy2] = await zs();
+if (Math.abs(zx2 - zx - 140) > 2 || Math.abs(zy2 - zy - 120) > 2 || page0 !== await v.locator('.count').innerText() || await v.locator('.zoom').isVisible()) throw new Error(`zoomed drag: ${[zx, zy, zx2, zy2]}`);
+await v.screenshot({ path: OUT + 'v2-zoomed.png' });
+await v.locator('.bz-pct').click();
+console.log('   zoomed drag moved the book by', zx2 - zx, zy2 - zy);
 console.log('   viewer errors:', errs.filter(e => !/favicon/.test(e)));
 await vctx.close();
 
