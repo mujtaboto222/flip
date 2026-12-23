@@ -283,8 +283,8 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         {tab === 'content' && (draft.sheets
           ? <div className="stack"><p className="notice">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then Publish to share it.</p></div>
           : <ContentPanel draft={draft} change={change} />)}
-        {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
-        {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} eyes={eyes} />}
+        {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} eyes={eyes} />}
+        {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={() => buildManifest(draft, profile, bookCases, pages)}
@@ -549,7 +549,7 @@ function ContentPanel({ draft, change }: { draft: PortfolioDraft; change: Change
   );
 }
 
-function CasesPanel({ uid, draft, library, change }: { uid: string; draft: PortfolioDraft; library: Library; change: Change }) {
+function CasesPanel({ uid, draft, library, change, eyes }: { uid: string; draft: PortfolioDraft; library: Library; change: Change; eyes: EyeState }) {
   const [picking, setPicking] = useState(false), [open, setOpen] = useState<string | null>(null);
   const included = new Set(draft.cases.map(c => c.caseId));
   const available = [...library.entries()].filter(([id]) => !included.has(id));
@@ -558,6 +558,11 @@ function CasesPanel({ uid, draft, library, change }: { uid: string; draft: Portf
   const casesOn = draft.sections.some(s => s.kind === 'cases' && s.enabled);
   return (
     <div className="stack">
+      <div className="field"><label className="check"><input type="checkbox" checked={!!draft.design.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked },
+          // Ticking it again takes another look at photos where nothing was found (a corrected view or turn).
+          eyeCopies: Object.fromEntries(Object.entries(x.eyeCopies ?? {}).filter(([, v]) => v)) }))} /><span>Blur eyes in extra-oral photos</span></label>
+        {draft.design.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small faint">Automatic detection can miss or misplace a cover, above all on profile views. Check every face in Preview flipbook before publishing.</p></>}
+      </div>
       {!casesOn && <p className="notice small">The Cases section is switched off in Content, so these cases are not shown.</p>}
       {draft.cases.length === 0 && <p className="small muted">No cases yet. Add cases from your library; changes you make here apply to this portfolio only.</p>}
       <ul className="section-list">
@@ -667,7 +672,7 @@ function EyeStatus({ uid, eyes }: { uid: string; eyes: EyeState }) {
   </div>);
 }
 
-function DesignPanel({ uid, draft, change, specialty, eyes }: { uid: string; draft: PortfolioDraft; change: Change; specialty: string; eyes: EyeState }) {
+function DesignPanel({ uid, draft, change, specialty }: { uid: string; draft: PortfolioDraft; change: Change; specialty: string }) {
   const d = draft.design;
   const current = templateById(d.template);
   const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
@@ -727,11 +732,6 @@ function DesignPanel({ uid, draft, change, specialty, eyes }: { uid: string; dra
         <span className="small faint">Each case can choose its own in the Cases tab.</span>
       </fieldset>
       <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
-      <div className="field"><label className="check"><input type="checkbox" checked={!!d.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked },
-          // Ticking it again takes another look at photos where nothing was found (a corrected view or turn).
-          eyeCopies: Object.fromEntries(Object.entries(x.eyeCopies ?? {}).filter(([, v]) => v)) }))} /><span>Blur eyes in extra-oral photos</span></label>
-        {d.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small faint">Automatic detection can miss or misplace a cover, above all on profile views. Check every face in Preview flipbook before publishing.</p></>}
-      </div>
       <BackdropField uid={uid} bg={d.bg} change={change} />
     </div>
   );
