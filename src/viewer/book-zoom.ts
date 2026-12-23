@@ -7,13 +7,14 @@ export function bookZoom(nav: HTMLElement, stage: HTMLElement, apply: (z: number
   let i = STEPS.indexOf(1);
   const box = document.createElement('span');
   box.className = 'bz';
-  box.innerHTML = `<button type="button" class="bz-out" aria-label="Zoom out">−</button><button type="button" class="bz-pct" aria-label="Reset zoom" title="Reset zoom">100%</button><button type="button" class="bz-in" aria-label="Zoom in">+</button>`;
+  box.innerHTML = `<button type="button" class="bz-out" aria-label="Zoom out">−</button><button type="button" class="bz-pct" aria-label="100%, reset zoom" title="Reset zoom">100%</button><button type="button" class="bz-in" aria-label="Zoom in">+</button>`;
   nav.append(box);
   const pct = box.querySelector<HTMLButtonElement>('.bz-pct')!, out = box.querySelector<HTMLButtonElement>('.bz-out')!, inn = box.querySelector<HTMLButtonElement>('.bz-in')!;
   const set = (k: number) => {
     i = Math.max(0, Math.min(STEPS.length - 1, k));
     const z = STEPS[i]!;
     pct.textContent = `${Math.round(z * 100)}%`;
+    pct.setAttribute('aria-label', `${pct.textContent}, reset zoom`);
     out.disabled = i === 0; inn.disabled = i === STEPS.length - 1;
     stage.classList.toggle('zoomed', z > 1);
     apply(z);

@@ -68,7 +68,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {creating && (
       <div className="card stack" style={{ marginBottom: 28 }}>
-        <h3>New portfolio</h3>
+        <h2 className="h3">New portfolio</h2>
         <div className="type-grid" role="radiogroup" aria-label="Portfolio type">
           {PORTFOLIO_TYPES.map(t => (
             <button key={t.id} role="radio" aria-checked={type === t.id} className={`type-card${type === t.id ? ' on' : ''}`} onClick={() => setType(t.id)}>
@@ -81,7 +81,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
       </div>
     )}
     {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 && !creating ? (
-      <div className="empty"><h3>No portfolios yet</h3><p className="small" style={{ marginTop: 8 }}>Choose Clinical, Professional or Flexible. Your profile and cases fill it in; you choose what to show.</p></div>
+      <div className="empty"><h2 className="h3">No portfolios yet</h2><p className="small" style={{ marginTop: 8 }}>Choose Clinical, Professional or Flexible. Your profile and cases fill it in; you choose what to show.</p></div>
     ) : (
       <div className="shelf">
         {rows.map((r, i) => {
@@ -92,7 +92,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
                 <ShelfBook uid={uid} title={r.title || 'Untitled'} draft={d} tilt={i % 3} />
               </a>
               <div className="shelf-label">
-                <h3>{r.title || 'Untitled portfolio'}</h3>
+                <h2 className="h3">{r.title || 'Untitled portfolio'}</h2>
                 <p className="small muted">{[d?.sheets ? `From a PDF · ${d.sheets.length} pages` : `${PORTFOLIO_TYPES.find(t => t.id === r.type)?.name} · ${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
                 {confirmDelete === r.id
                   ? <div className="row small confirm-delete"><span className="muted">Delete this portfolio?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
@@ -143,7 +143,7 @@ function PdfImport({ uid, onCancel }: { uid: string; onCancel: () => void }) {
   };
   return (
     <div className="card stack" style={{ marginBottom: 28 }}>
-      <h3>Make a flipbook from a PDF</h3>
+      <h2 className="h3">Make a flipbook from a PDF</h2>
       <p className="small muted">Each page is turned into an image on this computer, encrypted, then uploaded, like your photos. The PDF itself is not uploaded. Up to 120 pages.</p>
       <label className="field" style={{ maxWidth: 420 }}><span>PDF file</span><input type="file" accept="application/pdf,.pdf" disabled={!!progress} onChange={e => { const f = e.target.files?.[0] ?? null; setFile(f); if (f && !title) setTitle(f.name.replace(/\.pdf$/i, '')); }} /></label>
       <label className="field" style={{ maxWidth: 420 }}><span>Title</span><input className="input" maxLength={L.title} value={title} disabled={!!progress} onChange={e => setTitle(e.target.value)} /></label>
@@ -245,7 +245,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     </header>
     {missing > 0 && <p className="notice" style={{ marginBottom: 16 }}>{missing} case{missing === 1 ? ' was' : 's were'} deleted from your library and no longer appear here.</p>}
     <div className="pf-builder">
-      <aside className="pf-panel">
+      <aside className="pf-panel" aria-label="Portfolio settings">
         <div className="tabs" role="tablist">
           {(draft.sheets ? ['content', 'design', 'publish'] as const : ['content', 'cases', 'design', 'publish'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'content' ? 'Content' : t === 'cases' ? `Cases (${draft.cases.length})` : t === 'design' ? 'Design' : 'Publish'}</button>)}
         </div>

@@ -44,7 +44,7 @@ function PortfolioStats({ row, days }: { row: PortfolioRow; days: Range }) {
   return (
     <div className="card stack an-card">
       <div className="row">
-        <h3><a href={`/app/portfolios/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${row.id}`); }}>{row.title || 'Untitled portfolio'}</a></h3>
+        <h2 className="h3"><a href={`/app/portfolios/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${row.id}`); }}>{row.title || 'Untitled portfolio'}</a></h2>
         <div className="spacer" />
         <span className="small faint">{row.sharingMode ? `${row.sharingMode[0]!.toUpperCase()}${row.sharingMode.slice(1)} link` : ''}</span>
       </div>
@@ -80,7 +80,7 @@ export function Analytics({ uid }: { uid: string }) {
       </div>
     </header>
     {!rows ? <p className="muted">Loading…</p> : published.length === 0 ? (
-      <div className="empty"><h3>Nothing published yet</h3><p className="small" style={{ marginTop: 8 }}>Publish a portfolio and share its link; opens show here the same day.</p></div>
+      <div className="empty"><h2 className="h3">Nothing published yet</h2><p className="small" style={{ marginTop: 8 }}>Publish a portfolio and share its link; opens show here the same day.</p></div>
     ) : <div className="stack">{published.map(r => <PortfolioStats key={r.id} row={r} days={days} />)}</div>}
     <p className="small faint" style={{ marginTop: 16 }}>Days are counted in UTC. Time and pages are reported when a reader leaves the book, so the latest visits can take a moment to appear.</p>
   </>);

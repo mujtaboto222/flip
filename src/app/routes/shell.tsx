@@ -44,7 +44,7 @@ export function Shell({ session }: { session: SignedIn }) {
   const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
     <div className="shell">
-      <aside className="side">
+      <aside className="side" aria-label="Main menu">
         <div className="brand">{BRAND.name}</div>
         <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}{isAdmin && <Link to="/app/admin">Admin</Link>}</nav>
         <div className="spacer" />
@@ -81,7 +81,7 @@ function LegalUpdate({ uid }: { uid: string }) {
   return (
     <div className="pe" role="dialog" aria-modal="true" aria-label="Updated terms">
       <div className="card stack" style={{ maxWidth: 460, margin: 'auto' }}>
-        <h3>Please review our terms</h3>
+        <h2 className="h3">Please review our terms</h2>
         <p className="small muted">Our Terms of Service and Privacy Policy were updated on {LEGAL.terms.updated}. Please read and accept them to keep using {BRAND.name}.</p>
         <LegalCheck checked={agree} onChange={setAgree} />
         {err && <p className="small error-text">Could not save. Check your connection and try again.</p>}
@@ -147,7 +147,7 @@ function Overview({ session }: { session: SignedIn }) {
     </div>
     {addError && <p className="notice error" role="alert" style={{ marginTop: 16 }}>{addError}</p>}
     {stats && stats.cases === 0 && <div className="empty" style={{ marginTop: 32 }}>
-      <h3>Start with your first case</h3>
+      <h2 className="h3">Start with your first case</h2>
       <p className="small" style={{ marginTop: 8 }}>Add a case, then drop or paste its photographs. They are encrypted on this computer and sorted by view.</p>
     </div>}
   </>);
@@ -161,17 +161,17 @@ function Settings({ session }: { session: SignedIn }) {
     <header className="page-head"><h1>Settings</h1></header>
     <section className="stack" style={{ maxWidth: 520 }}>
       <div className="card stack">
-        <h3>Account</h3>
+        <h2 className="h3">Account</h2>
         <p className="small muted">Signed in as {session.user.email}</p>
         <div><button className="btn" onClick={() => signOutNow()}>Sign out</button></div>
       </div>
       <div className="card stack">
-        <h3>Encryption</h3>
+        <h2 className="h3">Encryption</h2>
         <p className="small muted">Your cases are unlocked on this computer. Lock them when you step away; you will need your passphrase or recovery key to unlock again.</p>
         <div><button className="btn" onClick={() => void lockVault(session.user.uid, true)}>Lock and forget this computer</button></div>
       </div>
       <div className="card stack">
-        <h3>Delete account</h3>
+        <h2 className="h3">Delete account</h2>
         <p className="small muted">Permanently deletes your account: every case, photo, portfolio and shared link, your profile and your keys. Shared links stop working at once. This cannot be undone.</p>
         {!confirming ? <div><button className="btn danger" onClick={() => setConfirming(true)}>Delete my account…</button></div> : (
           <div className="stack">

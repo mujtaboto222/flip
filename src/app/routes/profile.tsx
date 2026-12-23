@@ -15,7 +15,7 @@ function EntryList({ title, items, onChange }: { title: string; items: ProfileEn
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= items.length) return; const c = items.slice(); [c[i], c[j]] = [c[j]!, c[i]!]; onChange(c); };
   return (
     <section className="card stack">
-      <div className="row"><h3>{title}</h3><div className="spacer" />
+      <div className="row"><h2 className="h3">{title}</h2><div className="spacer" />
         <button className="btn" type="button" disabled={items.length >= LIMITS.entries}
           onClick={() => onChange([...items, { id: newId(), title: '', org: '', start: '', end: '', detail: '' }])}>Add</button></div>
       {items.length === 0 && <p className="small faint">Nothing added yet.</p>}
@@ -69,7 +69,7 @@ export function ProfileEditor({ uid }: { uid: string }) {
     <p className="small muted" style={{ marginBottom: 24 }}>Changes appear in portfolio drafts. Published portfolios stay as they are until you publish again.</p>
     <div className="stack" style={{ maxWidth: 820, ['--gap' as string]: '20px' }}>
       <section className="card stack">
-        <h3>About you</h3>
+        <h2 className="h3">About you</h2>
         <div className="row"><div style={{ flex: 1 }}><Text label="Full name" value={p.fullName} onChange={v => set('fullName', v)} /></div>
           <div style={{ flex: 1 }}><Text label="Professional title" value={p.title} onChange={v => set('title', v)} /></div></div>
         <label className="field"><span>Specialty</span>
@@ -82,7 +82,7 @@ export function ProfileEditor({ uid }: { uid: string }) {
       </section>
       {LIST_SECTIONS.map(([key, title]) => <EntryList key={key} title={title} items={p[key as ListKey]} onChange={v => set(key as ListKey, v)} />)}
       <section className="card stack">
-        <h3>Contact</h3>
+        <h2 className="h3">Contact</h2>
         <p className="small muted">Choose which of these appear in each portfolio when you build it.</p>
         <div className="row"><div style={{ flex: 1 }}><Text label="Email" type="email" value={p.email} max={200} onChange={v => set('email', v)} /></div>
           <div style={{ flex: 1 }}><Text label="Phone" value={p.phone} max={40} onChange={v => set('phone', v)} hint="Include the country code, e.g. +966…" /></div></div>

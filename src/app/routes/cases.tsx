@@ -83,7 +83,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
     </header>
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {items === null ? <p className="muted">Decrypting your cases…</p> : items.length === 0 ? (
-      <div className="empty"><h3>No cases yet</h3><p className="small" style={{ marginTop: 8 }}>Create a case, then drop or paste its photographs. They are encrypted before upload.</p></div>
+      <div className="empty"><h2 className="h3">No cases yet</h2><p className="small" style={{ marginTop: 8 }}>Create a case, then drop or paste its photographs. They are encrypted before upload.</p></div>
     ) : (<>
       <div className="row" style={{ marginBottom: 20 }}>
         <input className="input" style={{ maxWidth: 320 }} placeholder="Search title, tag or specialty" value={q} onChange={e => setQ(e.target.value)} aria-label="Search cases" />
@@ -103,7 +103,7 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
             <article key={row.id} className="case-card">
               <a href={`/app/cases/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${row.id}`); }}>
                 <div className="cover">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" edit={first.edit} /> : <span className="faint small">No photos</span>}</div>
-                <h3>{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h3>
+                <h2 className="h3">{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h2>
                 <p className="small muted">{[row.specialty, `${photos} photo${photos === 1 ? '' : 's'}`, row.updatedAt?.toLocaleDateString()].filter(Boolean).join(' · ')}</p>
                 {content && content.tags.length > 0 && <p className="tags">{content.tags.map(t => <span key={t}>{t}</span>)}</p>}
               </a>
@@ -291,7 +291,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
     <header className="page-head">
       <div style={{ flex: 1 }}>
         <p className="eyebrow"><BackLink /></p>
-        <input className="title-input" placeholder="Untitled case" maxLength={L.title} value={c.title} onChange={e => edit(x => ({ ...x, title: e.target.value }))} aria-label="Case title" />
+        <h1 className="title-h1"><input className="title-input" placeholder="Untitled case" maxLength={L.title} value={c.title} onChange={e => edit(x => ({ ...x, title: e.target.value }))} aria-label="Case title" /></h1>
       </div>
       <span className="small muted" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' && !dirty ? 'Saved' : dirty ? 'Unsaved changes' : ''}</span>
       <button className="btn primary" disabled={!dirty || state === 'saving' || busyUploading} onClick={() => save(false)} title={busyUploading ? 'Wait for uploads to finish' : undefined}>Save case</button>
@@ -299,7 +299,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
 
     {state === 'consent' && (
       <div className="card stack consent" role="dialog" aria-label="Patient consent">
-        <h3>Confirm patient consent</h3>
+        <h2 className="h3">Confirm patient consent</h2>
         <p className="small muted">{addedSinceSave.length} new photo{addedSinceSave.length === 1 ? '' : 's'} in this case. Your confirmation is recorded with this version of the case.</p>
         <label className="check"><input type="checkbox" checked={consentTicked} onChange={e => setConsentTicked(e.target.checked)} /><span>{CONSENT_DECLARATION.text}</span></label>
         <div className="row"><button className="btn primary" disabled={!consentTicked} onClick={() => save(true)}>Confirm and save</button><button className="btn ghost" onClick={() => setState('idle')}>Cancel</button></div>
@@ -340,7 +340,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
         {c.stages.length < L.stages && <div><button className="btn" onClick={() => edit(x => ({ ...x, stages: [...x.stages, { id: newStageId(), name: x.stages.length === 1 ? 'After' : 'Progress', photos: [] }] }))}>Add stage</button></div>}
       </section>
 
-      <aside className="stack details">
+      <aside className="stack details" aria-label="Case details">
         <label className="field"><span>Specialty</span>
           <select className="input" value={specialty} onChange={e => { setSpecialty(e.target.value); setDirty(true); setState('idle'); }}>
             <option value="">Choose…</option>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}
@@ -408,7 +408,7 @@ function StageCard(p: StageProps) {
               const at = GROUPS.findIndex(g => g[0] === ph.group), next = GROUPS[(at + 1) % GROUPS.length]!;
               return (
                 <button className={`group-toggle ${ph.sortedBy} ${ph.group}`} onClick={() => p.onGroup(i, next[0])}
-                  aria-label={`Photo type: ${at >= 0 ? GROUPS[at]![1] : 'not set'}. Change to ${next[1]}`}
+                  aria-label={`${at >= 0 ? GROUPS[at]![1] : 'Choose type'}: photo type. Change to ${next[1]}`}
                   title={(ph.sortedBy === 'model' ? 'Sorted automatically. ' : ph.sortedBy === 'manual' ? 'Set by you. ' : 'Not sorted yet. ') + `Click for ${next[1]}`}>
                   <span>{at >= 0 ? GROUPS[at]![1] : 'Choose type'}</span><span className="cycle" aria-hidden="true">⇄</span>
                 </button>

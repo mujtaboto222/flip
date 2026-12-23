@@ -35,7 +35,8 @@ function landing() {
       <div class="s-hero-book" aria-label="Demo book"><div id="hero-book"></div></div>
     </section>
 
-    <section class="s-grid">
+    <section class="s-grid" aria-labelledby="features-h">
+      <h2 id="features-h" class="sr-only">What it does</h2>
       <div><h3>Before and After, side by side</h3><p>Each case opens as its own spread: Before on the left, After on the right, matched by view. Move any photo if you prefer another arrangement.</p></div>
       <div><h3>Sorted for you, on your computer</h3><p>Photos are sorted into extra-oral, intra-oral and radiographs by a model that runs in your browser. Nothing is sent to an outside AI service.</p></div>
       <div><h3>A magazine, not a gallery</h3><p>Case text flows into the free space around the photographs. Choose a text-first or image-first layout per portfolio, or per case.</p></div>

@@ -109,7 +109,7 @@ export function Templates({ uid }: { uid: string }) {
     {note && <p className={`notice ${note.ok ? 'ok' : 'error'}`} role="status" style={{ marginBottom: 16 }}>{note.text}</p>}
     {show.map(s => (
       <section key={s} className="tpl-section">
-        {show.length > 1 && <h2>{s}</h2>}
+        {show.length > 1 ? <h2>{s}</h2> : <h2 className="sr-only">{s}</h2>}
         <div className="tpl-grid">
           {TEMPLATES.filter(t => t.specialty === s).map(t => (
             <article key={t.id} className="card tpl-card">
