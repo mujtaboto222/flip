@@ -33,12 +33,13 @@ const TEXT_NAMES: Record<TextField, string> = { title: 'Title', summary: 'Case o
 export function PortfolioList({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
   const [rows, setRows] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
-  const [creating, setCreating] = useState(false), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
+  const [creating, setCreating] = useState(() => new URLSearchParams(location.search).has('new')), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Map<string, PortfolioDraft>>(() => new Map());
   const [importing, setImporting] = useState(false);
   const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
   useEffect(() => { void reload(); }, [uid]);
+  useEffect(() => { if (location.search) navigate(location.pathname, true); }, []);   // ?new=1 opened the form; keep the address clean
   // Each book on the shelf shows its own design: drafts are decrypted here, on this computer.
   useEffect(() => {
     let live = true;
@@ -163,7 +164,7 @@ const toLibrary = (cases: CaseItem[] | null): Library | null =>
   cases && new Map(cases.filter(c => c.content).map(c => [c.row.id, { row: c.row, content: c.content! }]));
 // The profile as last read in this session (shown at once; refreshed in the background).
 let profileMemo: { uid: string; p: Profile } | null = null;
-const loadProfile = (uid: string) => getDoc(doc(db, 'profiles', uid)).then(s => cleanProfile(s.data() ?? {})).catch(() => emptyProfile())
+export const loadProfile = (uid: string) => getDoc(doc(db, 'profiles', uid)).then(s => cleanProfile(s.data() ?? {})).catch(() => emptyProfile())
   .then(p => { profileMemo = { uid, p }; return p; });
 onLock.add(() => { profileMemo = null; });
 
@@ -174,7 +175,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   const [draft, setDraft] = useState<PortfolioDraft | null>(() => seenPortfolio(portfolioId)?.draft ?? null);
   const [library, setLibrary] = useState<Library | null>(() => toLibrary(seenCases(uid)));
   const [profile, setProfile] = useState<Profile>(() => profileMemo?.uid === uid ? profileMemo.p : emptyProfile());
-  const [tab, setTab] = useState<'content' | 'cases' | 'design' | 'publish'>('content');
+  const [tab, setTab] = useState<'content' | 'cases' | 'design' | 'publish'>(() => { const t = new URLSearchParams(location.search).get('tab'); return t === 'cases' || t === 'publish' ? t : 'content'; });
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editingPhoto, setEditingPhoto] = useState<{ caseId: string; master: string } | null>(null);
@@ -219,8 +220,8 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   useEffect(() => {
     if (!ready) return;
     const add = new URLSearchParams(location.search).get('add');
+    if (location.search) navigate(location.pathname, true);
     if (!add) return;
-    navigate(location.pathname, true);
     if (!/^[A-Za-z0-9]{20}$/.test(add)) return;
     change(d => d.sheets || d.cases.some(c => c.caseId === add) ? d : { ...d, cases: [...d.cases, { caseId: add, override: {} }] });
     setTab('cases');

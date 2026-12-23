@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { collection, doc, getCountFromServer, getDoc, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../shared/firebase';
 import { BRAND, LEGAL } from '../../shared/config';
@@ -12,8 +12,8 @@ import { authMessage } from '../lib/validate';
 import { ProfileEditor } from './profile';
 import { CaseBuilder, CaseLibrary } from './cases';
 import { PortfolioBuilder, PortfolioList } from './portfolios';
-import { createCase } from '../lib/cases';
-import { Analytics, totalOpens } from './analytics';
+import { Analytics } from './analytics';
+import { Overview, PlanMeter } from './overview';
 import { Templates } from './templates';
 import { Admin } from './admin';
 
@@ -48,10 +48,10 @@ export function Shell({ session }: { session: SignedIn }) {
         <div className="brand">{BRAND.name}</div>
         <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}{isAdmin && <Link to="/app/admin">Admin</Link>}</nav>
         <div className="spacer" />
-        <div className="small faint" style={{ padding: '0 10px' }}>{session.user.email}</div>
+        <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
       </aside>
       <main className="main">
-        {page === 'Overview' ? <Overview session={session} />
+        {page === 'Overview' ? <Overview uid={session.user.uid} />
           : page === 'Settings' ? <Settings session={session} />
           : page === 'Professional Profile' ? <ProfileEditor uid={session.user.uid} />
           : caseId ? <CaseBuilder key={caseId} session={session} caseId={caseId} />
@@ -102,54 +102,6 @@ function NotBuilt({ title }: { title: string }) {
   return (<>
     <header className="page-head"><h1>{title}</h1></header>
     <div className="empty"><p>{PHASE[title] ?? 'Not built yet.'}</p><p className="small faint" style={{ marginTop: 6 }}>This section is not available in this build.</p></div>
-  </>);
-}
-
-function Overview({ session }: { session: SignedIn }) {
-  const uid = session.user.uid;
-  const [stats, setStats] = useState<{ portfolios: number; cases: number; plan: string; storage: number } | null>(null);
-  const [opens, setOpens] = useState<number | null>(null);
-  useEffect(() => { let live = true; totalOpens(uid).then(n => live && setOpens(n), () => undefined); return () => { live = false; }; }, [uid]);
-  const [name, setName] = useState('');
-  const [adding, setAdding] = useState(false), [addError, setAddError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      const [p, c, sub, usage, prof] = await Promise.all([
-        getCountFromServer(query(collection(db, 'portfolios'), where('ownerId', '==', uid))).then(r => r.data().count).catch(() => 0),
-        getCountFromServer(query(collection(db, 'cases'), where('ownerId', '==', uid))).then(r => r.data().count).catch(() => 0),
-        getDoc(doc(db, 'subscriptions', uid)).then(d => (d.data()?.planId as string) ?? 'free').catch(() => 'free'),
-        getDoc(doc(db, 'usage', uid)).then(d => (d.data()?.storageBytes as number) ?? 0).catch(() => 0),
-        getDoc(doc(db, 'profiles', uid)).then(d => (d.data()?.fullName as string) ?? '').catch(() => ''),
-      ]);
-      if (live) { setStats({ portfolios: p, cases: c, plan: sub, storage: usage }); setName(prof); }
-    })();
-    return () => { live = false; };
-  }, [uid]);
-  const plan = stats ? stats.plan[0]!.toUpperCase() + stats.plan.slice(1) : '…';
-  return (<>
-    <header className="page-head">
-      <div><p className="eyebrow">Overview</p><h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1></div>
-      <div className="spacer" />
-      <button className="btn" disabled={adding} onClick={async () => {
-        setAdding(true); setAddError(null);
-        try { const { caseId } = await createCase(); navigate(`/app/cases/${caseId}`); }
-        catch (e) { setAddError(fnMessage(e, 'Could not create a case.')); setAdding(false); }
-      }}>{adding ? 'Creating…' : 'Add case'}</button>
-      <button className="btn primary" onClick={() => navigate('/app/portfolios')}>Create portfolio</button>
-    </header>
-    <div className="grid-4 grid-5">
-      <div className="card stat"><p className="eyebrow">Portfolios</p><p className="n">{stats?.portfolios ?? '–'}</p></div>
-      <div className="card stat"><p className="eyebrow">Clinical cases</p><p className="n">{stats?.cases ?? '–'}</p></div>
-      <div className="card stat"><p className="eyebrow">Storage used</p><p className="n">{stats ? (stats.storage / 1048576).toFixed(1) : '–'}<span className="small muted"> MB</span></p></div>
-      <div className="card stat"><p className="eyebrow">Opens, 30 days</p><p className="n">{opens ?? '–'}</p></div>
-      <div className="card stat"><p className="eyebrow">Plan</p><p className="n">{plan}</p></div>
-    </div>
-    {addError && <p className="notice error" role="alert" style={{ marginTop: 16 }}>{addError}</p>}
-    {stats && stats.cases === 0 && <div className="empty" style={{ marginTop: 32 }}>
-      <h2 className="h3">Start with your first case</h2>
-      <p className="small" style={{ marginTop: 8 }}>Add a case, then drop or paste its photographs. They are encrypted on this computer and sorted by view.</p>
-    </div>}
   </>);
 }
 

@@ -15,12 +15,8 @@ async function loadDays(pid: string, days: number): Promise<DayStats[]> {
   return snap.docs.map(d => ({ ...(d.data() as DayStats), day: d.id }));
 }
 
-/** Opens across all portfolios in the last `days` days (Overview card). */
-export async function totalOpens(uid: string, days = 30): Promise<number> {
-  const rows = seenPortfolios(uid) ?? await listPortfolios(uid);
-  const all = await Promise.all(rows.filter(r => r.activeVersion).map(r => loadDays(r.id, days).catch(() => [])));
-  return all.reduce((a, d) => a + summarize(d, days).opens, 0);
-}
+/** Opens of one portfolio in the last `days` days (Overview page). */
+export const opensOf = async (pid: string, days = 30) => summarize(await loadDays(pid, days), days).opens;
 
 function Bars({ daily }: { daily: Summary['daily'] }) {
   const max = Math.max(1, ...daily.map(d => d.opens)), w = 100 / daily.length;
