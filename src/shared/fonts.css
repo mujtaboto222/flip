@@ -23,8 +23,8 @@ html { -webkit-font-smoothing: antialiased; }
 
 /* Brand colours for the app and the public site (a portfolio's own accent is chosen per book). */
 :root {
-  --brand: #257de0;        /* Blue (owner, 2026-12-20, from their screenshot): buttons, highlights, accents */
-  --brand-hover: #1b67c2;
+  --brand: #1d6cc8;        /* Blue (owner, 2026-12-20, from their screenshot #257DE0; a shade darker since 2026-12-23, owner chose, so white button text passes 4.5:1): buttons, highlights, accents */
+  --brand-hover: #1758a8;
   --brand-tint: #eaf2fd;   /* selected nav item, drop targets */
   --brand-text: #1d6cc8;   /* coloured text and links: a shade darker than the brand blue so small text passes 4.5:1 on white and on the tint (the brand blue itself stays on buttons and fills) */
   --brand-text-tint: #eaf2fd;
