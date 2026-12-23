@@ -213,6 +213,17 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     timer.current = window.setTimeout(flush, 1200);
     return next;
   });
+  // Arriving from the Case Library's "Add to portfolio": add that case once, then show the Cases tab.
+  const ready = !!draft && !!base;
+  useEffect(() => {
+    if (!ready) return;
+    const add = new URLSearchParams(location.search).get('add');
+    if (!add) return;
+    navigate(location.pathname, true);
+    if (!/^[A-Za-z0-9]{20}$/.test(add)) return;
+    change(d => d.sheets || d.cases.some(c => c.caseId === add) ? d : { ...d, cases: [...d.cases, { caseId: add, override: {} }] });
+    setTab('cases');
+  }, [ready]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => { if (pending.current || saveState === 'saving') e.preventDefault(); };
     addEventListener('beforeunload', h);

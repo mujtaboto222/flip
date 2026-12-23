@@ -3,7 +3,8 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/fi
 import { db } from '../../shared/firebase';
 import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
-import { LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer';
+import { GROUP_NAMES, LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer';
+import { listPortfolios, seenPortfolios, type PortfolioRow } from '../lib/portfolios';
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
@@ -75,50 +76,173 @@ export function CaseLibrary({ session }: { session: SignedIn }) {
     catch (e) { setError(fnMessage(e, 'Could not delete this case.')); setConfirmDelete(null); }
   };
 
+  // Which portfolios use each case, for the "Used in" column and the delete guard.
+  const [books, setBooks] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
+  useEffect(() => { listPortfolios(uid).then(setBooks, () => undefined); }, [uid]);
+  const usedIn = useMemo(() => {
+    const m = new Map<string, PortfolioRow[]>();
+    for (const b of books ?? []) for (const id of b.caseIds) m.set(id, [...(m.get(id) ?? []), b]);
+    return m;
+  }, [books]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const current = shown.find(i => i.row.id === selected) ?? shown[0] ?? null;
+  const open = (id: string) => navigate(`/app/cases/${id}`);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const at = shown.findIndex(i => i.row.id === current?.row.id), next = shown[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) { setSelected(next.row.id); document.getElementById(`cl-${next.row.id}`)?.focus(); }
+  };
+
   return (<>
-    <header className="page-head">
+    <header className="page-head cl-head">
       <div><p className="eyebrow">Encrypted on this device</p><h1>Case Library</h1></div>
       <div className="spacer" />
+      {items && items.length > 0 && <>
+        <input className="input cl-search" type="search" placeholder="Search title, tag or specialty" value={q} onChange={e => setQ(e.target.value)} aria-label="Search cases" />
+        <select className="input cl-filter" value={spec} onChange={e => setSpec(e.target.value)} aria-label="Specialty">
+          <option value="">All specialties</option>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}
+        </select>
+        <select className="input cl-filter" value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort">
+          <option value="new">Recently updated</option><option value="old">Oldest first</option><option value="title">Title A–Z</option>
+        </select>
+      </>}
       <button className="btn primary" onClick={add} disabled={busy}>{busy ? 'Creating…' : 'New case'}</button>
     </header>
     {error && <p className="notice error" role="alert" style={{ marginBottom: 16 }}>{error}</p>}
     {items === null ? <p className="muted">Decrypting your cases…</p> : items.length === 0 ? (
       <div className="empty"><h2 className="h3">No cases yet</h2><p className="small" style={{ marginTop: 8 }}>Create a case, then drop or paste its photographs. They are encrypted before upload.</p></div>
-    ) : (<>
-      <div className="row" style={{ marginBottom: 20 }}>
-        <input className="input" style={{ maxWidth: 320 }} placeholder="Search title, tag or specialty" value={q} onChange={e => setQ(e.target.value)} aria-label="Search cases" />
-        <select className="input" style={{ maxWidth: 240 }} value={spec} onChange={e => setSpec(e.target.value)} aria-label="Specialty">
-          <option value="">All specialties</option>{SPECIALTIES.map(s => <option key={s}>{s}</option>)}
-        </select>
-        <select className="input" style={{ maxWidth: 200 }} value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort">
-          <option value="new">Recently updated</option><option value="old">Oldest first</option><option value="title">Title A–Z</option>
-        </select>
-        <span className="small faint">{shown.length} of {items.length}</span>
+    ) : (
+      <div className="workbench">
+        <section className="cl-list" aria-label="Cases">
+          <div className="cl-cols" aria-hidden="true"><span>Before · After</span><span>Case</span><span>Photos</span><span>Used in</span><span>Ready to publish</span></div>
+          {shown.length === 0 && <p className="small muted" style={{ padding: '16px 24px' }}>No case matches. <button className="linkish" onClick={() => { setQ(''); setSpec(''); }}>Clear the search</button></p>}
+          <div role="listbox" aria-label="Cases" onKeyDown={onKey}>
+            {shown.map(item => {
+              const { row, content } = item;
+              const r = readiness(item), sel = current?.row.id === row.id, uses = usedIn.get(row.id) ?? [];
+              const photos = content?.stages.reduce((n, st) => n + st.photos.length, 0) ?? 0;
+              const before = content?.stages[0]?.photos[0], after = content && content.stages.length > 1 ? content.stages[content.stages.length - 1]!.photos[0] : undefined;
+              return (
+                <div key={row.id} id={`cl-${row.id}`} role="option" aria-selected={sel} tabIndex={sel ? 0 : -1}
+                  className={`cl-row${sel ? ' on' : ''}`} onClick={() => setSelected(row.id)} onDoubleClick={() => open(row.id)}
+                  onKeyDown={e => { if (e.key === 'Enter') open(row.id); }}>
+                  <div className="cl-pair">
+                    {before ? <Thumb uid={uid} assetId={before.assetId} alt="" edit={before.edit} /> : <span className="cl-none" />}
+                    {after ? <Thumb uid={uid} assetId={after.assetId} alt="" edit={after.edit} /> : <span className="cl-none" title="No After photos yet" />}
+                  </div>
+                  <div className="cl-title">
+                    <h2 className="h3">{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h2>
+                    <p className="small muted">{[row.specialty, row.updatedAt && `updated ${row.updatedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <span className="small">{photos}</span>
+                  <span className="small">{uses.length ? `${uses.length} book${uses.length === 1 ? '' : 's'}` : '–'}</span>
+                  <div className="cl-ready" aria-label={`${r.pct}% ready to publish`}>
+                    <div className="cl-bar"><div className={r.pct >= 80 ? 'good' : 'warn'} style={{ width: `${r.pct}%` }} /></div>
+                    <span className="small">{r.pct}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        {current && <CasePreview key={current.row.id} uid={uid} item={current} uses={usedIn.get(current.row.id) ?? []} books={books ?? []}
+          onOpen={() => open(current.row.id)} copying={copying === current.row.id} onDuplicate={() => duplicate(current.row.id)}
+          confirming={confirmDelete === current.row.id} onAskDelete={() => setConfirmDelete(current.row.id)} onCancelDelete={() => setConfirmDelete(null)}
+          onDelete={() => remove(current.row.id)} />}
       </div>
-      <div className="case-grid">
-        {shown.map(({ row, content }) => {
-          const first = content?.stages.flatMap(s => s.photos)[0];
-          const photos = content?.stages.reduce((n, s) => n + s.photos.length, 0) ?? 0;
-          return (
-            <article key={row.id} className="case-card">
-              <a href={`/app/cases/${row.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${row.id}`); }}>
-                <div className="cover">{first ? <Thumb uid={uid} assetId={first.assetId} alt="" edit={first.edit} /> : <span className="faint small">No photos</span>}</div>
-                <h2 className="h3">{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h2>
-                <p className="small muted">{[row.specialty, `${photos} photo${photos === 1 ? '' : 's'}`, row.updatedAt?.toLocaleDateString()].filter(Boolean).join(' · ')}</p>
-                {content && content.tags.length > 0 && <p className="tags">{content.tags.map(t => <span key={t}>{t}</span>)}</p>}
-              </a>
-              {confirmDelete === row.id
-                ? <div className="row small confirm-delete"><span className="muted">Delete this case?</span><button className="btn danger" onClick={() => remove(row.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
-                : <div className="card-actions">
-                    {content && <button className="btn ghost small" onClick={() => duplicate(row.id)} disabled={copying !== null}>{copying === row.id ? 'Duplicating…' : 'Duplicate'}</button>}
-                    <button className="card-x" onClick={() => setConfirmDelete(row.id)} aria-label="Delete this case" title="Delete">×</button>
-                  </div>}
-            </article>
-          );
-        })}
-      </div>
-    </>)}
+    )}
   </>);
+}
+
+/** How close a case is to a good published spread: title, consent, Before and After photos, matching types. */
+export function readiness({ row, content }: { row: CaseRow; content: CaseContent | null }) {
+  const todo: string[] = [];
+  if (!content) return { pct: 0, todo: ['This case cannot be decrypted on this device.'] };
+  const first = content.stages[0], last = content.stages.length > 1 ? content.stages[content.stages.length - 1] : undefined;
+  if (!content.title.trim()) todo.push('Give the case a title.');
+  if (!first?.photos.length) todo.push(`Add ${first?.name || 'Before'} photos.`);
+  if (!last?.photos.length) todo.push(`Add ${last?.name || 'After'} photos.`);
+  if (!row.consentId) todo.push('Confirm patient consent (save the case once).');
+  if (first?.photos.length && last?.photos.length) {
+    const gap = SET_ROWS.map(([g, name]) => [name, count(first.photos, g), count(last.photos, g)] as const).find(([, b, a]) => b !== a);
+    if (gap) todo.push(`${gap[0]}: ${gap[1]} ${first.name || 'Before'}, ${gap[2]} ${last.name || 'After'}. Match them so every photo has a partner.`);
+  }
+  return { pct: Math.round(((5 - Math.min(5, todo.length)) / 5) * 100), todo };
+}
+const count = (photos: CasePhoto[], group: string) => photos.filter(p => p.group === group).length;
+/** Photo types for the Photo set table, with photos the organizer could not sort shown on their own row. */
+const SET_ROWS: [string, string][] = [...Object.entries(GROUP_NAMES), ['other', 'Not sorted']];
+
+function CasePreview({ uid, item, uses, books, onOpen, copying, onDuplicate, confirming, onAskDelete, onCancelDelete, onDelete }: {
+  uid: string; item: { row: CaseRow; content: CaseContent | null }; uses: PortfolioRow[]; books: PortfolioRow[];
+  onOpen: () => void; copying: boolean; onDuplicate: () => void; confirming: boolean; onAskDelete: () => void; onCancelDelete: () => void; onDelete: () => void;
+}) {
+  const { row, content } = item;
+  const stages = content?.stages ?? [];
+  const first = stages[0], last = stages.length > 1 ? stages[stages.length - 1] : undefined;
+  const [show, setShow] = useState<'before' | 'after' | 'both'>('before');
+  const [pick, setPick] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const r = readiness(item);
+  const stage = show === 'after' ? last : first;
+  const big = stage?.photos[Math.min(pick, (stage?.photos.length ?? 1) - 1)];
+  const pair = show === 'both' ? [first?.photos[pick] ?? first?.photos[0], last?.photos[pick] ?? last?.photos[0]] : null;
+  const targets = books.filter(b => !b.caseIds.includes(row.id) && !b.fromPdf);
+  return (
+    <aside className="cl-preview" aria-label="Selected case">
+      <div>
+        <p className="eyebrow">{[row.specialty, content?.duration].filter(Boolean).join(' · ') || 'Case'}</p>
+        <h2 className="cl-preview-title">{content ? content.title || 'Untitled case' : 'Cannot be decrypted'}</h2>
+      </div>
+      {content && <>
+        <div className="seg" role="group" aria-label="Show">
+          {([['before', first?.name || 'Before'], ['after', last?.name || 'After'], ['both', 'Side by side']] as const).map(([k, name]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPick(0); }} disabled={k !== 'before' && !last}>{name}</button>
+          ))}
+        </div>
+        <div className={`cl-stage${pair ? ' two' : ''}`}>
+          {pair ? pair.map((p, i) => p ? <Thumb key={i} uid={uid} assetId={p.assetId} alt="" edit={p.edit} /> : <span key={i} className="cl-none">No photo</span>)
+            : big ? <Thumb uid={uid} assetId={big.assetId} alt="" edit={big.edit} /> : <span className="cl-none">No photos yet</span>}
+          {!pair && big && <span className="cl-cap">{GROUP_NAMES[big.group] ?? 'Not sorted'} · {stage?.name}</span>}
+        </div>
+        {!pair && stage && stage.photos.length > 1 && <div className="cl-strip" role="group" aria-label={`${stage.name} photos`}>
+          {stage.photos.map((p, i) => <button key={i} type="button" className={i === pick ? 'on' : ''} aria-label={`Photo ${i + 1}`} aria-pressed={i === pick} onClick={() => setPick(i)}><Thumb uid={uid} assetId={p.assetId} alt="" edit={p.edit} /></button>)}
+        </div>}
+        <div>
+          <p className="eyebrow">Photo set</p>
+          <table className="cl-matrix">
+            <thead><tr><th scope="col"><span className="sr-only">Type</span></th>{stages.map(st => <th key={st.id} scope="col">{st.name}</th>)}</tr></thead>
+            <tbody>{SET_ROWS.map(([g, name]) => {
+              const counts = stages.map(st => count(st.photos, g));
+              if (counts.every(n => n === 0)) return null;
+              const want = Math.max(count(first?.photos ?? [], g), count(last?.photos ?? [], g));
+              return <tr key={g}><th scope="row">{name}</th>{counts.map((n, i) => {
+                const pairStage = i === 0 || i === stages.length - 1;
+                return <td key={i}><span className={n === 0 && pairStage ? 'miss' : pairStage && n < want ? 'short' : 'ok'}>{n === 0 ? (pairStage ? 'Add' : '–') : n}</span></td>;
+              })}</tr>;
+            })}</tbody>
+          </table>
+        </div>
+        {r.todo.length > 0 ? <p className="cl-hint">{r.todo[0]}</p> : <p className="cl-ok">Ready to publish.</p>}
+        <p className="small muted">{uses.length ? `In ${uses.map(b => b.title || 'Untitled portfolio').join(', ')}.` : 'Not in any portfolio yet.'}</p>
+      </>}
+      <div className="cl-actions">
+        <button className="btn" onClick={onOpen}>Open case</button>
+        {content && <button className="btn primary" onClick={() => setAdding(a => !a)} aria-expanded={adding} disabled={!targets.length && !books.length}>Add to portfolio</button>}
+      </div>
+      {adding && <div className="cl-add" role="group" aria-label="Add to which portfolio">
+        {targets.length ? targets.map(b => <button key={b.id} className="btn ghost block" onClick={() => navigate(`/app/portfolios/${b.id}?add=${row.id}`)}>{b.title || 'Untitled portfolio'}</button>)
+          : <p className="small muted">{books.length ? 'This case is already in all your portfolios.' : 'Create a portfolio first in My Portfolios.'}</p>}
+      </div>}
+      <div className="cl-more">
+        {content && <button className="btn ghost small" onClick={onDuplicate} disabled={copying}>{copying ? 'Duplicating…' : 'Duplicate'}</button>}
+        {confirming
+          ? <><span className="small muted">{uses.length ? 'Remove it from its portfolios first.' : 'Delete this case?'}</span>{!uses.length && <button className="btn danger small" onClick={onDelete}>Delete</button>}<button className="btn ghost small" onClick={onCancelDelete}>{uses.length ? 'OK' : 'Keep'}</button></>
+          : <button className="btn ghost small" onClick={onAskDelete}>Delete…</button>}
+      </div>
+    </aside>
+  );
 }
 
 // ───────────────────────────── Case Builder ─────────────────────────────

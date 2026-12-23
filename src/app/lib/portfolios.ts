@@ -10,9 +10,10 @@ export interface PortfolioRow {
   id: string; type: PortfolioType; title: string; caseIds: string[]; status: string; activeVersion: string | null;
   hasUnpublishedChanges: boolean; updatedAt: Date | null; encDraft: string; wrappedPDK: string;
   slug: string | null; sharingMode: string | null; encShare: string | null;
+  fromPdf: boolean;   // a book made from a PDF (page images, no cases)
 }
 const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
-  id, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
+  id, fromPdf: Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
   status: String(d.status ?? 'draft'), activeVersion: (d.activeVersion as string | null) ?? null, hasUnpublishedChanges: d.hasUnpublishedChanges === true,
   updatedAt: (d.updatedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null, encDraft: String(d.encDraft ?? ''), wrappedPDK: String(d.wrappedPDK ?? ''),
   slug: typeof d.slug === 'string' ? d.slug : null, sharingMode: typeof d.sharingMode === 'string' ? d.sharingMode : null,
