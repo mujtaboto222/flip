@@ -1,6 +1,7 @@
 // The landing page's open book: drawn pages that bend as they turn. Drag a page, click a side, use the arrows,
 // or let it turn by itself. Everything on the pages is invented; the portraits are drawings (portraits.ts).
-import { PALETTE, PORTRAIT, portrait, type Who } from './portraits';
+import { CASE_ART, caseArt, type CaseKind } from './case-art';
+import { PALETTE, PORTRAIT, portrait, type Teeth, type Who } from './portraits';
 
 const W = 1000, H = 1540;            // drawing units of one page
 const STRIPS = 10;                   // a turning page is this many narrow strips, so it can bend
@@ -8,12 +9,13 @@ const EVERY = 4200, TURN = 1150;     // ms between turns by itself, and for one 
 const DISPLAY = '"Folio Display","Segoe UI",sans-serif', TEXT = '"Folio Text","Segoe UI",sans-serif';
 const INK = '#14181d', INK2 = '#4c535b', RULE = '#d9dee4';
 
-interface Side { label: string; who?: Who; happy?: boolean; title: string; body: string; rows?: [string, string][] }
+interface Side { label: string; who?: Who; happy?: boolean; teeth?: Teeth; art?: CaseKind; title: string; body: string; rows?: [string, string][] }
 const SPREADS: { name: string; left: Side; right: Side }[] = [
-  { name: 'Porcelain veneers', left: { label: 'Before', who: 'a', title: 'Porcelain veneers', body: 'She covered her mouth in every photograph and wanted to stop.' }, right: { label: 'After', who: 'a', happy: true, title: 'Five weeks later', body: 'Six veneers, in a shade she chose herself.' } },
-  { name: 'Single implant', left: { label: 'Before', who: 'b', title: 'Single implant', body: 'A chef who had been chewing on one side for two years.' }, right: { label: 'After', who: 'b', happy: true, title: 'Four months later', body: 'One guided implant, one crown, and both sides in use.' } },
-  { name: 'Whitening', left: { label: 'Before', who: 'c', title: 'Whitening', body: 'Three weeks to graduation, and nothing that looks done.' }, right: { label: 'After', who: 'c', happy: true, title: 'Three weeks later', body: 'Night trays only, with no sensitivity at the review.' } },
-  { name: 'Full upper denture', left: { label: 'Before', who: 'd', title: 'Full upper denture', body: 'His old denture moved whenever he laughed.' }, right: { label: 'After', who: 'd', happy: true, title: 'Six weeks later', body: 'A new denture held by two implants.' } },
+  { name: 'Porcelain veneers', left: { label: 'Before', who: 'a', teeth: 'chipped', title: 'Porcelain veneers', body: 'One dark, chipped front tooth was all she saw in photographs.' }, right: { label: 'After', who: 'a', happy: true, title: 'Five weeks later', body: 'Six veneers, in a shade she chose herself.' } },
+  { name: 'Implant', left: { label: 'Before', art: 'implant', title: 'Implant', body: 'A lower molar lost two years ago.' }, right: { label: 'After', art: 'implant', happy: true, title: 'Four months later', body: 'One implant and one crown, with both sides in use.' } },
+  { name: 'Orthodontics', left: { label: 'Before', who: 'f', teeth: 'crooked', title: 'Orthodontics', body: 'Crowded, twisted front teeth.' }, right: { label: 'After', who: 'f', happy: true, teeth: 'even', title: 'Fourteen months later', body: 'Braces off, teeth even, and a smile to match.' } },
+  { name: 'Restoration', left: { label: 'Before', art: 'restoration', title: 'Restoration', body: 'Deep decay and a crack in a back tooth.' }, right: { label: 'After', art: 'restoration', happy: true, title: 'One visit later', body: 'The decay is gone and the tooth is rebuilt in porcelain.' } },
+  { name: 'Prosthodontics', left: { label: 'Before', art: 'prostho', title: 'Prosthodontics', body: 'Five upper teeth left, and meals had become hard work.' }, right: { label: 'After', art: 'prostho', happy: true, title: 'Three months later', body: 'A new denture completes the arch, back teeth included.' } },
   { name: 'About the dentist', left: { label: 'About', who: 'e', happy: true, title: 'Dr Sam Example', body: 'General dentist with a focus on restoring front teeth.' }, right: { label: 'Profile', title: '', body: '', rows: [['Education', 'Bachelor of Dental Surgery'], ['Internship', 'Example University Hospital'], ['Courses', 'Implant planning, 2026'], ['Languages', 'Arabic and English'], ['Contact', 'sam@example.com']] } },
 ];
 
@@ -32,9 +34,12 @@ function drawPage(s: Side, left: boolean): Promise<string> {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   const M = 78, w = W - 2 * M;
   x.fillStyle = PALETTE.main; x.font = `600 48px ${TEXT}`; x.fillText(s.label, M, 122);
-  if (s.who) {
-    const ph = 950, k = w / PORTRAIT.w;
-    x.save(); x.beginPath(); x.roundRect(M, 176, w, ph, 24); x.clip(); x.translate(M, 176 - 60 * k); x.scale(k, k); portrait(x, s.who, !!s.happy); x.restore();
+  if (s.who || s.art) {
+    x.save(); x.beginPath(); x.roundRect(M, 176, w, 950, 24); x.clip();
+    const k = w / (s.art ? CASE_ART.w : PORTRAIT.w);
+    x.translate(M, 176 - (s.art ? 0 : 60 * k)); x.scale(k, k);
+    if (s.art) caseArt(x, s.art, !!s.happy); else if (s.who) portrait(x, s.who, !!s.happy, s.teeth);
+    x.restore();
     x.fillStyle = PALETTE.pop; x.beginPath(); x.roundRect(M, 1186, 186, 18, 9); x.fill();
     x.fillStyle = INK; x.font = `300 62px ${DISPLAY}`; x.letterSpacing = '-0.02em'; x.fillText(s.title, M, 1290); x.letterSpacing = '0em';
     x.fillStyle = INK2; x.font = `400 41px ${TEXT}`; wrap(x, s.body, M, 1360, w, 58);
@@ -56,7 +61,7 @@ const PLAY = icon('M8 5.5v13l10-6.5z'), PAUSE = icon('M9 6v12M15 6v12');
 
 export async function landingBook(host: HTMLElement) {
   host.innerHTML = `
-    <div class="lb-stage"><div class="lb" role="img" aria-label="An open sample portfolio. Each spread shows a drawn patient before and after treatment.">
+    <div class="lb-stage"><div class="lb" role="img" aria-label="An open sample portfolio. Each spread shows a drawing before and after treatment.">
       <div class="lb-cover"></div><div class="lb-ribbon"></div><div class="lb-edge l"></div><div class="lb-edge r"></div>
       <div class="lb-page l"></div><div class="lb-page r"></div><div class="lb-leaf" hidden></div></div></div>
     <div class="lb-bar"><button type="button" class="lb-prev" aria-label="Previous case">${icon('M15 5l-7 7 7 7')}</button><span class="lb-name" aria-live="off"></span><button type="button" class="lb-next" aria-label="Next case">${icon('M9 5l7 7-7 7')}</button><button type="button" class="lb-play"></button></div>`;
