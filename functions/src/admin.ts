@@ -7,6 +7,7 @@ import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/
 import { getAuth } from 'firebase-admin/auth';
 import { AggregateField, getFirestore, FieldValue, Timestamp, type Query } from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
+import { clientIp } from './net.js';
 
 const ID = /^[A-Za-z0-9]{20,40}$/;
 const REASON_MAX = 500;
@@ -161,12 +162,12 @@ export const reportPortfolio = onCall(opts, async req => {
   const pid = (await db.doc(`slugs/${d.slug}`).get()).get('pid') as string | undefined;
   if (!pid) throw new HttpsError('not-found', 'This portfolio is not available.');
   const day = new Date().toISOString().slice(0, 10);
-  const key = createHash('sha256').update(`report|${day}|${req.rawRequest?.ip ?? 'unknown'}`).digest('hex').slice(0, 40);
+  const key = createHash('sha256').update(`report|${day}|${clientIp(req.rawRequest)}`).digest('hex').slice(0, 40);
   await db.runTransaction(async tx => {
     const ref = db.doc(`throttle/${key}`), t = await tx.get(ref);
     const n = Number(t.get('n') ?? 0);
     if (n >= 5) throw new HttpsError('resource-exhausted', 'Too many reports today.');
-    tx.set(ref, { n: n + 1, since: Date.now() }, { merge: true });
+    tx.set(ref, { n: n + 1, since: Date.now(), expireAt: Timestamp.fromMillis(Date.now() + 2 * 86400_000) }, { merge: true });
     tx.create(db.collection('reports').doc(), { pid, slug: d.slug, reason, detail, status: 'open', at: FieldValue.serverTimestamp() });
   });
   return { ok: true };

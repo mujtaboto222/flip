@@ -4,6 +4,7 @@
 import { REGION } from './options.js';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { ADMIN_PLAN, effectivePlanId, mergePlan, type Plan } from './plans.js';
 
 // App Check is enforced in deployed Functions. The emulator has no App Check tokens.
@@ -146,15 +147,23 @@ export const deletePortfolio = onCall(opts, async req => {
   const uid = caller(req);
   const pid = id(obj(req.data).portfolioId);
   const db = getFirestore();
+  let slug: string | null = null;
   await db.runTransaction(async tx => {
     const ref = db.doc(`portfolios/${pid}`);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.get('ownerId') !== uid) throw new HttpsError('not-found', 'Portfolio not found.');
     if (snap.get('activeVersion')) throw new HttpsError('failed-precondition', 'Unpublish this portfolio first.');
+    slug = snap.get('slug') as string | null;
     tx.delete(ref);
+    tx.delete(db.doc(`shares/${pid}`));
     tx.set(db.doc(`usage/${uid}`), { portfolios: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
-  // Its view counts go with it.
-  await db.recursiveDelete(db.collection(`analytics/${pid}/days`)).catch(() => undefined);
+  // Everything else it left: old version records, its address, sealed manifests and view counts.
+  await Promise.all([
+    db.recursiveDelete(db.collection(`portfolios/${pid}/versions`)),
+    slug ? db.doc(`slugs/${slug}`).get().then(s => s.get('pid') === pid ? s.ref.delete() : undefined) : undefined,
+    getStorage().bucket().deleteFiles({ prefix: `u/${uid}/m/${pid}/` }),
+    db.recursiveDelete(db.collection(`analytics/${pid}/days`)),
+  ].map(p => Promise.resolve(p).catch(() => undefined)));
   return { ok: true };
 });

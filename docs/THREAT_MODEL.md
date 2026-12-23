@@ -41,7 +41,7 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
   - Analytics send only a portfolio id, seconds and page numbers.
   - The report form removes links from the free text.
   - Error messages never echo the URL.
-- Passwords on password links are stretched in the browser (PBKDF2). The server stores only SHA-256 of the access proof. Failed proofs are throttled to 10 per 15 minutes per portfolio and network-address hash.
+- Passwords on password links are stretched in the browser (PBKDF2). The server stores only SHA-256 of the access proof. Failed proofs are throttled to 10 per 15 minutes per portfolio and network-address hash (the address Google's front end saw, not a caller-supplied one; see docs/SECURITY_AUDIT.md).
 - **Residual risk:**
   - Anyone the link is forwarded to can open the book. That is inherent to link sharing, and replacing the link is the remedy.
   - **The viewer runs on the same origin as the builder.** A script injection in the viewer could reach the builder's IndexedDB: Firebase Auth tokens and the remembered wrapped key. Mitigations today: all page HTML is escaped (`render.ts`), and CSP allows only `script-src 'self'` with no inline script. **Recommendation (Phase 7): serve `/p/*` from a separate Hosting site and domain.**

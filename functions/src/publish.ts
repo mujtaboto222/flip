@@ -9,6 +9,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { caller, obj, opts, planFor } from './limits.js';
 import { ADMIN_PLAN, effectivePlanId, mergePlan } from './plans.js';
 import { countOpen } from './analytics.js';
+import { clientIp } from './net.js';
 
 const ID = /^[A-Za-z0-9]{20}$/;
 const B64URL = (min: number, max: number) => new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`);
@@ -130,7 +131,7 @@ async function findShare(slugIn: unknown) {
 
 /** Failed proofs are counted per portfolio and network address; the address is stored only as a hash. */
 function throttleRef(req: CallableRequest, pid: string) {
-  const ip = req.rawRequest?.ip ?? 'unknown';
+  const ip = clientIp(req.rawRequest);
   return getFirestore().doc(`throttle/${sha256(Buffer.from(`${pid}|${ip}`)).toString('hex').slice(0, 40)}`);
 }
 
@@ -143,7 +144,8 @@ async function checkProof(req: CallableRequest, pid: string, share: Share, proof
   const proof = typeof proofIn === 'string' && HASH.test(proofIn) ? Buffer.from(proofIn, 'base64url') : null;
   const ok = proof !== null && timingSafeEqual(sha256(proof), Buffer.from(share.proofHash, 'base64url'));
   if (ok) return;
-  await ref.set(fresh ? { n: 1, since: Date.now() } : { n: FieldValue.increment(1) }, { merge: true });
+  const expireAt = Timestamp.fromMillis(Date.now() + FAIL_WINDOW_MS + 86400_000);   // TTL clean-up
+  await ref.set(fresh ? { n: 1, since: Date.now(), expireAt } : { n: FieldValue.increment(1), expireAt }, { merge: true });
   throw new HttpsError('permission-denied', share.mode === 'password' ? 'Wrong password, or the link is incomplete.' : 'This link is incomplete or has been replaced.');
 }
 
@@ -178,7 +180,7 @@ export const openPortfolio = onCall(opts, async req => {
   }
   await checkProof(req, pid, share, d.proof);
   // Counting must never stop the book from opening.
-  const viewToken = await countOpen(pid, req.rawRequest?.ip, d.device, d.embedded === true).catch(() => undefined);
+  const viewToken = await countOpen(pid, clientIp(req.rawRequest), d.device, d.embedded === true).catch(() => undefined);
   return {
     ...(viewToken ? { viewToken } : {}),
     pid, vid: share.activeVersion, mode: share.mode, wrappedVK: share.wrappedVK,
