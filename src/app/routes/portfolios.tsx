@@ -240,7 +240,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
   // Eye blur: make a blurred copy of each extra-oral photo that does not have one, one at a time.
   const faces = useMemo(() => draft?.design.blurEyes ? eyeTargets(pages) : [], [draft?.design.blurEyes, pages]);
-  const eyesTodo = faces.filter(f => draft?.eyes?.[f.assetId] === undefined);
+  const eyesTodo = faces.filter(f => draft?.eyeCopies?.[f.assetId] === undefined);
   const eyesBusy = useRef(false);
   const [eyesError, setEyesError] = useState(false);
   useEffect(() => {
@@ -249,13 +249,13 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     eyesBusy.current = true;
     (async () => {
       const { findEyeMasks } = await import('../lib/eyes');
-      const masks = await findEyeMasks(await imageBlob(uid, next.assetId, 'view'), next.edit);
+      const masks = await findEyeMasks(await imageBlob(uid, next.assetId, 'view'), next.edit, { profile: next.profile });
       const copy = masks.length ? await addCovered(uid, next.assetId, masks, true) : 0 as const;
       eyesBusy.current = false;
-      change(d => ({ ...d, eyes: { ...d.eyes, [next.assetId]: copy } }));
+      change(d => ({ ...d, eyeCopies: { ...d.eyeCopies, [next.assetId]: copy } }));
     })().catch(() => { eyesBusy.current = false; setEyesError(true); });
-  }, [eyesTodo[0]?.assetId, eyesError, draft?.eyes]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyes?.[f.assetId] === 0).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false) };
+  }, [eyesTodo[0]?.assetId, eyesError, draft?.eyeCopies]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyeCopies?.[f.assetId] === 0).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false) };
 
   if (loadError) return (<><header className="page-head"><h1>Portfolio</h1></header><p className="notice error">{loadError}</p></>);
   if (!draft || !base || !library) return <p className="muted">Decrypting portfolio…</p>;
@@ -662,7 +662,7 @@ function EyeStatus({ uid, eyes }: { uid: string; eyes: EyeState }) {
     {eyes.failed ? <p className="notice error small">The eyes could not be blurred. Check your connection. <button className="btn" onClick={eyes.retry}>Try again</button></p>
       : eyes.todo ? <p className="small muted">Blurring eyes… {eyes.total - eyes.todo} of {eyes.total} photos done.</p>
       : <p className="small muted">{eyes.total ? `Checked ${eyes.total} photo${eyes.total === 1 ? '' : 's'} for faces.` : 'No face photos in this book yet.'}</p>}
-    {eyes.missed.length > 0 && <div className="notice small"><strong>No eyes found in {eyes.missed.length} photo{eyes.missed.length === 1 ? '' : 's'}.</strong> {eyes.missed.length === 1 ? 'It is' : 'They are'} shown as is. If eyes are visible, open the case and cover them with Pixelate area.
+    {eyes.missed.length > 0 && <div className="notice small"><strong>No eyes found in {eyes.missed.length} photo{eyes.missed.length === 1 ? '' : 's'}.</strong> {eyes.missed.length === 1 ? 'It is' : 'They are'} shown as is. If eyes are visible, open the case and cover them with Pixelate area, or set a side view to Profile and tick the box again.
       <div className="row eye-missed">{eyes.missed.slice(0, 12).map(id => <Thumb key={id} uid={uid} assetId={id} alt="Photo with no eyes found" />)}</div></div>}
   </div>);
 }
@@ -727,7 +727,9 @@ function DesignPanel({ uid, draft, change, specialty, eyes }: { uid: string; dra
         <span className="small faint">Each case can choose its own in the Cases tab.</span>
       </fieldset>
       <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
-      <div className="field"><label className="check"><input type="checkbox" checked={!!d.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked } }))} /><span>Blur eyes in extra-oral photos</span></label>
+      <div className="field"><label className="check"><input type="checkbox" checked={!!d.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked },
+          // Ticking it again takes another look at photos where nothing was found (a corrected view or turn).
+          eyeCopies: Object.fromEntries(Object.entries(x.eyeCopies ?? {}).filter(([, v]) => v)) }))} /><span>Blur eyes in extra-oral photos</span></label>
         {d.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small faint">Automatic detection can miss or misplace a cover, above all on profile views. Check every face in Preview flipbook before publishing.</p></>}
       </div>
       <BackdropField uid={uid} bg={d.bg} change={change} />
@@ -886,7 +888,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
           onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
           onDrop={e => { e.preventDefault(); if (target) go(); }}
           onClick={go} onDoubleClick={() => { if (filled && master) onEditPhoto(c.caseId, master); }} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
-          {filled ? <Thumb uid={uid} assetId={(draft.design.blurEyes && draft.eyes?.[cell.assetId!] || null)?.assetId ?? cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
+          {filled ? <Thumb uid={uid} assetId={(draft.design.blurEyes && draft.eyeCopies?.[cell.assetId!] || null)?.assetId ?? cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
           {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
         );

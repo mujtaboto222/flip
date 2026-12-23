@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BookPage } from './book';
-import { coverEyes, eyeBand, eyeTargets } from './eyes';
+import { boxAround, coverEyes, eyeBand, eyeTargets } from './eyes';
 
 const cell = (assetId: string, group: 'extra-oral' | 'intra-oral') => ({ assetId, label: 'x', group, x: 0, y: 0, w: 1, h: 1 });
 const pages = [{ kind: 'cover' }, { kind: 'photos', cells: [cell('face', 'extra-oral'), cell('teeth', 'intra-oral')] }] as unknown as BookPage[];
@@ -13,6 +13,10 @@ describe('eye blur', () => {
   it('never shows the uncovered photo while unchecked', () => expect(ids(coverEyes(pages).pages)).toEqual([null, 'teeth']));
   it('swaps in the blurred copy', () => expect(ids(coverEyes(pages, { face: { assetId: 'blurred', w: 1, h: 1 } }).pages)).toEqual(['blurred', 'teeth']));
   it('keeps a photo with no face', () => expect(ids(coverEyes(pages, { face: 0 }).pages)).toEqual(['face', 'teeth']));
+  it('widens the profile eye box and keeps it inside', () => {
+    const b = boxAround(0.95, 0.3, 0.2, 0.05);
+    expect(b.x).toBeCloseTo(0.81); expect(b.x + b.w).toBe(1); expect(b.h).toBeCloseTo(0.08);
+  });
   it('band covers both eyes and stays inside the photo', () => {
     const face = Array.from({ length: 478 }, (_, i) => ({ x: i < 200 ? 0.02 : 0.6, y: 0.4 }));
     const b = eyeBand(face);

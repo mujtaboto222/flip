@@ -44,7 +44,7 @@ export interface PortfolioDraft {
   sheets?: Sheet[];          // a book made from a PDF: these pages are the whole book
   cases: PortfolioCase[];
   design: Design;
-  eyes?: EyeCopies;          // blurred copies made for this book (design.blurEyes)
+  eyeCopies?: EyeCopies;     // blurred copies made for this book (design.blurEyes); 'eyes' was the face mesh alone
 }
 
 export const DRAFT_LIMITS = { title: 120, subtitle: 200, sectionTitle: 80, body: 4000, sections: 20, cases: 200 } as const;
@@ -80,14 +80,14 @@ function cleanBackdrop(v: unknown): { bg?: Backdrop } {
   return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
 }
 export const MAX_EYES = 500;
-function cleanEyes(v: unknown): { eyes?: EyeCopies } {
+function cleanEyes(v: unknown): { eyeCopies?: EyeCopies } {
   if (!v || typeof v !== 'object') return {};
   const eyes = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => /^[A-Za-z0-9]{20}$/.test(k)).slice(-MAX_EYES)
     .flatMap(([k, e]): [string, Sheet | 0][] => { if (e === 0) return [[k, 0]]; const copy = cleanSheets([e]).sheets?.[0]; return copy ? [[k, copy]] : []; }));
-  return Object.keys(eyes).length ? { eyes } : {};
+  return Object.keys(eyes).length ? { eyeCopies: eyes } : {};
 }
 /** Every encrypted image a draft holds beyond its cases: PDF pages, the background photo, blurred copies. */
-export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...Object.values(d.eyes ?? {}).flatMap(e => e ? [e.assetId] : [])];
+export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...Object.values(d.eyeCopies ?? {}).flatMap(e => e ? [e.assetId] : [])];
 
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
@@ -100,7 +100,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
     .slice(0, L.cases).map(c => ({ caseId: c.caseId, override: c.override && typeof c.override === 'object' ? c.override : {} }));
   const design = d.design ?? ({} as Partial<Design>);
   return {
-    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanEyes(d.eyes),
+    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanEyes(d.eyeCopies),
     design: {
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],

@@ -14,8 +14,8 @@ const isFace = (c: Cell) => !!c.assetId && (groupOf(c) === 'extra-oral' || group
 
 /** The photos a book shows that may hold a face, once each. extraOral: sorted as a face photo. */
 export function eyeTargets(pages: BookPage[]) {
-  const out = new Map<string, { assetId: string; edit: PhotoEdit | undefined; extraOral: boolean }>();
-  for (const p of pages) if (p.kind === 'photos') for (const c of p.cells) if (isFace(c)) out.set(c.assetId!, { assetId: c.assetId!, edit: c.edit, extraOral: groupOf(c) === 'extra-oral' });
+  const out = new Map<string, { assetId: string; edit: PhotoEdit | undefined; extraOral: boolean; profile: boolean }>();
+  for (const p of pages) if (p.kind === 'photos') for (const c of p.cells) if (isFace(c)) out.set(c.assetId!, { assetId: c.assetId!, edit: c.edit, extraOral: groupOf(c) === 'extra-oral', profile: c.label === 'profile' });
   return [...out.values()];
 }
 
@@ -33,6 +33,12 @@ export function coverEyes(pages: BookPage[], eyes: EyeCopies = {}) {
 
 // Face mesh points: the corners and lids of both eyes.
 const EYE_POINTS = [33, 133, 159, 145, 362, 263, 386, 374];
+
+/** The profile model's eye box (centre and size), widened a good way: its aim is a few percent out at times. */
+export function boxAround(cx: number, cy: number, w: number, h: number) {
+  const x = Math.max(0, cx - w * 0.7), y = Math.max(0, cy - h * 0.8);
+  return { x, y, w: Math.min(1, cx + w * 0.7) - x, h: Math.min(1, cy + h * 0.8) - y };
+}
 
 /** One band over both eyes, as fractions of the photo the face was found in. */
 export function eyeBand(face: { x: number; y: number }[]) {
