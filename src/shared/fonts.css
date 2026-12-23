@@ -29,3 +29,6 @@ html { -webkit-font-smoothing: antialiased; }
   --brand-text: #1d6cc8;   /* coloured text and links: a shade darker than the brand blue so small text passes 4.5:1 on white and on the tint (the brand blue itself stays on buttons and fills) */
   --brand-text-tint: #eaf2fd;
 }
+
+/* The logo (owner's choice, 2026-12-23): a page whose corner is turning, beside the name wherever it stands. */
+.brand::before, .s-brand::before, .badge::before { content: ""; display: inline-block; width: 1.12em; height: 1.12em; margin-right: .42em; vertical-align: -.2em; background: url(/icon.svg) center / contain no-repeat; }

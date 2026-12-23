@@ -149,6 +149,8 @@ async function start() {
     return message('This portfolio could not be opened.', 'Reload the page to try again.');
   }
   document.title = m.title || 'Portfolio';
+  // Our icon in the browser tab only where the book also says who made it.
+  if (opened.watermark) document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' }));
   startVisit(opened.viewToken, viewEndUrl);
   renderReader(root, m, photoSource(m, keys.psk, opened.mode === 'public' ? undefined : keys.accessProof), opened.watermark ? BRAND.watermark : null,
     { embedded, fullHref: location.pathname + (linkSecret ? `#k=${linkSecret}` : ''), onPages: seePages,
