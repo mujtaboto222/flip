@@ -1,0 +1,14 @@
+{
+  "version": "orthoboard-profile-eye-2026-12",
+  "file": "profile-eye.onnx",
+  "sha256": "53c99c5260e3c5b1c9501d6363fb246dd6f891d6c760a59c9e128b26833e8216",
+  "input": "image",
+  "output": "out",
+  "size": 224,
+  "resize": "stretch",
+  "mean": [0.485, 0.456, 0.406],
+  "std": [0.229, 0.224, 0.225],
+  "outputs": ["eyePresent", "cx", "cy", "w", "h"],
+  "box": "centre x, centre y, width, height as fractions of the upright photo (sigmoid outputs)",
+  "threshold": 0.5
+}
