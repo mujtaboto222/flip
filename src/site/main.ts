@@ -67,7 +67,7 @@ function landing() {
 function demo() {
   document.title = `Demo book · ${BRAND.name}`;
   root.className = 's-demo';
-  root.innerHTML = `<div class="s-demo-bar"><a href="/">← ${esc(BRAND.name)}</a><span class="s-sp"></span><span class="s-muted">Sample book: invented cases and illustrations, no patient photos.</span><span class="s-sp"></span><a class="s-btn" href="/signup">Create yours</a></div><div id="demo-book" class="s-demo-book"></div>`;
+  root.innerHTML = `<header class="s-demo-bar"><a href="/">← ${esc(BRAND.name)}</a><span class="s-sp"></span><span class="s-muted">Sample book: invented cases and illustrations, no patient photos.</span><span class="s-sp"></span><a class="s-btn" href="/signup">Create yours</a></header><main id="demo-book" class="s-demo-book" aria-label="Sample book"></main>`;
   const { manifest, photos } = demoBook();
   renderReader(document.getElementById('demo-book')!, manifest, photos, BRAND.watermark, { badgeHref: '/' });
 }

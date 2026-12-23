@@ -1,6 +1,6 @@
 /* Public viewer. All book styles sit under .book so the page HTML looks the same everywhere it is shown. */
 :root {
-  --ink: #1c1b19; --ink-2: #57534e; --ink-3: #8a847d; --line: #e7e5e2; --bg: #ffffff;
+  --ink: #1c1b19; --ink-2: #57534e; --ink-3: #6b6660; --line: #e7e5e2; --bg: #ffffff;
   --serif: "Folio Display", "Segoe UI", system-ui, sans-serif;
   --sans: "Folio Text", "Segoe UI", system-ui, sans-serif;
 }

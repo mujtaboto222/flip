@@ -26,6 +26,6 @@ html { -webkit-font-smoothing: antialiased; }
   --brand: #257de0;        /* Blue (owner, 2026-12-20, from their screenshot): buttons, highlights, accents */
   --brand-hover: #1b67c2;
   --brand-tint: #eaf2fd;   /* selected nav item, drop targets */
-  --brand-text: #257de0;   /* coloured text, links, the headline's second line */
+  --brand-text: #1d6cc8;   /* coloured text and links: a shade darker than the brand blue so small text passes 4.5:1 on white and on the tint (the brand blue itself stays on buttons and fills) */
   --brand-text-tint: #eaf2fd;
 }
