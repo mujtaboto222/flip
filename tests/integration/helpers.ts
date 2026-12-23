@@ -43,3 +43,16 @@ export async function adminSet(path: string, fields: Record<string, unknown>) {
   const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   expect(r.ok).toBe(true);
 }
+
+/** Whether a document exists, read through the emulator's owner bypass (for checks after deletes). */
+export async function adminExists(path: string): Promise<boolean> {
+  const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { headers: { Authorization: 'Bearer owner' } });
+  return r.ok;
+}
+
+/** Object names under a Storage prefix, listed through the emulator's owner bypass. */
+export async function adminList(prefix: string): Promise<string[]> {
+  const r = await fetch(`http://127.0.0.1:9199/v0/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}`, { headers: { Authorization: 'Bearer owner' } });
+  const j = await r.json() as { items?: { name: string }[] };
+  return (j.items ?? []).map(i => i.name);
+}

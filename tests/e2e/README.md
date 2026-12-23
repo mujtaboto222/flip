@@ -1,0 +1,16 @@
+# Browser acceptance scripts
+
+They drive the real app with Playwright against the emulators, using synthetic images only.
+
+1. `npx firebase emulators:start --only auth,firestore,storage,functions --project dental-portfolio-dev`
+2. `VITE_USE_EMULATORS=true npx vite --port 5173`
+3. `npm run test:e2e`
+
+| Script | Covers |
+|---|---|
+| publish.mjs | sign-up, verify, keys and recovery confirmation; a case from Before/After photos; a portfolio; publish; the viewer signed out (desktop and phone); password links; replacing a link revokes the old one; unpublish |
+| extras.mjs | plan upgrade, QR code, custom address, photo zoom in the viewer, embedding on another origin, owner PDF export |
+| dup.mjs | paste a photo from the clipboard; duplicate a case; replace a photo in place |
+| stale.mjs | Copy or Open with unpublished edits asks to publish first |
+
+Settings (environment): `PLAYWRIGHT_MODULE` (path to playwright if it is not installed in the project), `CHROME_PATH`, `E2E_BASE` (default http://localhost:5173), `E2E_OUT` (screenshots, default tests/e2e/out, not committed).

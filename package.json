@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --project unit --passWithNoTests",
     "test:rules": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions --project demo-dental-portfolio \"vitest run --project rules\"",
-    "emulators": "firebase emulators:start --project demo-dental-portfolio"
+    "emulators": "firebase emulators:start --project demo-dental-portfolio",
+    "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

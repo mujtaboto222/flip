@@ -13,3 +13,4 @@ functions/node_modules/
 git-history.bundle
 !functions/.env.local
 !functions/.secret.local
+tests/e2e/out/

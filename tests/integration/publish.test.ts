@@ -6,7 +6,7 @@ import { getAuth, signOut } from 'firebase/auth';
 import { doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import { getStorage, ref, uploadBytes } from 'firebase/storage';
-import { adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
+import { adminExists, adminList, adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
 import { uploadEncrypted, type AssetRecord } from '../../src/shared/assets';
 import { createPortfolio } from '../../src/shared/portfolio';
 import { manifestPath, newShareState, openManifest, openPhoto, photoKey, publishVersion, type ManifestBody, type ShareState } from '../../src/shared/publish';
@@ -92,6 +92,41 @@ describe('publishing and opening', () => {
     const second = await s.pub(share);
     expect(second.slug).toBe(first.slug);
     expect((await visit(first.slug, share.linkSecret)).o.vid).toBe(second.versionId);
+  }, 60000);
+
+  it('draft edits never reach the live version until Publish Changes (spec 43)', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const first = await s.pub(share);
+    // The owner edits the draft: the visitor still gets the same version and photos.
+    const { serverTimestamp } = await import('firebase/firestore');
+    await updateDoc(doc(getFirestore(owner), 'portfolios', s.pid), { title: 'Edited draft', hasUnpublishedChanges: true, updatedAt: serverTimestamp() });
+    const before = await visit(first.slug, share.linkSecret);
+    expect(before.o.vid).toBe(first.versionId);
+    expect(before.m.title).toBe('Synthetic cases');
+    expect(Object.keys(before.m.assets)).toEqual([s.shown]);
+    // Publishing the change switches the same address to the new version.
+    const second = await s.pub(share, [s.shown, s.unshown]);
+    const after = await visit(first.slug, share.linkSecret);
+    expect(after.o.vid).toBe(second.versionId);
+    expect(Object.keys(after.m.assets).sort()).toEqual([s.shown, s.unshown].sort());
+    expect((await getDoc(doc(getFirestore(owner), 'portfolios', s.pid))).data()).toMatchObject({ hasUnpublishedChanges: false });
+  }, 60000);
+
+  it('deleting a portfolio removes its link, address, versions and manifests (spec 43)', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const { slug, versionId } = await s.pub(share);
+    expect(await adminList(`u/${s.user.uid}/m/${s.pid}/`)).toHaveLength(1);
+    await callFn(owner, 'unpublish', { portfolioId: s.pid });
+    expect(await code(callFn(owner, 'deletePortfolio', { portfolioId: s.pid }))).toBe('ok');
+    expect(await adminExists(`portfolios/${s.pid}`)).toBe(false);
+    expect(await adminExists(`portfolios/${s.pid}/versions/${versionId}`)).toBe(false);
+    expect(await adminExists(`shares/${s.pid}`)).toBe(false);
+    expect(await adminExists(`slugs/${slug}`)).toBe(false);
+    expect(await adminList(`u/${s.user.uid}/m/${s.pid}/`)).toEqual([]);
+    // The photos themselves stay: they belong to the Case Library, not to the portfolio.
+    expect(await adminExists(`assets/${s.shown}`)).toBe(true);
   }, 60000);
 
   it('password links need the link and the password; changing the link revokes the old one', async () => {
