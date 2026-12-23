@@ -45,17 +45,17 @@ await page.getByLabel('Title').fill('Orthodontic cases 2026');
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForURL(/\/app\/portfolios\/[A-Za-z0-9]{20}$/, { timeout: 15000 });
 await page.getByLabel('Portfolio title').waitFor({ timeout: 15000 });
-console.log('2 portfolio created; pages:', await page.locator('.pf-preview > p').innerText());
-await page.getByRole('tab', { name: /Cases/ }).click();
+console.log('2 portfolio created; pages:', await page.locator('.ed-count').innerText());
+await page.getByRole('tab', { name: 'Cases', selected: false }).click({ timeout: 800 }).catch(() => {});
 await page.getByRole('button', { name: 'Add cases' }).click();
 await page.locator('.pick-list button').first().click();
 await page.getByRole('button', { name: 'Done' }).click();
 await page.waitForFunction(() => document.querySelectorAll('.pv-cell img').length >= 4, null, { timeout: 20000 });
-console.log('3 case added; preview:', await page.locator('.pf-preview > p').innerText(), '| photo cells:', await page.locator('.pv-cell').count());
-await page.getByRole('status').filter({ hasText: 'Saved, encrypted' }).waitFor({ timeout: 15000 });
+console.log('3 case added; preview:', await page.locator('.ed-count').innerText(), '| photo cells:', await page.locator('.pv-cell').count());
+await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
 
 // Publish with a private link
-await page.getByRole('tab', { name: 'Publish' }).click();
+await page.getByRole('tab', { name: 'Share' }).click();
 await page.getByRole('button', { name: 'Publish', exact: true }).last().click();
 const linkBox = page.getByLabel('Portfolio link', { exact: true });
 await linkBox.waitFor({ timeout: 30000 }).catch(async e => { await shot(page, 'v-fail'); console.log('PANEL:', await page.locator('.pf-panel').innerText(), errors); throw e; });
@@ -73,7 +73,7 @@ const r = await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default
 console.log('5 upgraded to pro:', r.ok);
 await page.reload();
 await page.getByLabel('Portfolio title').waitFor({ timeout: 15000 });
-await page.getByRole('tab', { name: 'Publish' }).click();
+await page.getByRole('tab', { name: 'Share' }).click();
 await page.locator('summary', { hasText: 'QR code' }).click();
 await page.locator('.qr svg').waitFor({ timeout: 10000 });
 console.log('6 QR shown');

@@ -7,26 +7,28 @@ import { LegalCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { lockVault } from '../lib/vault';
+import { Icon, type IconName } from '../icons';
 import { fnMessage } from '../lib/errors';
 import { authMessage } from '../lib/validate';
 import { ProfileEditor } from './profile';
 import { CaseBuilder, CaseLibrary } from './cases';
-import { PortfolioBuilder, PortfolioList } from './portfolios';
+import { PortfolioList } from './portfolios';
+import { PortfolioBuilder } from './portfolio-editor';
 import { Analytics } from './analytics';
 import { Overview, PlanMeter } from './overview';
 import { Templates } from './templates';
 import { Admin } from './admin';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
-const NAV: [string, string][] = [
-  ['/app', 'Overview'], ['/app/portfolios', 'My Portfolios'], ['/app/cases', 'Case Library'],
-  ['/app/analytics', 'Analytics'], ['/app/templates', 'Templates'], ['/app/subscription', 'Subscription'], ['/app/settings', 'Settings'],
+const NAV: [string, string, IconName][] = [
+  ['/app', 'Overview', 'overview'], ['/app/portfolios', 'My Portfolios', 'book'], ['/app/cases', 'Case Library', 'case'],
+  ['/app/analytics', 'Analytics', 'analytics'], ['/app/templates', 'Templates', 'templates'], ['/app/subscription', 'Subscription', 'plan'], ['/app/settings', 'Settings', 'settings'],
 ];
 
-function Link({ to, children }: { to: string; children: ReactNode }) {
+function Link({ to, icon, label }: { to: string; icon: IconName; label: string }) {
   const path = usePath();
   const current = path === to || (to === '/app/settings' && path === '/app/profile') || (to !== '/app' && path.startsWith(to + '/'));
-  return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }}>{children}</a>;
+  return <a href={to} aria-current={current ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate(to); }} title={label}><Icon name={icon} /><span>{label}</span></a>;
 }
 
 export function Shell({ session }: { session: SignedIn }) {
@@ -43,10 +45,10 @@ export function Shell({ session }: { session: SignedIn }) {
   const portfolioId = path.match(/^\/app\/portfolios\/([A-Za-z0-9]{20})$/)?.[1];
   const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : path === '/app/profile' || path === '/app/settings/account' ? 'Settings' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
-    <div className="shell">
+    <div className={`shell${portfolioId ? ' editing' : ''}`}>
       <aside className="side" aria-label="Main menu">
         <div className="brand">{BRAND.name}</div>
-        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}{isAdmin && <Link to="/app/admin">Admin</Link>}</nav>
+        <nav className="nav" aria-label="Main">{NAV.map(([to, label, icon]) => <Link key={to} to={to} icon={icon} label={label} />)}{isAdmin && <Link to="/app/admin" icon="admin" label="Admin" />}</nav>
         <div className="spacer" />
         <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
       </aside>

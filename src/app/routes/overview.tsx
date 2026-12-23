@@ -17,7 +17,7 @@ import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import { opensOf } from './analytics';
 import { Thumb } from './cases';
-import { loadProfile } from './portfolios';
+import { loadProfile } from '../lib/profile';
 
 const ROWS = 4;   // per list; the rest is one click away
 const bookUrl = (id: string, tab?: 'cases' | 'publish') => `/app/portfolios/${id}${tab ? `?tab=${tab}` : ''}`;

@@ -76,7 +76,7 @@ await page.getByRole('link', { name: 'Case Library', exact: true }).click();
 await page.locator('.cl-row').first().click();
 await page.getByRole('button', { name: 'Add to portfolio' }).click();
 await page.getByRole('group', { name: 'Add to which portfolio' }).getByRole('button', { name: 'Workbench test book' }).click();
-await page.getByRole('tab', { name: 'Cases (1)' }).waitFor({ timeout: 20000 });
+await page.locator('.ed-row.on').waitFor({ timeout: 20000 }); if (await page.locator('.ed-row').count() !== 1) throw new Error('expected one case in the book');
 console.log('added from the library; address bar clean:', !new URL(page.url()).search);
 await page.getByRole('link', { name: 'Case Library', exact: true }).click();
 await page.locator('.cl-row').first().click();

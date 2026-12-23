@@ -42,7 +42,7 @@ const addCase = async (title, specialty, consent = true) => {
 // Every new account has its automatic portfolio; a case is in it as soon as it exists.
 const books = () => page.getByRole('link', { name: 'My Portfolios', exact: true }).click();
 await books();
-const mine = page.locator('.wall-book', { hasText: 'My Portfolio' });
+const film = page.locator('.ed-film'), mine = page.locator('.wall-book', { hasText: 'My Portfolio' });
 await mine.locator('img[src="/covers/smile.webp"]').waitFor({ timeout: 15000 });
 check(await page.locator('.wall-book h2').count() === 1 && (await mine.innerText()).includes('Fills itself with your cases'), 'a new account has one book, with the smile cover');
 await mine.locator('.wall-more summary').click();
@@ -54,19 +54,22 @@ await books(); await mine.getByText('1 case').waitFor({ timeout: 15000 }).then((
 await addCase('Crossbite (synthetic)', 'Orthodontics');
 await books(); await mine.getByText('2 cases').waitFor({ timeout: 15000 }); await mine.locator('h2 a').click();
 await page.locator('.pv-side').first().waitFor({ timeout: 20000 });
-check(await page.locator('.pv-cell img').count() >= 4 && await page.locator('.pv-side').count() === 2, 'the first case joined, Before and After on one page');
+check(await film.locator('.pv-cell img').count() >= 4 && await film.locator('.pv-side').count() === 2, 'the first case joined, Before and After on one page');
 await addCase('Implant (synthetic)', 'Implant dentistry');
 await page.waitForTimeout(2500);
 await page.getByRole('link', { name: 'Overview', exact: true }).click();
 await page.locator('.ov-lists li', { hasText: 'My Portfolio' }).waitFor({ timeout: 15000 });
 await page.locator('.ov-lists li a', { hasText: 'My Portfolio' }).click();
 await page.locator('.pv-chapter').first().waitFor({ timeout: 20000 });
-check(await page.locator('.pv-side').count() === 4 && await page.locator('.pv-chapter').count() >= 2, 'the second case joined by itself; each specialty opens with its page');
+check(await film.locator('.pv-side').count() === 4 && await film.locator('.pv-chapter').count() >= 2, 'the second case joined by itself; each specialty opens with its page');
 await page.waitForTimeout(1200); await shot(page, 'auto-1');
-await page.getByRole('tab', { name: /Cases/ }).click(); await page.waitForTimeout(300); await page.screenshot({ path: OUT + 'auto-2.png' });
+await page.getByRole('tab', { name: 'Cases', selected: false }).click({ timeout: 800 }).catch(() => {}); await page.waitForTimeout(300); await page.screenshot({ path: OUT + 'auto-2.png' });
 
 // Free placement
-await page.getByRole('button', { name: 'Place freely' }).first().click();
+await page.locator('.ed-name', { hasText: 'Crossbite' }).click();
+await page.locator('.ed-stage .pv-side').first().waitFor(); check(await page.locator('.ed-stage .pv-side').count() === 2, 'opening a case turns the book to it');
+await page.waitForTimeout(500); await page.screenshot({ path: OUT + 'editor-case.png' });
+await page.getByRole('button', { name: 'Place freely', exact: true }).first().click();
 const fe = page.locator('.fe'); await fe.waitFor();
 await page.waitForFunction(() => document.querySelectorAll('.fe img.thumb').length >= 4, null, { timeout: 20000 });
 await page.waitForTimeout(700); await page.screenshot({ path: OUT + 'free-1.png' });
@@ -95,12 +98,12 @@ check(await fe.getByText('Not on a page (1)').count() === 1, 'a photo taken off 
 await page.waitForTimeout(400); await page.screenshot({ path: OUT + 'free-2.png' });
 await fe.getByRole('button', { name: 'Done' }).click();
 await page.locator('.pv-free').first().waitFor();
-await page.getByRole('status').filter({ hasText: 'Saved, encrypted' }).waitFor({ timeout: 15000 });
+await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
 await page.reload(); await page.locator('.pv-free').first().waitFor({ timeout: 30000 });
-check(await page.locator('.pv-free figure').count() === 3, 'it is kept after a reload');
+check(await film.locator('.pv-free figure').count() === 3, 'it is kept after a reload');
 
 // Published
-await page.getByRole('tab', { name: 'Publish' }).click();
+await page.getByRole('tab', { name: 'Share' }).click();
 check(await page.locator('.waiting', { hasText: 'Unfinished (synthetic): no photos yet' }).count() === 1, 'the Publish tab names the case readers will not get');
 await page.getByRole('button', { name: 'Publish', exact: true }).last().click();
 const linkBox = page.getByLabel('Portfolio link').first(); await linkBox.waitFor({ timeout: 30000 });

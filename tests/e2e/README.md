@@ -14,6 +14,7 @@ They drive the real app with Playwright against the emulators, using synthetic i
 | stale.mjs | Copy or Open with unpublished edits asks to publish first |
 | overview.mjs | the Overview page's next step at every stage, from a new account to a shared portfolio |
 | analytics.mjs | the Analytics page: opens per day for all books and for one, the three periods, a small window |
+| editor.mjs | the portfolio editor: every tool, turning pages, moving photos and sections, a small window |
 | auto.mjs | the automatic portfolio, Before and After on one page, free placement (editor and shared book), the profile inside Settings |
 | wall.mjs | My Portfolios and covers: illustration, own photo, plain, PDF; the shared book's cover; long names, filters, delete |
 | bg.mjs | background colour, photo and blur behind the book: preview and shared link |

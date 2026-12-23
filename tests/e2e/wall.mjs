@@ -39,11 +39,11 @@ const make = async title => {
 };
 for (const t of ['Smile Portfolio 2026', 'UserGuide_Medit_ScanforClinics_en_US_with_a_name_that_never_seems_to_end_2601_261120_215828-219-242 (1)', 'Internship', 'Implant cases', 'mmm']) await make(t);
 const mine = () => page.getByRole('link', { name: 'My Portfolios', exact: true }).click(), book = t => page.locator('.wall-book', { hasText: t });
-const design = async () => { await page.getByRole('tab', { name: 'Design' }).click(); }, saved = async () => { await page.waitForTimeout(1500); await page.getByRole('status').filter({ hasText: 'Saved, encrypted' }).waitFor({ timeout: 15000 }); };
+const design = async () => { await page.getByRole('tab', { name: 'Cover and colours' }).click(); }, saved = async () => { await page.waitForTimeout(1500); await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 }); };
 // The cover: an illustration, then the shared book shows the same one.
 await design(); await shot(page, 'wall-picker'); await page.getByRole('button', { name: 'Clear aligner' }).click(); await saved();
-check(await page.locator('.pv-page .bc img[src="/covers/aligner.webp"]').count() === 1, 'the preview shows the chosen cover');
-await page.getByRole('tab', { name: 'Publish' }).click(); await page.getByRole('button', { name: 'Publish', exact: true }).last().click(); const link = page.getByLabel('Portfolio link').first(); await link.waitFor({ timeout: 30000 });
+check(await page.locator('.ed-stage .bc img[src="/covers/aligner.webp"]').count() === 1, 'the preview shows the chosen cover');
+await page.getByRole('tab', { name: 'Share' }).click(); await page.getByRole('button', { name: 'Publish', exact: true }).last().click(); const link = page.getByLabel('Portfolio link').first(); await link.waitFor({ timeout: 30000 });
 const reader = await page.context().newPage(); await reader.goto(await link.inputValue()); await reader.locator('.cv-art').first().waitFor({ timeout: 20000 }); await reader.waitForTimeout(1800);
 check(await reader.locator('.cv-art').first().evaluate(i => i.naturalWidth > 0 && i.src.endsWith('/covers/aligner.webp')), 'the shared book shows it too'); await reader.screenshot({ path: OUT + 'wall-shared.png' }); await reader.close();
 // The dentist's own photo as the cover.
