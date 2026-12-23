@@ -2,6 +2,7 @@
 import { BRAND, LEGAL } from '../shared/config';
 import { renderReader } from '../viewer/reader';
 import { demoBook } from './demo';
+import { featureArt } from './feature-art';
 import { landingBook } from './landing-book';
 import { LEGAL_PAGES } from './legal';
 import '../shared/fonts.css';
@@ -40,12 +41,12 @@ function landing() {
 
     <section class="s-grid" aria-labelledby="features-h">
       <h2 id="features-h">One book for every kind of dentistry</h2>
-      <div><h3>Before and After, side by side</h3><p>Each case opens as its own spread, matched view by view. Move any photo if you prefer another arrangement.</p></div>
-      <div><h3>Sorted on your computer</h3><p>Portraits, close-ups and radiographs are sorted by a model that runs in your browser. Nothing goes to an outside AI service.</p></div>
-      <div><h3>Set like a magazine</h3><p>Your case notes flow into the space around the photographs. Pick a template, a cover, a colour and a type style.</p></div>
-      <div><h3>Encrypted before upload</h3><p>Photos and case notes are encrypted in your browser with keys only you hold, and only encrypted copies are stored.</p></div>
-      <div><h3>Privacy tools built in</h3><p>Crop and adjust photos, and cover eyes, faces or names. Shared books only ever get the covered copy.</p></div>
-      <div><h3>Share your way</h3><p>Private links, password-protected links or public pages, with QR codes, website embedding and PDF export.</p></div>
+      <div><canvas data-art="compare" aria-hidden="true"></canvas><h3>Before and After, side by side</h3><p>Each case opens as its own spread, matched view by view. Move any photo if you prefer another arrangement.</p></div>
+      <div><canvas data-art="sort" aria-hidden="true"></canvas><h3>Sorted on your computer</h3><p>Portraits, close-ups and radiographs are sorted by a model that runs in your browser. Nothing goes to an outside AI service.</p></div>
+      <div><canvas data-art="magazine" aria-hidden="true"></canvas><h3>Set like a magazine</h3><p>Your case notes flow into the space around the photographs. Pick a template, a cover, a colour and a type style.</p></div>
+      <div><canvas data-art="lock" aria-hidden="true"></canvas><h3>Encrypted before upload</h3><p>Photos and case notes are encrypted in your browser with keys only you hold, and only encrypted copies are stored.</p></div>
+      <div><canvas data-art="privacy" aria-hidden="true"></canvas><h3>Privacy tools built in</h3><p>Crop and adjust photos, and cover eyes, faces or names. Shared books only ever get the covered copy.</p></div>
+      <div><canvas data-art="share" aria-hidden="true"></canvas><h3>Share your way</h3><p>Private links, password-protected links or public pages, with QR codes, website embedding and PDF export.</p></div>
     </section>
 
     <section class="s-steps">
@@ -64,6 +65,7 @@ function landing() {
       <p>You confirm patient consent for every case you add, and we record that confirmation. Use the privacy tools to remove anything that identifies a patient before sharing. Data is stored in the European Union (Belgium). Read the <a href="/privacy">Privacy Policy</a> for details. The people and cases in the book above are invented.</p>
     </section>
   </main>${footer}`;
+  void document.fonts.load('300 20px "Folio Display"').catch(() => []).then(() => featureArt(root));
   landingBook(document.getElementById('hero-book')!).catch(e => console.error('landing book', e));
 }
 
