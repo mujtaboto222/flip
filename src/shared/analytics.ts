@@ -28,7 +28,8 @@ export function summarize(rows: DayStats[], days: number, now = Date.now()): Sum
     const p = Number(k);
     if (Number.isInteger(p) && p >= 0) pages.set(p, (pages.get(p) ?? 0) + n(v));
   }
-  const byDay = new Map(use.map(r => [r.day, n(r.opens)]));
+  const byDay = new Map<string, number>();   // the rows may come from several books
+  for (const r of use) byDay.set(r.day, (byDay.get(r.day) ?? 0) + n(r.opens));
   return {
     opens: sum(r => r.opens), visitors: sum(r => r.visitors),
     avgSeconds: reads ? Math.round(sum(r => r.seconds) / reads) : 0,
@@ -38,6 +39,14 @@ export function summarize(rows: DayStats[], days: number, now = Date.now()): Sum
     daily: range.map(day => ({ day, opens: byDay.get(day) ?? 0 })),
     topPages: [...pages].map(([page, views]) => ({ page, views })).sort((a, b) => b.views - a.views || a.page - b.page).slice(0, 5),
   };
+}
+
+/** Round whole-number marks for the axis, from 0 to at least `max`; at most 5 of them. */
+export function axisMarks(max: number): number[] {
+  const top = Math.max(1, Math.ceil(max));
+  let step = 1;   // 1, 2, 5, 10, 20, 50…
+  while (top / step > 4) step = String(step)[0] === '2' ? step * 2.5 : step * 2;
+  return Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => i * step);
 }
 
 export function duration(s: number): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayRange, duration, summarize } from './analytics';
+import { axisMarks, dayRange, duration, summarize } from './analytics';
 
 const NOW = Date.UTC(2026, 11, 19, 12);
 describe('analytics summary', () => {
@@ -15,6 +15,14 @@ describe('analytics summary', () => {
     expect(s.avgSeconds).toBe(50); expect(s.finishedShare).toBeCloseTo(1 / 3);
     expect(s.devices).toEqual({ phone: 1, tablet: 0, desktop: 2 });
     expect(s.topPages).toEqual([{ page: 0, views: 2 }, { page: 3, views: 2 }, { page: 5, views: 1 }]);
+  });
+  it('adds the same day of several books together', () => {
+    const s = summarize([{ day: '20261219', opens: 3 }, { day: '20261219', opens: 2 }], 7, NOW);
+    expect(s.daily.at(-1)!.opens).toBe(5); expect(s.opens).toBe(5);
+  });
+  it('gives round axis marks', () => {
+    expect(axisMarks(0)).toEqual([0, 1]); expect(axisMarks(3)).toEqual([0, 1, 2, 3]); expect(axisMarks(5)).toEqual([0, 2, 4, 6]);
+    for (let m = 1; m < 3000; m++) { const a = axisMarks(m); expect(a.at(-1)).toBeGreaterThanOrEqual(m); expect(a.length).toBeLessThanOrEqual(5); }
   });
   it('ignores bad numbers and handles no reads', () => {
     const s = summarize([{ day: '20261219', opens: -4, reads: 0, seconds: 99, pages: { x: 3 } as Record<string, number> }], 1, NOW);

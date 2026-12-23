@@ -13,6 +13,7 @@ They drive the real app with Playwright against the emulators, using synthetic i
 | dup.mjs | paste a photo from the clipboard; replace a photo in place; the Case Library workbench (select, preview, duplicate, add to a portfolio) |
 | stale.mjs | Copy or Open with unpublished edits asks to publish first |
 | overview.mjs | the Overview page's next step at every stage, from a new account to a shared portfolio |
+| analytics.mjs | the Analytics page: opens per day for all books and for one, the three periods, a small window |
 | auto.mjs | the automatic portfolio, Before and After on one page, free placement (editor and shared book), the profile inside Settings |
 | wall.mjs | My Portfolios and covers: illustration, own photo, plain, PDF; the shared book's cover; long names, filters, delete |
 | bg.mjs | background colour, photo and blur behind the book: preview and shared link |
