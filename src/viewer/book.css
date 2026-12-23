@@ -143,9 +143,8 @@
 .volume .stack.r { left: 50%; right: calc(var(--to) - var(--sr)); border-radius: 0 calc(var(--page-r) + 2px) calc(var(--page-r) + 2px) 0; }
 .volume .board { transition: left .5s ease, right .5s ease, opacity .3s ease; }
 .volume.closed .board { opacity: 0; }
-.volume.closed .stack { top: 3px; bottom: -3px; }
-.volume.closed::after { content: ""; position: absolute; left: var(--from); right: calc(var(--to) - var(--sr)); bottom: -4px; height: 4px; border-radius: 0 0 3px 3px;
-  background: repeating-linear-gradient(180deg, #fdfdfd 0 1px, #e2e2e2 1px 2px); box-shadow: 0 12px 16px -10px rgba(0,0,0,.45); }
+/* Closed, the block of page edges itself shows below the cover, so its outer corner stays round. */
+.volume.closed .stack { bottom: -4px; --ledge: 4px; box-shadow: 0 12px 16px -10px rgba(0,0,0,.45); }
 @media (prefers-reduced-motion: reduce) { .volume > div { transition: none; } }
 
 /* Turning pages (curl.ts). A closed book lies in the middle and slides aside as it opens. */
