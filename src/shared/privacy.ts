@@ -54,7 +54,7 @@ export function toView(r: { x: number; y: number; w: number; h: number }, W: num
 }
 
 /** Draw the covers into the photo: coarse pixels (about 10 blocks across a cover) or a solid bar. */
-export async function bakeMasks(blob: Blob, masks: Mask[]): Promise<Blob> {
+export async function bakeMasks(blob: Blob, masks: Mask[], soft = false): Promise<Blob> {
   const bmp = await createImageBitmap(blob);
   try {
     const W = bmp.width, H = bmp.height;
@@ -69,7 +69,8 @@ export async function bakeMasks(blob: Blob, masks: Mask[]): Promise<Blob> {
       const small = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(sw, sh) : Object.assign(document.createElement('canvas'), { width: sw, height: sh });
       const sctx = small.getContext('2d') as CanvasRenderingContext2D;
       sctx.drawImage(canvas as CanvasImageSource, x, y, w, h, 0, 0, sw, sh);
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = soft;   // soft: the same few samples, blended into a blur
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(small as CanvasImageSource, 0, 0, sw, sh, x, y, w, h);
       ctx.imageSmoothingEnabled = true;
     }

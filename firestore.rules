@@ -64,8 +64,8 @@ service cloud.firestore {
       allow read: if ownsDoc();
       allow update: if ownsDoc() && verified() && notSuspended()
         && changedOnly(['title', 'type', 'templateId', 'design', 'caseIds', 'assetIds', 'encDraft', 'wrappedPDK', 'encShare', 'hasUnpublishedChanges', 'fromPdf', 'updatedAt'])
-        // assetIds: page images of a book made from a PDF and the background photo (kept from clean-up)
-        && (!('assetIds' in request.resource.data) || (request.resource.data.assetIds is list && request.resource.data.assetIds.size() <= 121))
+        // assetIds: page images of a book made from a PDF, the background photo and eye-blurred copies (kept from clean-up)
+        && (!('assetIds' in request.resource.data) || (request.resource.data.assetIds is list && request.resource.data.assetIds.size() <= 621))
         && request.resource.data.updatedAt == request.time;
 
       match /versions/{vid} {

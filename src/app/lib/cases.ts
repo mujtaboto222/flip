@@ -167,8 +167,8 @@ export async function addPhoto(uid: string, file: Blob, onProgress?: (f: number)
  * Privacy covers: bake the covers into a new encrypted copy made from the uncovered photo's large view size.
  * The uncovered photo is left as it is (still encrypted) so the covers can be changed or removed later.
  */
-export async function addCovered(uid: string, fromAssetId: string, masks: Mask[]): Promise<{ assetId: string; w: number; h: number }> {
-  const baked = await bakeMasks(await imageBlob(uid, fromAssetId, 'view'), masks);
+export async function addCovered(uid: string, fromAssetId: string, masks: Mask[], soft = false): Promise<{ assetId: string; w: number; h: number }> {
+  const baked = await bakeMasks(await imageBlob(uid, fromAssetId, 'view'), masks, soft);
   const photo = await processPhoto(baked);
   const assetId = await stage(uid, photo);
   urls.set(`${assetId}|thumb`, Promise.resolve(preview(photo)));

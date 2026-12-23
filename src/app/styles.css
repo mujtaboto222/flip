@@ -439,3 +439,4 @@ textarea.input { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .bg-blur { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .bg-blur input { flex: 1; }
 .flip-preview .fp-nav .bz-pct { font-size: 13px; }
+.eye-missed { flex-wrap: wrap; gap: 6px; margin-top: 8px; } .eye-missed img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }

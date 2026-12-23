@@ -7,6 +7,7 @@ import { httpsCallable } from 'firebase/functions';
 import { fromB64url, newContentKey, openJson, sealJson, toB64url, unwrapContent, wrap } from '../crypto';
 import { newAssetId } from './assets';
 import type { CaseOverride } from './overrides';
+import type { EyeCopies } from './eyes';
 
 export type PortfolioType = 'clinical' | 'professional' | 'flexible';
 export const PORTFOLIO_TYPES: { id: PortfolioType; name: string; about: string }[] = [
@@ -23,7 +24,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop }   // template: a BookTemplate id; none = each case's own specialty
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean }   // template: a BookTemplate id; none = each case's own specialty
 /** What surrounds the open book: a colour, optionally a photo over it, which can be blurred (px). */
 export interface Backdrop { color: string; blur: number; image?: Sheet }
 export const BG_COLORS = ['#ffffff', '#f2f4f7', '#e8f0fb', '#e9efe9', '#1d3557', '#1f3b2d', '#2b2b2e', '#0e0e10'] as const;
@@ -43,6 +44,7 @@ export interface PortfolioDraft {
   sheets?: Sheet[];          // a book made from a PDF: these pages are the whole book
   cases: PortfolioCase[];
   design: Design;
+  eyes?: EyeCopies;          // blurred copies made for this book (design.blurEyes)
 }
 
 export const DRAFT_LIMITS = { title: 120, subtitle: 200, sectionTitle: 80, body: 4000, sections: 20, cases: 200 } as const;
@@ -77,8 +79,15 @@ function cleanBackdrop(v: unknown): { bg?: Backdrop } {
   const image = cleanSheets(b.image ? [b.image] : []).sheets?.[0];
   return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
 }
-/** Every encrypted image a draft holds beyond its cases: PDF pages and the background photo. */
-export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : [])];
+export const MAX_EYES = 500;
+function cleanEyes(v: unknown): { eyes?: EyeCopies } {
+  if (!v || typeof v !== 'object') return {};
+  const eyes = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => /^[A-Za-z0-9]{20}$/.test(k)).slice(-MAX_EYES)
+    .flatMap(([k, e]): [string, Sheet | 0][] => { if (e === 0) return [[k, 0]]; const copy = cleanSheets([e]).sheets?.[0]; return copy ? [[k, copy]] : []; }));
+  return Object.keys(eyes).length ? { eyes } : {};
+}
+/** Every encrypted image a draft holds beyond its cases: PDF pages, the background photo, blurred copies. */
+export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...Object.values(d.eyes ?? {}).flatMap(e => e ? [e.assetId] : [])];
 
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
@@ -91,7 +100,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
     .slice(0, L.cases).map(c => ({ caseId: c.caseId, override: c.override && typeof c.override === 'object' ? c.override : {} }));
   const design = d.design ?? ({} as Partial<Design>);
   return {
-    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets),
+    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanEyes(d.eyes),
     design: {
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
@@ -100,6 +109,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       font: isFont(design.font) ? design.font : 'light',
       ...(templateById(design.template) ? { template: design.template } : {}),
       ...cleanBackdrop(design.bg),
+      ...(design.blurEyes === true ? { blurEyes: true } : {}),
     },
   };
 }

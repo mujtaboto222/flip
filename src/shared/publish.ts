@@ -13,6 +13,7 @@ import {
 } from '../crypto';
 import { newAssetId } from './assets';
 import type { BookCase, BookPage } from './book';
+import { coverEyes } from './eyes';
 import type { Design, PortfolioDraft } from './portfolio';
 import { LIST_SECTIONS, type ListKey, type Profile, type ProfileEntry } from './profile';
 import { TEXT_FIELDS, type TextField } from './overrides';
@@ -62,7 +63,8 @@ export interface Manifest {
 export type ManifestBody = Omit<Manifest, 'pid' | 'vid' | 'assets'>;
 
 /** What the published book shows, built from the draft. Only sections that are switched on contribute profile data. */
-export function buildManifest(draft: PortfolioDraft, profile: Profile, cases: BookCase[], pages: BookPage[]): { body: ManifestBody; assetIds: string[] } {
+export function buildManifest(draft: PortfolioDraft, profile: Profile, cases: BookCase[], book: BookPage[]): { body: ManifestBody; assetIds: string[]; eyesPending: number } {
+  const { pages, pending: eyesPending } = draft.design.blurEyes ? coverEyes(book, draft.eyes) : { pages: book, pending: 0 };
   const on = new Set(draft.sections.filter(s => s.enabled).map(s => s.kind));
   const lists: PublicProfile['lists'] = {};
   for (const [k] of LIST_SECTIONS) if (on.has(k) && profile[k].length) lists[k] = profile[k];
@@ -81,7 +83,7 @@ export function buildManifest(draft: PortfolioDraft, profile: Profile, cases: Bo
       cases: cases.map(c => Object.fromEntries(TEXT_FIELDS.map(f => [f, c.resolved.text[f] ?? ''])) as PublishedCase),
       pages,
     },
-    assetIds,
+    assetIds, eyesPending,
   };
 }
 

@@ -10,10 +10,11 @@ import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, 
 import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, BG_COLORS, MAX_BLUR, type Backdrop, type PortfolioDraft, type PortfolioType, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
-import { addPhoto, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
+import { addCovered, addPhoto, imageBlob, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
 import { claimSlug, createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
+import { eyeTargets } from '../../shared/eyes';
 import { BRAND } from '../../shared/config';
 import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
@@ -237,6 +238,25 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   const pages = useMemo(() => draft ? composeBook(draft, bookCases, profile) : [], [draft, bookCases, profile]);
   const plan = usePlan();
 
+  // Eye blur: make a blurred copy of each extra-oral photo that does not have one, one at a time.
+  const faces = useMemo(() => draft?.design.blurEyes ? eyeTargets(pages) : [], [draft?.design.blurEyes, pages]);
+  const eyesTodo = faces.filter(f => draft?.eyes?.[f.assetId] === undefined);
+  const eyesBusy = useRef(false);
+  const [eyesError, setEyesError] = useState(false);
+  useEffect(() => {
+    const next = eyesTodo[0];
+    if (!next || eyesBusy.current || eyesError) return;
+    eyesBusy.current = true;
+    (async () => {
+      const { findEyeMasks } = await import('../lib/eyes');
+      const masks = await findEyeMasks(await imageBlob(uid, next.assetId, 'view'), next.edit);
+      const copy = masks.length ? await addCovered(uid, next.assetId, masks, true) : 0 as const;
+      eyesBusy.current = false;
+      change(d => ({ ...d, eyes: { ...d.eyes, [next.assetId]: copy } }));
+    })().catch(() => { eyesBusy.current = false; setEyesError(true); });
+  }, [eyesTodo[0]?.assetId, eyesError, draft?.eyes]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyes?.[f.assetId] === 0).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false) };
+
   if (loadError) return (<><header className="page-head"><h1>Portfolio</h1></header><p className="notice error">{loadError}</p></>);
   if (!draft || !base || !library) return <p className="muted">Decrypting portfolio…</p>;
   const missing = draft.cases.filter(c => !library.has(c.caseId)).length;
@@ -264,11 +284,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           ? <div className="stack"><p className="notice">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then Publish to share it.</p></div>
           : <ContentPanel draft={draft} change={change} />)}
         {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} />}
-        {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} />}
+        {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} eyes={eyes} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={() => buildManifest(draft, profile, bookCases, pages)}
-          onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
+          eyes={eyes} onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       {editingPhoto && (() => {
         const bc = bookCases.find(x => x.caseId === editingPhoto.caseId), m = library.get(editingPhoto.caseId);
@@ -299,9 +319,9 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
 type Change = (f: (d: PortfolioDraft) => PortfolioDraft) => void;
 
-function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }: {
+function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, eyes, onChange }: {
   uid: string; row: PortfolioRow; pdk: CryptoKey; unsaved: boolean;
-  beforePublish: () => Promise<void>; build: () => ReturnType<typeof buildManifest>; onChange: (r: Partial<PortfolioRow>) => void;
+  beforePublish: () => Promise<void>; build: () => ReturnType<typeof buildManifest>; eyes: EyeState; onChange: (r: Partial<PortfolioRow>) => void;
 }) {
   const [share, setShare] = useState<ShareState | null | undefined>(undefined);
   const [mode, setMode] = useState<ShareMode>('unlisted'), [password, setPassword] = useState('');
@@ -320,7 +340,8 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
     try {
       await beforePublish();
       const s = next ?? share!;
-      const { body, assetIds } = build();
+      const { body, assetIds, eyesPending } = build();
+      if (eyesPending) throw new Error('Eyes are still being blurred. Publish again when that is done.');
       const r = await publish(uid, row.id, pdk, s, next !== null, body, assetIds);
       setShare(s); setEditing(false); setPassword('');
       onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false, ...(r.encShare ? { encShare: r.encShare } : {}) });
@@ -370,6 +391,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, onChange }
   return (
     <div className="stack">
       {error && <p className="notice error small" role="alert">{error}</p>}
+      {(eyes.todo > 0 || eyes.missed.length > 0) && <EyeStatus uid={uid} eyes={eyes} />}
       {!live ? (<>
         <p className="small muted">Publishing makes an encrypted copy of this portfolio as it is now. Later edits stay private until you publish them.</p>
         {chooser}
@@ -480,7 +502,8 @@ function PdfExport({ uid, build }: { uid: string; build: () => ReturnType<typeof
   const run = async () => {
     setError(null);
     try {
-      const { body, assetIds } = build();
+      const { body, assetIds, eyesPending } = build();
+      if (eyesPending) return setError('Eyes are still being blurred. Export again when that is done.');
       await exportPdf(uid, body, assetIds, (d, t) => setState(d < t ? `Preparing photos ${d}/${t}…` : 'Opening print dialog…'));
     } catch { setError('Could not prepare the PDF. Check your connection and try again.'); }
     finally { setState(null); }
@@ -631,7 +654,20 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
   );
 }
 
-function DesignPanel({ uid, draft, change, specialty }: { uid: string; draft: PortfolioDraft; change: Change; specialty: string }) {
+interface EyeState { total: number; todo: number; missed: string[]; failed: boolean; retry: () => void }
+
+/** Where the blurring stands, and which photos the owner has to check by hand. */
+function EyeStatus({ uid, eyes }: { uid: string; eyes: EyeState }) {
+  return (<div className="stack" role="status">
+    {eyes.failed ? <p className="notice error small">The eyes could not be blurred. Check your connection. <button className="btn" onClick={eyes.retry}>Try again</button></p>
+      : eyes.todo ? <p className="small muted">Blurring eyes… {eyes.total - eyes.todo} of {eyes.total} photos done.</p>
+      : <p className="small muted">{eyes.total ? `Checked ${eyes.total} photo${eyes.total === 1 ? '' : 's'} for faces.` : 'No face photos in this book yet.'}</p>}
+    {eyes.missed.length > 0 && <div className="notice small"><strong>No eyes found in {eyes.missed.length} photo{eyes.missed.length === 1 ? '' : 's'}.</strong> {eyes.missed.length === 1 ? 'It is' : 'They are'} shown as is. If eyes are visible, open the case and cover them with Pixelate area.
+      <div className="row eye-missed">{eyes.missed.slice(0, 12).map(id => <Thumb key={id} uid={uid} assetId={id} alt="Photo with no eyes found" />)}</div></div>}
+  </div>);
+}
+
+function DesignPanel({ uid, draft, change, specialty, eyes }: { uid: string; draft: PortfolioDraft; change: Change; specialty: string; eyes: EyeState }) {
   const d = draft.design;
   const current = templateById(d.template);
   const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
@@ -691,6 +727,9 @@ function DesignPanel({ uid, draft, change, specialty }: { uid: string; draft: Po
         <span className="small faint">Each case can choose its own in the Cases tab.</span>
       </fieldset>
       <label className="check"><input type="checkbox" checked={d.captions} onChange={e => change(x => ({ ...x, design: { ...x.design, captions: e.target.checked } }))} /><span>Show photo captions (Extra-oral, Intra-oral, Radiograph)</span></label>
+      <div className="field"><label className="check"><input type="checkbox" checked={!!d.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked } }))} /><span>Blur eyes in extra-oral photos</span></label>
+        {d.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small faint">Automatic detection can miss or misplace a cover, above all on profile views. Check every face in Preview flipbook before publishing.</p></>}
+      </div>
       <BackdropField uid={uid} bg={d.bg} change={change} />
     </div>
   );
@@ -847,7 +886,7 @@ function PreviewPage({ uid, page, draft, profile, cases, picked, onPick, onTextA
           onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
           onDrop={e => { e.preventDefault(); if (target) go(); }}
           onClick={go} onDoubleClick={() => { if (filled && master) onEditPhoto(c.caseId, master); }} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
-          {filled ? <Thumb uid={uid} assetId={cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
+          {filled ? <Thumb uid={uid} assetId={(draft.design.blurEyes && draft.eyes?.[cell.assetId!] || null)?.assetId ?? cell.assetId!} alt={captionOf(cell)} edit={cell.edit} /> : null}
           {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
         </div>
         );
