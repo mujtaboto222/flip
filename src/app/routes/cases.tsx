@@ -4,7 +4,7 @@ import { db } from '../../shared/firebase';
 import { CONSENT_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { CASE_TEXT_LIMITS as L, caseAssetIds, newStageId, sealCase, type CaseContent, type CasePhoto } from '../../shared/cases';
 import { GROUP_NAMES, LABEL_GROUP, OTHER, classifyUpright, type Group } from '../../organizer';
-import { automaticIds, leaveAutomatic, listPortfolios, seenPortfolios, syncAutomatic, type PortfolioRow } from '../lib/portfolios';
+import { automaticIds, caseChanged, leaveAutomatic, listPortfolios, seenPortfolios, syncAutomatic, type PortfolioRow } from '../lib/portfolios';
 
 /** What the dentist sees and sets. The organizer's detailed view stays hidden and drives layout and pairing. */
 const GROUPS: [Group, string][] = [['extra-oral', 'Extra-oral'], ['intra-oral', 'Intra-oral'], ['x-ray', 'Radiograph']];
@@ -388,7 +388,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       const row = { ...loaded.row, assetIds, contentVersion, consentId, specialty, enc, updatedAt: new Date() };
       setLoaded({ ...loaded, row }); rememberCase({ row, ck: loaded.ck, content: c });
       setDirty(false); setState('saved');
-      void syncAutomatic(uid).catch(() => undefined);
+      void syncAutomatic(uid).then(() => caseChanged(uid, caseId)).catch(() => undefined);
     } catch { setError('Could not save. Check your connection and try again.'); setState('idle'); }
   };
 

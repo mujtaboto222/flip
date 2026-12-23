@@ -141,14 +141,14 @@ export async function openDraft(rec: { encDraft: string; wrappedPDK: string; typ
   return { pdk, draft };
 }
 
-/** New portfolio through the createPortfolio Function (plan limit). */
-export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string, auto = false, art?: CoverArt) {
+/** New portfolio through the createPortfolio Function (plan limit). builtIn: the automatic one every account has. */
+export async function createPortfolio(deps: { functions: Functions }, masterKey: CryptoKey, type: PortfolioType, title: string, art?: CoverArt, builtIn = false) {
   const portfolioId = newAssetId();
   const pdk = await newContentKey();
   const wrappedPDK = toB64url(await wrap(pdk, masterKey, pdkLabel(portfolioId)));
   const blank = newDraft(type, title);
-  const draft: PortfolioDraft = { ...blank, ...(art ? { design: { ...blank.design, front: { art } } } : {}), ...(auto ? { auto: { by: 'specialty' } } : {}) };
+  const draft: PortfolioDraft = { ...blank, ...(art ? { design: { ...blank.design, front: { art } } } : {}), ...(builtIn ? { auto: { by: 'specialty' } } : {}) };
   const encDraft = await sealDraft(pdk, portfolioId, draft, type);
-  await httpsCallable(deps.functions, 'createPortfolio')({ portfolioId, type, title, encDraft, wrappedPDK });
+  await httpsCallable(deps.functions, 'createPortfolio')({ portfolioId, type, title, encDraft, wrappedPDK, ...(builtIn ? { builtIn } : {}) });
   return { portfolioId, pdk, draft };
 }

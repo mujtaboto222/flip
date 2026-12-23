@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookCasesOf, waitingFor, withNewCases, type LibraryCase } from './auto';
+import { bookCasesOf, finishedOnly, waitingFor, withNewCases, type LibraryCase } from './auto';
 import { composeBook, type BookPage } from './book';
 import { buildManifest } from './publish';
 import { cleanFree, freeFrom, snapMove, unplaced } from './free';
@@ -38,12 +38,14 @@ describe('Before and After on one page', () => {
 
 describe('automatic portfolio', () => {
   const auto = (d: Partial<PortfolioDraft> = {}): PortfolioDraft => ({ ...newDraft('clinical', 'My cases'), auto: { by: 'specialty' }, ...d });
-  it('takes in finished cases only, once, newest first, and respects cases taken out', () => {
+  it('takes in every case, finished or not, once, newest first, and respects cases taken out', () => {
     const cases = [lib('one', 'Implant dentistry', 1, 1), lib('two', 'Orthodontics', 1, 2), { ...lib('noconsent', 'Orthodontics', 1, 3), consentId: null }, lib('empty', 'Orthodontics', 0, 4)];
     const d = withNewCases(auto(), cases);
-    expect(d.cases.map(c => c.caseId)).toEqual([id('two'), id('one')]);
+    expect(d.cases.map(c => c.caseId)).toEqual([id('empty'), id('noconsent'), id('two'), id('one')]);
+    expect(finishedOnly(d, cases).cases.map(c => c.caseId)).toEqual([id('two'), id('one')]);   // what readers get
+    const plain = { ...d, auto: undefined }; expect(finishedOnly(plain, cases)).toBe(plain);
     expect(withNewCases(d, cases)).toBe(d);
-    expect(withNewCases(auto({ auto: { by: 'specialty', skip: [id('two')] } }), cases).cases.map(c => c.caseId)).toEqual([id('one')]);
+    expect(withNewCases(auto({ auto: { by: 'specialty', skip: [id('two')] } }), cases).cases.map(c => c.caseId)).toEqual([id('empty'), id('noconsent'), id('one')]);
     expect(withNewCases(newDraft('clinical', 'x'), cases).cases).toHaveLength(0);
     expect(cases.map(waitingFor)).toEqual([null, null, 'patient consent not confirmed', 'no photos yet']);
     expect(cleanDraft(d, 'clinical').auto).toEqual({ by: 'specialty' });

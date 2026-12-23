@@ -13,10 +13,11 @@ export interface PortfolioRow {
   id: string; type: PortfolioType; title: string; caseIds: string[]; status: string; activeVersion: string | null;
   hasUnpublishedChanges: boolean; updatedAt: Date | null; encDraft: string; wrappedPDK: string;
   slug: string | null; sharingMode: string | null; encShare: string | null;
+  builtIn: boolean;   // the automatic portfolio every account has (made below, not counted by the plan)
   fromPdf: boolean;   // a book made from a PDF (page images, no cases)
 }
 const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
-  id, fromPdf: typeof d.fromPdf === 'boolean' ? d.fromPdf : Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
+  id, builtIn: d.builtIn === true, fromPdf: typeof d.fromPdf === 'boolean' ? d.fromPdf : Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
   status: String(d.status ?? 'draft'), activeVersion: (d.activeVersion as string | null) ?? null, hasUnpublishedChanges: d.hasUnpublishedChanges === true,
   updatedAt: (d.updatedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null, encDraft: String(d.encDraft ?? ''), wrappedPDK: String(d.wrappedPDK ?? ''),
   slug: typeof d.slug === 'string' ? d.slug : null, sharingMode: typeof d.sharingMode === 'string' ? d.sharingMode : null,
@@ -34,6 +35,20 @@ export const seenPortfolios = (uid: string) => portfolioList?.uid === uid ? port
 export const seenPortfolio = (pid: string) => opened.get(pid) ?? null;
 
 export async function listPortfolios(uid: string) {
+  const rows = await fetchPortfolios(uid);
+  if (rows.some(r => r.builtIn)) return rows;
+  // First visit: the account gets its automatic portfolio. If that fails, the next visit tries again.
+  return (making ??= makeBuiltIn(uid, rows).finally(() => { making = null; })).then(() => fetchPortfolios(uid), () => rows);
+}
+let making: Promise<unknown> | null = null;
+/** An automatic portfolio the dentist made before becomes the built-in one (the fullest, if there are several). */
+async function makeBuiltIn(uid: string, rows: PortfolioRow[]) {
+  const own = (await Promise.all(rows.filter(r => !r.fromPdf).map(r => loadPortfolio(r.id).catch(() => null)))).filter(o => o?.draft.auto).map(o => o!.row);
+  const old = own.sort((a, b) => b.caseIds.length - a.caseIds.length)[0];
+  if (old) await httpsCallable(functions, 'createPortfolio')({ adopt: old.id });
+  else await createShared({ functions }, masterKey(), 'clinical', 'My Portfolio', 'smile', true);
+}
+async function fetchPortfolios(uid: string) {
   const snap = await getDocs(query(collection(db, 'portfolios'), where('ownerId', '==', uid)));
   const rows = snap.docs.map(d => asRow(d.id, d.data())).sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
   portfolioList = { uid, rows };
@@ -51,7 +66,7 @@ export async function loadPortfolio(pid: string) {
   return { row, pdk, draft };
 }
 
-export const createPortfolio = (type: PortfolioType, title: string, auto = false, art?: CoverArt) => createShared({ functions }, masterKey(), type, title, auto, art);
+export const createPortfolio = (type: PortfolioType, title: string, art?: CoverArt) => createShared({ functions }, masterKey(), type, title, art);
 export const deletePortfolio = (portfolioId: string) => httpsCallable(functions, 'deletePortfolio')({ portfolioId }).then(r => {
   opened.delete(portfolioId);
   if (portfolioList) portfolioList = { ...portfolioList, rows: portfolioList.rows.filter(p => p.id !== portfolioId) };
@@ -74,7 +89,7 @@ const automatic = async (uid: string) => (await Promise.all((seenPortfolios(uid)
 export const automaticIds = async (uid: string) => new Set((await automatic(uid)).map(o => o.row.id));
 
 let syncing: Promise<boolean> = Promise.resolve(false);
-/** Put every finished case into the automatic portfolios; true when one changed. The live version stays as it is until published. */
+/** Put every case into the automatic portfolios; true when one changed. The live version stays as it is until published. */
 export const syncAutomatic = (uid: string): Promise<boolean> => (syncing = syncing.catch(() => false).then(async () => {
   let changed = false;
   const books = await automatic(uid);
@@ -88,8 +103,15 @@ export const syncAutomatic = (uid: string): Promise<boolean> => (syncing = synci
   if (changed) await listPortfolios(uid);
   return changed;
 }));
+/** After a case is saved: its published books now differ from their live version, so they say so. */
+export async function caseChanged(uid: string, caseId: string) {
+  const rows = (await listPortfolios(uid)).filter(r => r.activeVersion && !r.hasUnpublishedChanges && r.caseIds.includes(caseId));
+  await Promise.all(rows.map(r => updateDoc(doc(db, 'portfolios', r.id), { hasUnpublishedChanges: true, updatedAt: serverTimestamp() })));
+  if (rows.length) await listPortfolios(uid);
+}
 /** Before a case is deleted: take it out of the automatic portfolios (from the others the dentist removes it). */
 export async function leaveAutomatic(uid: string, caseId: string) {
+  await syncing.catch(() => undefined);
   for (const o of await automatic(uid)) if (o.draft.cases.some(c => c.caseId === caseId)) {
     await saveDraft(o.row.id, o.pdk, o.row.type, { ...o.draft, cases: o.draft.cases.filter(c => c.caseId !== caseId) });
   }

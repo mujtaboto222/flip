@@ -11,7 +11,7 @@ import { ACCENTS, PORTFOLIO_TYPES, SECTION_NAMES, DRAFT_LIMITS as L, BG_COLORS, 
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
 import { addCovered, addPhoto, imageBlob, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
-import { claimSlug, createPortfolio, libraryOf, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
+import { claimSlug, createPortfolio, libraryOf, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolio, seenPortfolios, loadShare, myPlan, publish, saveDraft, syncAutomatic, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
 import { eyeTargets } from '../../shared/eyes';
@@ -28,7 +28,7 @@ import { opensOf } from './analytics';
 import { Thumb } from './cases';
 import { PhotoEditor } from './photo-editor';
 import { FreeEditor, FreePageView } from './free-editor';
-import { bookCasesOf, waitingFor, withNewCases } from '../../shared/auto';
+import { bookCasesOf, finishedOnly, waitingFor, withNewCases } from '../../shared/auto';
 import { freeFrom, unplaced, type FreePage } from '../../shared/free';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
@@ -39,12 +39,12 @@ const TEXT_NAMES: Record<TextField, string> = { title: 'Title', summary: 'Case o
 export function PortfolioList({ session }: { session: SignedIn }) {
   const uid = session.user.uid;
   const [rows, setRows] = useState<PortfolioRow[] | null>(() => seenPortfolios(uid));
-  const [creating, setCreating] = useState(() => new URLSearchParams(location.search).has('new')), [type, setType] = useState<PortfolioType | 'auto'>('auto'), [title, setTitle] = useState('');
+  const [creating, setCreating] = useState(() => new URLSearchParams(location.search).has('new')), [type, setType] = useState<PortfolioType>('clinical'), [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Map<string, PortfolioDraft>>(() => new Map());
   const [importing, setImporting] = useState(false);
   const reload = () => listPortfolios(uid).then(setRows, () => setError('Could not load your portfolios.'));
-  useEffect(() => { void reload(); }, [uid]);
+  useEffect(() => { void reload().then(() => syncAutomatic(uid)).then(changed => { if (changed) { setDrafts(new Map()); setRows(seenPortfolios(uid)); } }, () => undefined); }, [uid]);
   useEffect(() => { if (location.search) navigate(location.pathname, true); }, []);   // ?new=1 opened the form; keep the address clean
   // Each book on the shelf shows its own design: drafts are decrypted here, on this computer.
   useEffect(() => {
@@ -70,7 +70,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
 
   const create = async () => {
     setBusy(true); setError(null);
-    try { const { portfolioId } = await createPortfolio(type === 'auto' ? 'clinical' : type, title.trim() || (type === 'auto' ? 'My cases' : PORTFOLIO_TYPES.find(t => t.id === type)!.name + ' portfolio'), type === 'auto', cover); navigate(`/app/portfolios/${portfolioId}`); }
+    try { const { portfolioId } = await createPortfolio(type, title.trim() || PORTFOLIO_TYPES.find(t => t.id === type)!.name + ' portfolio', cover); navigate(`/app/portfolios/${portfolioId}`); }
     catch (e) { setError(fnMessage(e, 'Could not create the portfolio.')); setBusy(false); }
   };
   const remove = async (id: string) => {
@@ -90,7 +90,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
       <div className="card stack" style={{ marginBottom: 28 }}>
         <h2 className="h3">New portfolio</h2>
         <div className="type-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }} role="radiogroup" aria-label="Portfolio type">
-          {[{ id: 'auto' as const, name: 'Automatic', about: 'Every finished case you add goes in by itself, grouped by specialty. You can change anything later.' }, ...PORTFOLIO_TYPES].map(t => (
+          {PORTFOLIO_TYPES.map(t => (
             <button key={t.id} role="radio" aria-checked={type === t.id} className={`type-card${type === t.id ? ' on' : ''}`} onClick={() => setType(t.id)}>
               <strong>{t.name}</strong><span className="small muted">{t.about}</span>
             </button>
@@ -105,13 +105,13 @@ export function PortfolioList({ session }: { session: SignedIn }) {
       {FILTERS.map(([id, label, test]) => <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)}>{label} {rows.filter(test).length}</button>)}
     </div>}
     <div className="wall" aria-busy={rows === null}>
-      {rows === null ? <p className="muted" role="status">Fetching your books…</p> : rows.filter(FILTERS.find(f => f[0] === show)![2]).map(r => {
+      {rows === null ? <p className="muted" role="status">Fetching your books…</p> : rows.filter(FILTERS.find(f => f[0] === show)![2]).sort((a, b) => Number(b.builtIn) - Number(a.builtIn)).map(r => {
         const d = drafts.get(r.id), name = r.title || 'Untitled portfolio', url = (tab?: string) => `/app/portfolios/${r.id}${tab ? `?tab=${tab}` : ''}`;
         const go = (tab?: string) => ({ href: url(tab), onClick: (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); navigate(url(tab)); } });
         const empty = !!d && !d.sheets && !r.caseIds.length;
-        const [state, label, act] = empty && !r.activeVersion ? ['draft', 'No cases yet', 'Add cases'] : !r.activeVersion ? ['draft', 'Draft', 'Publish'] : r.hasUnpublishedChanges ? ['stale', 'Changes to publish', 'Publish'] : ['live', 'Published', 'Share'];
+        const [state, label, act] = empty && !r.activeVersion ? ['draft', 'No cases yet', r.builtIn ? 'Add a case' : 'Add cases'] : !r.activeVersion ? ['draft', 'Draft', 'Publish'] : r.hasUnpublishedChanges ? ['stale', 'Changes to publish', 'Publish'] : ['live', 'Published', 'Share'];
         const n = opens.get(r.id);
-        const about = [d?.sheets ? 'From a PDF' : empty && !r.activeVersion ? '' : `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}${d?.auto ? ', automatic' : ''}`, n ? `opened ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(', ');
+        const about = [d?.sheets ? 'From a PDF' : empty && !r.activeVersion ? (r.builtIn ? 'Fills itself with your cases' : '') : `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}${d?.auto ? ', automatic' : ''}`, n ? `opened ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(', ');
         return (
           <article key={r.id} className="wall-book">
             <h2><a {...go()} title={name} aria-label={name}><BookCover uid={uid} title={name} draft={d} name={doctor} /></a></h2>
@@ -119,10 +119,10 @@ export function PortfolioList({ session }: { session: SignedIn }) {
             <p className="small muted">{about || '\u00a0'}</p>
             {confirmDelete === r.id
               ? <div className="wall-acts"><span className="small">Delete it?</span><button className="linkish danger" onClick={() => remove(r.id)}>Delete</button><button className="linkish" onClick={() => setConfirmDelete(null)}>Keep</button></div>
-              : <div className="wall-acts"><a className="linkish" {...go(act === 'Add cases' ? 'cases' : 'publish')} aria-label={`${act}: ${name}`}>{act}</a>
+              : <div className="wall-acts"><a className="linkish" {...(act === 'Add a case' ? { href: '/app/cases', onClick: (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); navigate('/app/cases'); } } : go(act === 'Add cases' ? 'cases' : 'publish'))} aria-label={`${act}: ${name}`}>{act}</a>
                 <details className="wall-more" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false; }}>
                   <summary aria-label={`More for ${name}`} title="More">⋯</summary>
-                  <div><a {...go()}>Edit</a><a {...go('design')}>{d?.sheets ? 'Change colour' : 'Change cover'}</a><button type="button" onClick={() => setConfirmDelete(r.id)}>Delete</button></div>
+                  <div><a {...go()}>Edit</a><a {...go('design')}>{d?.sheets ? 'Change colour' : 'Change cover'}</a>{!r.builtIn && <button type="button" onClick={() => setConfirmDelete(r.id)}>Delete</button>}</div>
                 </details></div>}
           </article>
         );
@@ -247,10 +247,18 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     return () => { removeEventListener('beforeunload', h); if (timer.current) { clearTimeout(timer.current); flush(); } };
   }, [saveState, base]);
 
-  // An automatic portfolio takes in every finished case it does not hold yet.
+  // An automatic portfolio takes in every case it does not hold yet.
   const all = useMemo(() => library ? libraryOf([...library.values()]) : [], [library]);
   useEffect(() => { if (draft && base && withNewCases(draft, all) !== draft) change(d => withNewCases(d, all)); }, [draft?.auto, all, !!base]);   // eslint-disable-line react-hooks/exhaustive-deps
   const bookCases: BookCase[] = useMemo(() => !draft || !library ? [] : bookCasesOf(draft, id => { const m = library.get(id); return m && { specialty: m.row.specialty, content: m.content }; }, profile), [draft, library, profile]);
+  // What readers get: an automatic portfolio leaves out the cases that are not finished yet.
+  const waiting = useMemo(() => draft?.auto ? all.filter(c => draft.cases.some(x => x.caseId === c.id)).flatMap(c => { const why = waitingFor(c); return why ? [{ id: c.id, title: c.content?.title || 'Untitled case', why }] : []; }) : [], [draft?.auto, draft?.cases, all]);
+  const forReaders = () => {
+    const d = finishedOnly(draft!, all);
+    if (d === draft) return buildManifest(draft, profile, bookCases, pages);
+    const cases = bookCasesOf(d, id => { const m = library!.get(id); return m && { specialty: m.row.specialty, content: m.content }; }, profile);
+    return buildManifest(d, profile, cases, composeBook(d, cases, profile));
+  };
   const [placing, setPlacing] = useState<string | null>(null);   // the case open in free placement
   const pages = useMemo(() => draft ? composeBook(draft, bookCases, profile) : [], [draft, bookCases, profile]);
   const plan = usePlan();
@@ -300,11 +308,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         {tab === 'content' && (draft.sheets
           ? <div className="stack"><p className="notice">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then Publish to share it.</p></div>
           : <ContentPanel draft={draft} change={change} />)}
-        {tab === 'cases' && <CasesPanel uid={uid} draft={draft} library={library} change={change} eyes={eyes} order={bookCases.map(c => c.caseId)} onPlace={setPlacing} />}
+        {tab === 'cases' && <CasesPanel uid={uid} builtIn={base.row.builtIn} waiting={waiting} draft={draft} library={library} change={change} eyes={eyes} order={bookCases.map(c => c.caseId)} onPlace={setPlacing} />}
         {tab === 'design' && <DesignPanel uid={uid} draft={draft} change={change} specialty={profile.specialty} />}
         {tab === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
-          build={() => buildManifest(draft, profile, bookCases, pages)}
+          build={forReaders} waiting={waiting}
           eyes={eyes} onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>
       {placing && (() => {
@@ -346,9 +354,16 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
 type Change = (f: (d: PortfolioDraft) => PortfolioDraft) => void;
 
-function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, eyes, onChange }: {
+interface WaitingCase { id: string; title: string; why: string }
+/** Cases of an automatic portfolio that readers do not get yet, and what each still needs. */
+function Waiting({ cases }: { cases: WaitingCase[] }) {
+  if (!cases.length) return null;
+  return <div className="small"><strong>In your book, not in the shared link yet</strong><ul className="waiting">{cases.slice(0, 6).map(w => <li key={w.id}><a href={`/app/cases/${w.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${w.id}`); }}>{w.title}</a>: {w.why}</li>)}</ul>{cases.length > 6 && <p className="faint">and {cases.length - 6} more</p>}</div>;
+}
+
+function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, eyes, onChange }: {
   uid: string; row: PortfolioRow; pdk: CryptoKey; unsaved: boolean;
-  beforePublish: () => Promise<void>; build: () => ReturnType<typeof buildManifest>; eyes: EyeState; onChange: (r: Partial<PortfolioRow>) => void;
+  beforePublish: () => Promise<void>; build: () => ReturnType<typeof buildManifest>; waiting: WaitingCase[]; eyes: EyeState; onChange: (r: Partial<PortfolioRow>) => void;
 }) {
   const [share, setShare] = useState<ShareState | null | undefined>(undefined);
   const [mode, setMode] = useState<ShareMode>('unlisted'), [password, setPassword] = useState('');
@@ -419,6 +434,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, eyes, onCh
     <div className="stack">
       {error && <p className="notice error small" role="alert">{error}</p>}
       {(eyes.todo > 0 || eyes.missed.length > 0) && <EyeStatus uid={uid} eyes={eyes} />}
+      <Waiting cases={waiting} />
       {!live ? (<>
         <p className="small muted">Publishing makes an encrypted copy of this portfolio as it is now. Later edits stay private until you publish them.</p>
         {chooser}
@@ -576,7 +592,7 @@ function ContentPanel({ draft, change }: { draft: PortfolioDraft; change: Change
   );
 }
 
-function CasesPanel({ uid, draft, library, change, eyes, order, onPlace }: { uid: string; draft: PortfolioDraft; library: Library; change: Change; eyes: EyeState; order: string[]; onPlace: (caseId: string) => void }) {
+function CasesPanel({ uid, builtIn, waiting, draft, library, change, eyes, order, onPlace }: { uid: string; builtIn: boolean; waiting: WaitingCase[]; draft: PortfolioDraft; library: Library; change: Change; eyes: EyeState; order: string[]; onPlace: (caseId: string) => void }) {
   const [picking, setPicking] = useState(false), [open, setOpen] = useState<string | null>(null);
   const included = new Set(draft.cases.map(c => c.caseId));
   const available = [...library.entries()].filter(([id]) => !included.has(id));
@@ -586,16 +602,15 @@ function CasesPanel({ uid, draft, library, change, eyes, order, onPlace }: { uid
   const rows = sorted ? [...draft.cases].sort((a, b) => order.indexOf(a.caseId) - order.indexOf(b.caseId)) : draft.cases;
   // Leaving the automatic order keeps the cases where they stand now.
   const setAuto = (next: PortfolioDraft['auto']) => change(({ auto: _a, ...d }) => ({ ...d, cases: sorted ? [...d.cases].sort((a, b) => order.indexOf(a.caseId) - order.indexOf(b.caseId)) : d.cases, ...(next ? { auto: next } : {}) }));
-  const waiting = auto ? libraryOf([...library.values()]).filter(c => !included.has(c.id) && !auto.skip?.includes(c.id)).flatMap(c => { const why = waitingFor(c); return why ? [{ id: c.id, title: c.content?.title || 'Untitled case', why }] : []; }) : [];
   const casesOn = draft.sections.some(s => s.kind === 'cases' && s.enabled);
   return (
     <div className="stack">
       <div className="auto-box stack">
-        <label className="check"><input type="checkbox" checked={!!auto} onChange={e => setAuto(e.target.checked ? { by: 'specialty' } : undefined)} /><span><strong>Add new cases automatically</strong></span></label>
-        <p className="small muted">Every case with a title, photos and confirmed consent joins this portfolio. Your shared link changes only when you publish.</p>
+        {builtIn && auto ? <strong>Fills itself with your cases</strong> : <label className="check"><input type="checkbox" checked={!!auto} onChange={e => setAuto(e.target.checked ? { by: 'specialty' } : undefined)} /><span><strong>Add new cases automatically</strong></span></label>}
+        <p className="small muted">Every case you add appears here at once, and follows every change you make to it. Your shared link changes only when you publish.</p>
         {auto && <label className="field"><span>Order</span><select className="input" value={auto.by} onChange={e => setAuto({ ...auto, by: e.target.value === 'newest' ? 'newest' : 'specialty' })}>
           <option value="specialty">By specialty, with an opening page for each</option><option value="newest">Newest first</option></select></label>}
-        {waiting.length > 0 && <div className="small"><strong>Not added yet</strong><ul className="waiting">{waiting.slice(0, 6).map(w => <li key={w.id}><a href={`/app/cases/${w.id}`} onClick={e => { e.preventDefault(); navigate(`/app/cases/${w.id}`); }}>{w.title}</a>: {w.why}</li>)}</ul>{waiting.length > 6 && <p className="faint">and {waiting.length - 6} more</p>}</div>}
+        <Waiting cases={waiting} />
       </div>
       <div className="field"><label className="check"><input type="checkbox" checked={!!draft.design.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked },
           // Ticking it again takes another look at photos where nothing was found (a corrected view or turn).

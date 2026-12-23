@@ -47,19 +47,7 @@ await page.getByRole('button', { name: 'Save case' }).click();
 await page.getByRole('dialog').getByRole('checkbox').check();
 await page.getByRole('button', { name: 'Confirm and save' }).click();
 await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor({ timeout: 15000 });
-await step(3, 'Turn your cases into a portfolio', 'Portfolio');
-await page.getByRole('link', { name: 'Make a portfolio' }).click();
-await page.getByRole('radio', { name: /^Clinical/ }).click();
-await page.getByLabel('Title').fill('Orthodontic cases 2026');
-await page.getByRole('button', { name: 'Create', exact: true }).click();
-await page.getByLabel('Portfolio title').waitFor({ timeout: 15000 });
-await step(4, 'Put your cases in the book', 'Portfolio');
-await page.getByRole('link', { name: 'Choose cases' }).click();
-await page.getByRole('button', { name: 'Add cases' }).click();
-await page.locator('.pick-list button').first().click();
-await page.getByRole('button', { name: 'Done' }).click();
-await page.getByRole('status').filter({ hasText: 'Saved, encrypted' }).waitFor({ timeout: 15000 });
-await page.waitForTimeout(1800);
+await page.waitForTimeout(1800);   // the case joins the built-in portfolio
 await step(5, 'One step from a portfolio you can send', 'Publish');
 if (!(await page.locator('.ov-photo img').count())) { bad++; console.log('the book does not show its photos'); }
 await page.setViewportSize({ width: 1024, height: 768 }); await step('5-small', 'One step', 'Publish'); await page.setViewportSize({ width: 1440, height: 950 });

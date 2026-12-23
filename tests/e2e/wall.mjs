@@ -29,7 +29,7 @@ const uid = await page.evaluate(async () => (await import('/src/shared/firebase.
 await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/subscriptions/${uid}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
   body: JSON.stringify({ fields: { planId: { stringValue: 'premium' }, status: { stringValue: 'active' }, currentPeriodEnd: { timestampValue: new Date(Date.now() + 864e5).toISOString() } } }) });
 await page.getByRole('link', { name: 'My Portfolios', exact: true }).click();
-await page.getByRole('button', { name: 'Your first book' }).waitFor(); await page.screenshot({ path: OUT + 'shelf-0.png' });
+await page.getByRole('button', { name: 'New book' }).waitFor(); await page.screenshot({ path: OUT + 'shelf-0.png' });
 const make = async title => {
   await page.getByRole('link', { name: 'My Portfolios', exact: true }).click();
   await page.getByRole('button', { name: /^(New|Your first) book$/ }).click();
@@ -56,7 +56,7 @@ await page.locator('main input[type=checkbox]').check(); await page.getByRole('b
 await mine(); await book('mmm').locator('h2 a').click(); await page.getByLabel('Portfolio title').fill('mmm revised'); await saved(); await mine();
 const seen = (sel, what) => page.locator(sel).first().waitFor({ timeout: 15000 }).then(() => check(true, what), () => check(false, what));
 await seen('.bc.pdf img', 'a PDF book shows its first page'); await seen('.bc.art .thumb[src]', 'a book shows the photo chosen for it'); await seen('.bc.type.cover-noir', 'a plain black cover'); await page.waitForTimeout(500); await shot(page, 'wall');
-check(await page.locator('.wall-state.stale').count() === 1 && await page.getByRole('link', { name: /^Add cases:/ }).count() === 4, 'each book says where it stands');
+check(await page.locator('.wall-state.stale').count() === 1 && await page.getByRole('link', { name: /^Add cases:/ }).count() === 4 && await page.getByRole('link', { name: 'Add a case: My Portfolio' }).count() === 1, 'each book says where it stands');
 for (const w of [1440, 1100, 1900]) {
   await page.setViewportSize({ width: w, height: 950 }); await page.waitForTimeout(200);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.wall-book')].every(b => b.scrollWidth <= b.clientWidth + 1 && [...b.querySelectorAll('.bc b')].every(t => t.getBoundingClientRect().bottom <= t.closest('.bc').getBoundingClientRect().bottom))), `names and actions stay in place at ${w}px`);

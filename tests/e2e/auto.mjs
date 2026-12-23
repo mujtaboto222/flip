@@ -39,21 +39,29 @@ const addCase = async (title, specialty, consent = true) => {
   await page.getByRole('button', { name: 'Confirm and save' }).click();
   await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor({ timeout: 15000 });
 };
+// Every new account has its automatic portfolio; a case is in it as soon as it exists.
+const books = () => page.getByRole('link', { name: 'My Portfolios', exact: true }).click();
+await books();
+const mine = page.locator('.wall-book', { hasText: 'My Portfolio' });
+await mine.locator('img[src="/covers/smile.webp"]').waitFor({ timeout: 15000 });
+check(await page.locator('.wall-book h2').count() === 1 && (await mine.innerText()).includes('Fills itself with your cases'), 'a new account has one book, with the smile cover');
+await mine.locator('.wall-more summary').click();
+check(await mine.getByRole('button', { name: 'Delete' }).count() === 0, 'it cannot be deleted'); await page.keyboard.press('Escape'); await shot(page, 'auto-0');
+await page.getByRole('link', { name: 'Overview', exact: true }).click(); await page.getByRole('button', { name: 'Add case' }).click();
+await page.getByLabel('Case title').fill('Unfinished (synthetic)'); await page.getByRole('button', { name: 'Save case' }).click();
+await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor({ timeout: 15000 });
+await books(); await mine.getByText('1 case').waitFor({ timeout: 15000 }).then(() => check(true, 'a case without photos is in the book'), () => check(false, 'a case without photos is in the book'));
 await addCase('Crossbite (synthetic)', 'Orthodontics');
-await page.getByRole('link', { name: 'My Portfolios' }).click();
-await page.getByRole('button', { name: 'New portfolio' }).click();
-check(await page.getByRole('radio', { name: /^Automatic/ }).getAttribute('aria-checked') === 'true', 'Automatic is offered first');
-await page.getByRole('button', { name: 'Create', exact: true }).click();
+await books(); await mine.getByText('2 cases').waitFor({ timeout: 15000 }); await mine.locator('h2 a').click();
 await page.locator('.pv-side').first().waitFor({ timeout: 20000 });
 check(await page.locator('.pv-cell img').count() >= 4 && await page.locator('.pv-side').count() === 2, 'the first case joined, Before and After on one page');
-await page.getByRole('status').filter({ hasText: 'Saved, encrypted' }).waitFor({ timeout: 15000 });
 await addCase('Implant (synthetic)', 'Implant dentistry');
 await page.waitForTimeout(2500);
 await page.getByRole('link', { name: 'Overview', exact: true }).click();
-await page.locator('.ov-lists li', { hasText: 'My cases' }).waitFor({ timeout: 15000 });
-await page.locator('.ov-lists li a', { hasText: 'My cases' }).click();
+await page.locator('.ov-lists li', { hasText: 'My Portfolio' }).waitFor({ timeout: 15000 });
+await page.locator('.ov-lists li a', { hasText: 'My Portfolio' }).click();
 await page.locator('.pv-chapter').first().waitFor({ timeout: 20000 });
-check(await page.locator('.pv-side').count() === 4 && await page.locator('.pv-chapter').count() === 2, 'the second case joined by itself; each specialty opens with its page');
+check(await page.locator('.pv-side').count() === 4 && await page.locator('.pv-chapter').count() >= 2, 'the second case joined by itself; each specialty opens with its page');
 await page.waitForTimeout(1200); await shot(page, 'auto-1');
 await page.getByRole('tab', { name: /Cases/ }).click(); await page.waitForTimeout(300); await page.screenshot({ path: OUT + 'auto-2.png' });
 
@@ -93,6 +101,7 @@ check(await page.locator('.pv-free figure').count() === 3, 'it is kept after a r
 
 // Published
 await page.getByRole('tab', { name: 'Publish' }).click();
+check(await page.locator('.waiting', { hasText: 'Unfinished (synthetic): no photos yet' }).count() === 1, 'the Publish tab names the case readers will not get');
 await page.getByRole('button', { name: 'Publish', exact: true }).last().click();
 const linkBox = page.getByLabel('Portfolio link').first(); await linkBox.waitFor({ timeout: 30000 });
 const v = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
@@ -101,6 +110,12 @@ await v.locator('.count').waitFor({ timeout: 20000 }).catch(() => {}); await v.w
 for (let i = 0; i < 4; i++) { await v.keyboard.press('ArrowRight'); await v.waitForTimeout(1500); await v.screenshot({ path: OUT + `auto-v${i}.png` }); }
 check(await v.locator('.pg.free .fbox', { hasText: 'A note <b>placed</b> by hand' }).count() === 1 && await v.locator('.pg.chapter').count() === 2 && await v.locator('.side').count() === 2, 'the shared book shows the placed page, the chapters and the one-page case');
 check(!(await v.locator('.pg.free').innerText()).includes('Synthetic text'), 'the text taken off is not in the shared book');
+
+check(!(await v.locator('.book').evaluate(b => b.textContent)).includes('Unfinished (synthetic)'), 'the unfinished case is not in the shared book');
+await page.getByRole('link', { name: 'Case Library', exact: true }).click(); await page.locator('.cl-row', { hasText: 'Implant' }).click();
+await page.getByRole('button', { name: 'Open case' }).click(); await page.getByLabel('Case title').waitFor({ timeout: 15000 });
+await page.getByLabel('Diagnosis').fill('Changed after publishing.'); await page.getByRole('button', { name: 'Save case' }).click(); await page.waitForTimeout(2500);
+await books(); await mine.locator('.wall-state.stale').waitFor({ timeout: 15000 }).then(() => check(true, 'a changed case marks the published book'), () => check(false, 'a changed case marks the published book'));
 
 // Delete a case that only the automatic portfolio holds; the profile inside Settings
 await page.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -112,7 +127,7 @@ await page.getByRole('link', { name: 'Case Library', exact: true }).click();
 await page.locator('.cl-row').first().click(); await page.waitForTimeout(1500);
 await page.getByRole('button', { name: 'Delete…' }).click(); await page.getByText('It also leaves your automatic portfolio').waitFor({ timeout: 8000 });
 await page.getByRole('button', { name: 'Delete', exact: true }).click();
-await page.waitForFunction(() => document.querySelectorAll('.cl-row').length === 1, null, { timeout: 15000 }).then(() => check(true, 'a case can be deleted'), () => check(false, 'a case can be deleted'));
+await page.waitForFunction(() => document.querySelectorAll('.cl-row').length === 2, null, { timeout: 15000 }).then(() => check(true, 'a case can be deleted'), () => check(false, 'a case can be deleted'));
 console.log('errors', errors);
 await browser.close();
 process.exit(bad || errors.length ? 1 : 0);

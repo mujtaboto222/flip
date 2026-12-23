@@ -15,18 +15,19 @@ export const hasContent = (b: Book) => b.fromPdf || b.caseIds.length > 0 || b.ty
 /** books: newest first. opens: how often the book was opened in the last 30 days, null while unknown. pages: its page count, if known. */
 export function pathOf(i: { hasProfile: boolean; cases: { photos: number }[]; books: Book[]; opens: number | null; pages: number | null }): Path {
   const book = i.books[0] ?? null, filled = !!book && hasContent(book);
+  const photos = i.cases.some(c => c.photos > 0), noCases = filled && !book!.caseIds.length;   // a book that needs no case
   const n = i.cases.length, live = !!book?.activeVersion;
   const steps: Omit<Step, 'state'>[] = [
     { id: 'profile', name: 'Profile', note: i.hasProfile ? 'Done' : 'Add your name' },
     // A PDF or a professional portfolio can go out without any case.
-    { id: 'cases', name: 'Cases', note: n === 0 ? (filled ? 'None yet' : 'Add your first') : i.cases.some(c => c.photos > 0) || filled ? `${n} added` : 'Add photos' },
+    { id: 'cases', name: 'Cases', note: n === 0 ? (noCases ? 'None yet' : 'Add your first') : photos || noCases ? `${n} added` : 'Add photos' },
     { id: 'portfolio', name: 'Portfolio', note: !book ? 'Not started' : !filled ? 'Add cases to it' : i.pages ? `${i.pages} page${i.pages === 1 ? '' : 's'}` : 'Done' },
     { id: 'publish', name: 'Publish', note: !live ? 'Not published yet' : book!.hasUnpublishedChanges ? 'Changes waiting' : 'Up to date' },
     { id: 'share', name: 'Share', note: i.opens ? `${i.opens} open${i.opens === 1 ? '' : 's'} this month` : 'Send the link' },
   ];
   const done: Record<StepId, boolean> = {
     profile: i.hasProfile,
-    cases: filled || i.cases.some(c => c.photos > 0),
+    cases: noCases || photos,
     portfolio: filled,
     publish: filled && live && !book!.hasUnpublishedChanges,
     share: live && (i.opens ?? 0) > 0,

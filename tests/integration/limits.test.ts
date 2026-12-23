@@ -55,6 +55,27 @@ describe('case and portfolio limits', () => {
     expect(await code(call('deletePortfolio', { portfolioId }))).toBe('functions/not-found');
   }, 60000);
 
+  it('every account has one built-in portfolio, outside the plan limit, that stays', async () => {
+    const user = await newDentist(), db = getFirestore(app);
+    const ok = (more = {}) => ({ type: 'clinical', title: 'My Portfolio', encDraft: ENC, wrappedPDK: WRAP, portfolioId: rid(), ...more });
+    const made = await Promise.all([1, 2, 3].map(() => call<{ portfolioId: string }>('createPortfolio', ok({ builtIn: true }))));
+    expect(new Set(made.map(m => m.portfolioId)).size).toBe(1);
+    const pid = made[0]!.portfolioId;
+    expect((await getDoc(doc(db, 'portfolios', pid))).data()?.builtIn).toBe(true);
+    const own = await call<{ portfolioId: string }>('createPortfolio', ok());
+    expect((await getDoc(doc(db, 'usage', user.uid))).data()?.portfolios).toBe(1);
+    expect(await code(call('createPortfolio', ok()))).toBe('functions/resource-exhausted');
+    expect(await code(call('deletePortfolio', { portfolioId: pid }))).toBe('functions/failed-precondition');
+    expect(await call('createPortfolio', { adopt: own.portfolioId })).toEqual({ portfolioId: pid });   // already has one
+    await expect(updateDoc(doc(db, 'portfolios', own.portfolioId), { builtIn: true, updatedAt: serverTimestamp() })).rejects.toThrow();
+
+    // An automatic portfolio made before this existed becomes the built-in one and frees its place in the plan.
+    const old = await newDentist(), mine = await call<{ portfolioId: string }>('createPortfolio', ok());
+    expect(await code(call('createPortfolio', { adopt: pid }))).toBe('functions/not-found');
+    expect(await call('createPortfolio', { adopt: mine.portfolioId })).toEqual(mine);
+    expect((await getDoc(doc(db, 'usage', old.uid))).data()?.portfolios).toBe(0);
+  }, 60000);
+
   it('portfolio limit follows the active plan; bad input and unverified users are refused', async () => {
     const user = await newDentist();
     const okBase = { type: 'professional', title: 'About me', encDraft: ENC, wrappedPDK: WRAP };

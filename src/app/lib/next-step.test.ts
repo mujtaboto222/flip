@@ -10,6 +10,7 @@ describe('pathOf', () => {
     expect(at([], [], 0, false).next).toBe('profile');
     expect(at([], []).next).toBe('cases');
     expect(at([], [{ photos: 0 }]).next).toBe('cases');
+    expect(at([book()], [{ photos: 0 }]).next).toBe('cases');   // in the built-in book already, but still without photos
     expect(at([]).next).toBe('portfolio');
     expect(at([book({ caseIds: [] })]).next).toBe('portfolio');
     expect(at([book()]).next).toBe('publish');

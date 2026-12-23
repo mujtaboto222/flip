@@ -113,10 +113,15 @@ export const deleteCase = onCall(opts, async req => {
   return { ok: true };
 });
 
+/**
+ * A new portfolio, counted against the plan. builtIn: the automatic portfolio that every account has (one per
+ * account, not counted). adopt: make one the owner already has their built-in portfolio instead of a new one.
+ */
 export const createPortfolio = onCall(opts, async req => {
   const uid = caller(req);
   const d = obj(req.data);
-  const type = d.type;
+  if (d.adopt !== undefined) return { portfolioId: await adopt(uid, id(d.adopt)) };
+  const type = d.type, builtIn = d.builtIn === true;
   if (typeof type !== 'string' || !(PORTFOLIO_TYPES as readonly string[]).includes(type)) {
     throw new HttpsError('invalid-argument', 'Choose Clinical, Professional or Flexible.');
   }
@@ -125,23 +130,47 @@ export const createPortfolio = onCall(opts, async req => {
   const wrappedPDK = b64(d.wrappedPDK, WRAPPED_MAX, 'Draft key');
   const db = getFirestore();
   const ref = db.doc(`portfolios/${newId(d.portfolioId)}`);
+  let existing: string | null = null;
   await db.runTransaction(async tx => {
+    existing = null;
     const usageRef = db.doc(`usage/${uid}`);
     const usage = (await tx.get(usageRef)).data();
     const plan = await planFor(tx, uid);
-    if (count(usage, 'portfolios') >= plan.maxPortfolios) {
+    if (builtIn) {
+      existing = await builtInOf(tx, uid);
+      if (existing) return;
+    } else if (count(usage, 'portfolios') >= plan.maxPortfolios) {
       throw new HttpsError('resource-exhausted', `Your plan allows ${plan.maxPortfolios} portfolio${plan.maxPortfolios === 1 ? '' : 's'}.`, { limit: 'portfolios', max: plan.maxPortfolios });
     }
     const now = FieldValue.serverTimestamp();
     tx.create(ref, {
       ownerId: uid, type, title, templateId: null, design: {}, caseIds: [], encDraft, wrappedPDK,
       status: 'draft', slug: null, activeVersion: null, sharingMode: null, hasUnpublishedChanges: false,
-      createdAt: now, updatedAt: now,
+      createdAt: now, updatedAt: now, ...(builtIn ? { builtIn: true } : {}),
     });
-    tx.set(usageRef, { portfolios: FieldValue.increment(1), updatedAt: now }, { merge: true });
+    if (!builtIn) tx.set(usageRef, { portfolios: FieldValue.increment(1), updatedAt: now }, { merge: true });
   }).catch(e => { if (e instanceof HttpsError) throw e; taken(e); });
-  return { portfolioId: ref.id };
+  return { portfolioId: existing ?? ref.id };
 });
+
+async function builtInOf(tx: Transaction, uid: string): Promise<string | null> {
+  const q = await tx.get(getFirestore().collection('portfolios').where('ownerId', '==', uid).where('builtIn', '==', true).limit(1));
+  return q.docs[0]?.id ?? null;
+}
+
+async function adopt(uid: string, pid: string): Promise<string> {
+  const db = getFirestore();
+  return db.runTransaction(async tx => {
+    const ref = db.doc(`portfolios/${pid}`), snap = await tx.get(ref);
+    if (!snap.exists || snap.get('ownerId') !== uid) throw new HttpsError('not-found', 'Portfolio not found.');
+    await planFor(tx, uid);   // refuses suspended accounts
+    const existing = await builtInOf(tx, uid);
+    if (existing) return existing;
+    tx.update(ref, { builtIn: true });
+    tx.set(db.doc(`usage/${uid}`), { portfolios: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return pid;
+  });
+}
 
 export const deletePortfolio = onCall(opts, async req => {
   const uid = caller(req);
@@ -152,6 +181,7 @@ export const deletePortfolio = onCall(opts, async req => {
     const ref = db.doc(`portfolios/${pid}`);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.get('ownerId') !== uid) throw new HttpsError('not-found', 'Portfolio not found.');
+    if (snap.get('builtIn') === true) throw new HttpsError('failed-precondition', 'Your built-in portfolio stays in your account. You can rename it or unpublish it.');
     if (snap.get('activeVersion')) throw new HttpsError('failed-precondition', 'Unpublish this portfolio first.');
     slug = snap.get('slug') as string | null;
     tx.delete(ref);

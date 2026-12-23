@@ -1,5 +1,6 @@
-// The automatic portfolio: every finished case in the library joins it by itself, and the book is kept in order.
-// It never publishes by itself: the shared link changes only when the dentist publishes.
+// The automatic portfolio: every case in the library joins it by itself as soon as it exists, and the book is kept
+// in order. It never publishes by itself: the shared link changes only when the dentist publishes, and cases that
+// are not finished stay out of the shared book until they are.
 import type { CaseContent } from './cases';
 import { compose, type BookCase } from './book';
 import { layoutCase } from './layout';
@@ -10,7 +11,7 @@ import { resolveCase } from './overrides';
 
 export interface LibraryCase { id: string; specialty: string; consentId: string | null; updated: number; content: CaseContent | null }
 
-/** What keeps a case out of an automatic portfolio, or null when it can join. */
+/** What keeps a case of an automatic portfolio out of its shared book, or null when it is finished. */
 export function waitingFor(c: LibraryCase): string | null {
   if (!c.content) return 'cannot be opened here';
   if (!c.content.stages.some(s => s.photos.length)) return 'no photos yet';
@@ -19,12 +20,19 @@ export function waitingFor(c: LibraryCase): string | null {
   return null;
 }
 
-/** The draft with every finished case it does not hold yet, newest first; the same object when there is nothing to add. */
+/** The draft with every case it does not hold yet, newest first; the same object when there is nothing to add. */
 export function withNewCases(d: PortfolioDraft, library: LibraryCase[]): PortfolioDraft {
   if (!d.auto || d.sheets) return d;
   const has = new Set([...d.cases.map(c => c.caseId), ...(d.auto.skip ?? [])]);
-  const add = library.filter(c => !has.has(c.id) && !waitingFor(c)).sort((a, b) => b.updated - a.updated).slice(0, DRAFT_LIMITS.cases - d.cases.length);
+  const add = library.filter(c => !has.has(c.id) && c.content).sort((a, b) => b.updated - a.updated).slice(0, DRAFT_LIMITS.cases - d.cases.length);
   return add.length ? { ...d, cases: [...add.map(c => ({ caseId: c.id, override: {} })), ...d.cases] } : d;
+}
+
+/** The automatic draft as readers get it: without the cases that are not finished. */
+export function finishedOnly(d: PortfolioDraft, library: LibraryCase[]): PortfolioDraft {
+  if (!d.auto) return d;
+  const out = new Set(library.filter(waitingFor).map(c => c.id));
+  return d.cases.some(c => out.has(c.caseId)) ? { ...d, cases: d.cases.filter(c => !out.has(c.caseId)) } : d;
 }
 
 /** The book's cases in book order: as listed or, in an automatic portfolio, as organized below. */
