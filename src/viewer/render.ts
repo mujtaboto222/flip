@@ -50,7 +50,7 @@ function textBlock(t: TextBlock, c: Manifest['cases'][number] | undefined) {
 }
 
 /** A text placed by hand; its inner HTML is also what the free-placement editor shows. Sizes inside are relative to the box. */
-export const boxClass = (b: FreeBox) => `fbox k-${b.kind === 'field' ? `field f-${b.field}` : b.kind} c-${b.color === 'accent' || b.color === 'soft' ? b.color : 'ink'} a-${b.align === 'center' || b.align === 'right' ? b.align : 'left'}${b.bold ? ' bold' : ''}`;
+export const boxClass = (b: FreeBox) => `fbox k-${b.kind === 'field' ? `field f-${b.field}` : b.kind} c-${b.color === 'accent' || b.color === 'soft' ? b.color : 'ink'} a-${b.align === 'center' || b.align === 'right' ? b.align : 'left'}${b.bold ? ' bold' : ''}${b.rule ? ' rule' : ''}`;
 export function boxHtml(b: FreeBox, c: Partial<Manifest['cases'][number]> | undefined, caseIndex: number): string {
   if (b.kind === 'title') return `<p class="eyebrow">Case ${caseIndex + 1}</p><h2>${esc(c?.title || 'Untitled case')}</h2>`;
   if (b.kind === 'note') return para(b.text ?? '');

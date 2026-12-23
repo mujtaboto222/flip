@@ -25,6 +25,7 @@ await page.getByRole('button', { name: 'Finish setup' }).click();
 const h1 = page.locator('.ov-band h1'), now = page.locator('.ov-path .now b');
 let bad = 0;
 const step = async (n, title, active) => {
+  if (await page.locator('.ed-bar').count()) await page.getByRole('link', { name: 'My Portfolios' }).click();
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await h1.filter({ hasText: title }).waitFor({ timeout: 15000 }).catch(async () => { bad++; console.log('WRONG headline:', await h1.innerText()); });
   const got = await now.innerText().catch(() => '');
@@ -62,7 +63,7 @@ await reader.goto(link); await reader.waitForTimeout(6000);
 await page.reload();
 await page.getByLabel(/passphrase/i).first().fill(pass).catch(() => {});
 await page.keyboard.press('Enter');
-await page.getByRole('link', { name: 'Overview', exact: true }).waitFor({ timeout: 30000 });
+await page.getByRole('link', { name: /^(Overview|My Portfolios)$/ }).first().waitFor({ timeout: 30000 });
 await step(7, /^Opened/, '');
 console.log('menu:', (await page.locator('.plan-meter').innerText()).replace(/\n/g, ' | '), '| errors', errors);
 await browser.close();

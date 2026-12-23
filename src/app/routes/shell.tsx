@@ -46,12 +46,13 @@ export function Shell({ session }: { session: SignedIn }) {
   const page = caseId ? 'Case Library' : portfolioId ? 'My Portfolios' : path === '/app/admin' && isAdmin ? 'Admin' : path === '/app/profile' || path === '/app/settings/account' ? 'Settings' : NAV.find(([p]) => p === path)?.[1] ?? 'Overview';
   return (
     <div className={`shell${portfolioId ? ' editing' : ''}`}>
-      <aside className="side" aria-label="Main menu">
+      {/* The portfolio editor has its own menu in this place; its back arrow leads out. */}
+      {!portfolioId && <aside className="side" aria-label="Main menu">
         <div className="brand">{BRAND.name}</div>
         <nav className="nav" aria-label="Main">{NAV.map(([to, label, icon]) => <Link key={to} to={to} icon={icon} label={label} />)}{isAdmin && <Link to="/app/admin" icon="admin" label="Admin" />}</nav>
         <div className="spacer" />
         <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
-      </aside>
+      </aside>}
       <main className="main">
         {page === 'Overview' ? <Overview uid={session.user.uid} />
           : page === 'Settings' ? <Settings session={session} account={path === '/app/settings/account'} />

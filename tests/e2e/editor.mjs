@@ -53,8 +53,8 @@ await page.getByRole('tab', { name: 'Cases', selected: false }).click({ timeout:
 await page.getByRole('button', { name: 'Add cases' }).click();
 await page.locator('.pick-list button').first().click();
 await page.getByRole('button', { name: 'Done' }).click();
-await page.waitForFunction(() => document.querySelectorAll('.pv-cell img').length >= 4, null, { timeout: 20000 });
-console.log('3 case added; preview:', await page.locator('.ed-count').innerText(), '| photo cells:', await page.locator('.pv-cell').count());
+await page.waitForFunction(() => document.querySelectorAll('.ed-stage figure img').length >= 4, null, { timeout: 20000 });
+console.log('3 case added; preview:', await page.locator('.ed-count').innerText(), '| photo cells:', await page.locator('.ed-stage figure').count());
 await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
 
 // The editor: every tool, turning, moving a photo, reordering, a small window.
@@ -73,13 +73,26 @@ await page.getByRole('button', { name: `Move ${was[1]}` }).focus(); await page.k
 await page.getByRole('button', { name: `Move ${was[1]}` }).dragTo(page.locator('.ed-rows > li').nth(1)); ok((await names()).join() === was.join(), 'dragging moves it back');
 await page.getByRole('button', { name: 'Add text page' }).click(); await page.getByLabel('Page title').fill('My approach'); await page.getByLabel('Page text').fill('Synthetic text for this page.');
 await page.locator('.ed-name', { hasText: 'My approach' }).click(); ok(await page.locator('.ed-stage', { hasText: 'Synthetic text for this page.' }).count() === 1, 'a new text page opens in the book');
-await tab('Cases'); await page.locator('.ed-name').first().click(); await page.waitForTimeout(700); await shot(page, 'ed-case-open');
-const cells = page.locator('.ed-stage .pv-cell.movable'), pics = () => page.locator('.ed-stage .pv-cell img').evaluateAll(l => l.map(i => i.src)), first = await pics();
-await cells.nth(0).click(); ok(await page.getByText('Now click the place').isVisible() && await page.getByRole('button', { name: 'Edit photo' }).isVisible(), 'a clicked photo says what comes next'); await shot(page, 'ed-picked');
-await cells.nth(1).click(); await page.waitForTimeout(700); const then = await pics(); ok(then[0] === first[1] && then[1] === first[0], 'two photos change places');
-await cells.nth(0).dragTo(cells.nth(1)); await page.waitForTimeout(700); ok((await pics())[0] === first[0], 'and by dragging');
-await cells.nth(0).dblclick(); await page.waitForTimeout(600); ok(await page.locator('.pe-box, [class^="pe-"]').count() > 0, 'a double click opens the photo editor'); await shot(page, 'ed-photo'); await page.getByRole('button', { name: /^(Cancel|Close)/ }).last().click();
+await tab('Cases'); await page.waitForTimeout(400); await shot(page, 'ed-cases-list'); await page.locator('.ed-name').first().click(); await page.waitForTimeout(700); await shot(page, 'ed-case-open');
+const cells = page.locator('.live figure'), tops = () => cells.evaluateAll(l => Object.fromEntries(l.map(i => [i.dataset.id, i.getAttribute('style')]))), first = await tops(), [a, b] = Object.keys(first);
+const photo = id => page.locator(`.live figure[data-id="${id}"]`);
+await photo(a).click(); ok(await page.getByRole('button', { name: 'Edit photo' }).isVisible(), 'a clicked photo shows its tools'); await shot(page, 'ed-picked');
+await page.getByRole('button', { name: 'Swap' }).click(); await photo(b).click(); await page.waitForTimeout(700); ok((await tops())[a] !== first[a] && (await tops())[b] !== first[b], 'two photos change places');
+await page.getByRole('button', { name: 'Undo' }).click(); await page.waitForTimeout(300); ok(JSON.stringify(await tops()) === JSON.stringify(first), 'Undo puts them back');
+await photo(a).focus(); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200); ok((await tops())[a] !== first[a], 'arrow keys nudge the chosen photo'); await page.waitForTimeout(700);
+// A photo dragged over the fold moves to the facing page, when that is the same case.
+await page.getByLabel('Before and After').selectOption('two'); await page.waitForTimeout(700);
+if (await page.locator('.live .bk-page.case').count() === 2) {
+  const right = page.locator('.live .bk-page.case').nth(1), had = await right.locator('figure').count(), box = await photo(a).boundingBox(), to = await right.boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20); await page.mouse.down(); await page.mouse.move(to.x + to.width / 2, box.y + 60, { steps: 8 }); await shot(page, 'ed-drag'); await page.mouse.up(); await page.waitForTimeout(300);
+  ok(await right.locator('figure').count() === had + 1, 'a photo can move to the facing page');
+} else ok(false, 'two facing pages');
+await page.getByRole('button', { name: 'Reset layout' }).click(); await page.waitForTimeout(700); ok(await page.getByRole('button', { name: 'Reset layout' }).count() === 0, 'Reset layout puts the case back in order');
+await page.locator('.live .f-diagnosis').first().dblclick(); await page.locator('.live').getByRole('textbox', { name: 'Diagnosis' }).fill('Typed on the page'); await shot(page, 'ed-type'); await page.keyboard.press('Escape');
+ok(await page.locator('.live .f-diagnosis', { hasText: 'Typed on the page' }).count() === 1 && await page.locator('.override textarea').evaluateAll(l => l.some(t => t.value === 'Typed on the page')), 'text is written on the page and in the panel alike');
+await photo(a).dblclick(); await page.waitForTimeout(600); ok(await page.locator('.pe').count() > 0, 'a double click opens the photo editor'); await shot(page, 'ed-photo'); await page.getByRole('button', { name: /^(Cancel|Close)/ }).last().click();
 await page.getByRole('button', { name: 'Close this panel' }).click(); await page.waitForTimeout(400); await shot(page, 'ed-wide');
+await page.setViewportSize({ width: 1140, height: 680 }); await page.waitForTimeout(500); await shot(page, 'ed-owner');
 await page.setViewportSize({ width: 1024, height: 700 }); await tab('Cases'); await page.waitForTimeout(500); await shot(page, 'ed-small');
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), 'fits a small window');
 await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });

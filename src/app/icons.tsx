@@ -15,6 +15,9 @@ const PATHS = {
   share: 'M9 11V2.500M6 5l3-3 3 3M4 8.500H3V15h12V8.500h-1',
   play: 'M6 3.500l8 5.500-8 5.500z', plus: 'M9 3v12M3 9h12', close: 'M4 4l10 10M14 4L4 14',
   back: 'M11 3L5 9l6 6', next: 'M7 3l6 6-6 6', down: 'M4 7l5 5 5-5', up: 'M4 11l5-5 5 5',
+  crop: 'M5 1.500V13h11.500M1.500 5H13v11.500', swap: 'M3 6h11l-3-3M15 12H4l3 3', front: 'M6 6h9v9H6zM12 3H3v9', trash: 'M3 5h12M7 5V3h4v2M4.500 5l.8 10h7.400l.8-10M7.500 8v4M10.500 8v4', pencil: 'M3 15l1-3.500L12.500 3 15 5.500 6.500 14z',
+  'align-left': 'M3 4h12M3 9h7M3 14h10', 'align-center': 'M3 4h12M5.500 9h7M4 14h10', 'align-right': 'M3 4h12M8 9h7M5 14h10',
+  undo: 'M6 3L2.500 6.500 6 10M3 6.500h7.500a4 4 0 0 1 0 8H7', redo: 'M12 3l3.500 3.500L12 10M15 6.500H7.500a4 4 0 0 0 0 8H11',
   grip: 'M7 4v.1M11 4v.1M7 9v.1M11 9v.1M7 14v.1M11 14v.1',
 } as const;
 export type IconName = keyof typeof PATHS;

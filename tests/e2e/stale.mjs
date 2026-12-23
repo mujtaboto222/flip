@@ -53,8 +53,8 @@ await page.getByRole('tab', { name: 'Cases', selected: false }).click({ timeout:
 await page.getByRole('button', { name: 'Add cases' }).click();
 await page.locator('.pick-list button').first().click();
 await page.getByRole('button', { name: 'Done' }).click();
-await page.waitForFunction(() => document.querySelectorAll('.pv-cell img').length >= 4, null, { timeout: 20000 });
-console.log('3 case added; preview:', await page.locator('.ed-count').innerText(), '| photo cells:', await page.locator('.pv-cell').count());
+await page.waitForFunction(() => document.querySelectorAll('.ed-stage figure img').length >= 4, null, { timeout: 20000 });
+console.log('3 case added; preview:', await page.locator('.ed-count').innerText(), '| photo cells:', await page.locator('.ed-stage figure').count());
 await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 15000 });
 
 // Publish with a private link

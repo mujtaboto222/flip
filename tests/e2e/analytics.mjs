@@ -24,7 +24,7 @@ await page.getByRole('button', { name: 'Finish setup' }).click();
 // The Analytics page: opens per day for all books and for one, with counters written straight into the emulator.
 let bad = 0;
 const ok = (yes, what) => { if (!yes) bad++; console.log(yes ? 'ok  ' : 'BAD ', what); };
-const menu = name => page.getByRole('link', { name, exact: true }).click();
+const menu = async name => { if (/\/app\/portfolios\/./.test(page.url())) await page.getByRole('link', { name: 'My Portfolios' }).click(); await page.getByRole('link', { name, exact: true }).click(); };
 await menu('Analytics');
 await page.getByText('Nothing published yet').waitFor({ timeout: 15000 }); ok(true, 'a new account has nothing to show');
 const FS = `http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents`, H = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };

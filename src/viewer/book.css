@@ -84,14 +84,15 @@
 
 /* Pages placed by hand: text boxes, sized by their own font size */
 .book .fbox { position: absolute; line-height: 1.5; overflow-wrap: anywhere; }
+.book .fbox.rule::before { content: ""; display: block; width: 5.33cqw; height: .33cqw; border-radius: 1cqw; background: var(--rule); margin: 0 0 1.9cqw; }
 .book .fbox p { margin: 0 0 .6em; } .book .fbox p:last-child { margin: 0; }
 .book .fbox.c-ink, .book .fbox.c-ink h2 { color: var(--ink); } .book .fbox.c-soft, .book .fbox.c-soft h2 { color: var(--ink-2); } .book .fbox.c-accent, .book .fbox.c-accent h2 { color: var(--accent); }
 .book .fbox.a-center { text-align: center; } .book .fbox.a-right { text-align: right; } .book .fbox.bold, .book .fbox.bold h2 { font-weight: 600; }
-.book .fbox .eyebrow { margin: 0 0 .22em; font: 500 .45em/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
-.book .fbox h2 { margin: 0; font: var(--head) 1em/1.1 var(--serif); }
+.book .fbox .eyebrow { margin: 0 0 .47em; font: 500 .56em/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.book .fbox h2 { margin: 0; font: var(--head) 1em/1.25 var(--serif); letter-spacing: -.01em; }
 .book .fbox h3 { font: 500 .8em/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .35em; }
 .book .fbox .meta { font-size: .92em; } .book .fbox .meta span { font: 500 .86em/1 var(--sans); }
-.book .fbox.k-note { font-family: var(--serif); line-height: 1.25; } .book .fbox.f-summary { font: 400 1em/1.4 var(--serif); } .book .fbox.f-summary.bold { font-weight: 600; }
+.book .fbox.k-note { font-family: var(--serif); line-height: 1.25; } .book .fbox.k-field { line-height: var(--lh); } .book .fbox.f-summary { font: 400 1em/1.5 var(--serif); } .book .fbox.f-summary.bold { font-weight: 600; }
 
 /* Covers (OrthoBoard presets: linen, noir) */
 .book .cover { display: flex; }

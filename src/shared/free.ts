@@ -8,7 +8,7 @@ export interface FreePhoto { key: string; x: number; y: number; w: number; h: nu
 export type BoxColor = 'ink' | 'soft' | 'accent';
 export type BoxAlign = 'left' | 'center' | 'right';
 /** A text on a free page: the case title, one field of the case text, or a note written for this page. Its height follows its text. */
-export interface FreeBox { id: string; kind: 'title' | 'field' | 'note'; field?: CaseTextKey; text?: string; x: number; y: number; w: number; size: number; color: BoxColor; align: BoxAlign; bold?: true }
+export interface FreeBox { id: string; kind: 'title' | 'field' | 'note'; field?: CaseTextKey; text?: string; x: number; y: number; w: number; size: number; color: BoxColor; align: BoxAlign; bold?: true; rule?: true }   // rule: the short accent line over the case text
 export interface FreePage { photos: FreePhoto[]; boxes: FreeBox[] }
 
 export const FREE = { pages: 40, photos: 60, boxes: 40, text: 2000, minPhoto: 60, minBox: 80, minSize: 14, maxSize: 120 } as const;
@@ -31,41 +31,53 @@ export function cleanFree(v: unknown): FreePage[] | undefined {
       const w = num(b.w, FREE.minBox, W, 400);
       return [{ id: typeof b.id === 'string' && /^[\w-]{1,20}$/.test(b.id) ? b.id : boxId(), kind, ...(kind === 'field' ? { field: b.field } : {}), ...(kind === 'note' ? { text: String(b.text ?? '').slice(0, FREE.text) } : {}),
         x: num(b.x, 40 - w, W - 40, 70), y: num(b.y, 0, H - 40, 100), w, size: num(b.size, FREE.minSize, FREE.maxSize, 23),
-        color: b.color === 'accent' || b.color === 'soft' ? b.color : 'ink', align: b.align === 'center' || b.align === 'right' ? b.align : 'left', ...(b.bold ? { bold: true as const } : {}) }];
+        color: b.color === 'accent' || b.color === 'soft' ? b.color : 'ink', align: b.align === 'center' || b.align === 'right' ? b.align : 'left', ...(b.bold ? { bold: true as const } : {}), ...(b.rule ? { rule: true as const } : {}) }];
     }),
   }));
 }
 
 type TextHeight = (text: ResolvedCase['text'], fields: CaseTextKey[], w: number) => { h: number };
-const note = (text: string, x: number, y: number, w: number, size: number, align: BoxAlign = 'left'): FreeBox => ({ id: boxId(), kind: 'note', text, x, y, w, size, color: 'accent', align });
+const RULE = 22;   // height of the accent line and the space under it (.fbox.rule in viewer/book.css)
 
 /** The automatic pages of a case as free pages that look the same, ready to be changed by hand. */
 export function freeFrom(pages: Page[], c: ResolvedCase, textHeight: TextHeight): FreePage[] {
   const key = new Map(c.stages.flatMap(s => s.photos.map(p => [p.assetId, p.masterAssetId] as const)));
-  const title = (y: number): FreeBox => ({ id: boxId(), kind: 'title', x: 70, y, w: 620, size: 36, color: 'ink', align: 'left' });
-  const field = (k: CaseTextKey, x: number, y: number, w: number): FreeBox => ({ id: boxId(), kind: 'field', field: k, x, y, w, size: k === 'summary' ? 30 : 23, color: k === 'summary' || k === 'outcome' ? 'ink' : 'soft', align: 'left' });
+  let made = 0;   // the same pages give the same ids, so what is selected stays selected while the case changes
+  const id = () => `auto-${made++}`;
+  const note = (text: string, x: number, y: number, w: number, size: number, more: Partial<FreeBox> = {}): FreeBox => ({ id: id(), kind: 'note', text, x, y, w, size, color: 'ink', align: 'left', ...more });
+  const title = (y: number, size: number, w: number): FreeBox => ({ id: id(), kind: 'title', x: 70, y, w, size, color: 'ink', align: 'left' });
+  const field = (k: CaseTextKey, x: number, y: number, w: number): FreeBox => ({ id: id(), kind: 'field', field: k, x, y, w, size: k === 'summary' ? 26 : 23, color: k === 'summary' || k === 'outcome' ? 'ink' : 'soft', align: 'left' });
   /** Fields one under the other; body fields in two columns when there are two. */
   const flow = (fields: CaseTextKey[], x: number, y0: number, w: number, cols: 1 | 2) => {
     const out: FreeBox[] = [], h = (k: CaseTextKey, cw: number) => textHeight(c.text, [k], cw).h;
-    let y = y0;
-    for (const k of fields.filter(k => k === 'summary' || k === 'duration')) { out.push(field(k, x, y, w)); y += h(k, w); }
-    const body = fields.filter(k => k !== 'summary' && k !== 'duration');
+    let y = y0 + RULE;
+    const lead = fields.filter(k => k === 'summary' || k === 'duration'), body = fields.filter(k => k !== 'summary' && k !== 'duration');
+    for (const k of lead) { out.push(field(k, x, y, w)); y += h(k, w); }
     if (cols === 1) for (const k of body) { out.push(field(k, x, y, w)); y += h(k, w); }
     else {
       const cw = (w - 44) / 2, ys = [y, y];
       for (const k of body) { const i = ys[0]! <= ys[1]! ? 0 : 1; out.push(field(k, x + i * (cw + 44), ys[i]!, cw)); ys[i]! += h(k, cw); }
     }
+    if (out[0]) { out[0].rule = true; out[0].y = y0; }
     return out;
   };
   return cleanFree(pages.map((p): FreePage => {
-    if (p.kind === 'case-intro') return { photos: [], boxes: [title(120), ...flow((p.fields ?? FIELDS).filter(k => c.text[k]?.trim()), 70, 230, 860, 1)] };
-    const boxes: FreeBox[] = [];
-    if (p.heading && p.pair !== 'after') boxes.push(title(p.headY ?? 30));
-    if (!p.labels) boxes.push(p.heading ? note(p.title, 710, (p.headY ?? 30) + 32, 220, 26, 'right') : note(p.title, 70, (p.headY ?? 30) + 20, 500, 34));
-    for (const l of p.labels ?? []) boxes.push(note(l.text, l.x, l.y, l.w, 22));
+    if (p.kind === 'case-intro') return { photos: [], boxes: [title(120, 40, 860), ...flow((p.fields ?? FIELDS).filter(k => c.text[k]?.trim()), 70, 224, 860, 1)] };
+    const boxes: FreeBox[] = [], head = p.headY ?? 30;
+    if (p.heading && p.pair !== 'after') boxes.push(title(head, 30, 710));
+    if (!p.labels) boxes.push(p.heading ? note(p.title, 710, head + 30, 220, 23, { color: 'soft', align: 'right' }) : note(p.title, 70, head + 18, 500, 30, { bold: true }));
+    for (const l of p.labels ?? []) boxes.push(note(l.text, l.x, l.y - 2, l.w, 23, { bold: true }));
     if (p.text) boxes.push(...flow(p.text.fields, p.text.x, p.text.y, p.text.w, p.text.cols));
     return { boxes, photos: p.cells.flatMap(cell => { const k = cell.assetId && key.get(cell.assetId); return k ? [{ key: k, x: cell.x, y: cell.y, w: cell.w, h: cell.h }] : []; }) };
   }))!;
+}
+
+/** Two photos change places; each keeps its shape and fits inside the other's old place. */
+export function swapPlaces(pages: FreePage[], a: string, b: string): FreePage[] {
+  const all = pages.flatMap(p => p.photos), A = all.find(f => f.key === a), B = all.find(f => f.key === b);
+  if (!A || !B) return pages;
+  const into = (f: FreePhoto, to: FreePhoto): FreePhoto => { const k = Math.min(to.w / f.w, to.h / f.h), w = f.w * k, h = f.h * k; return { key: f.key, x: to.x + (to.w - w) / 2, y: to.y + (to.h - h) / 2, w, h }; };
+  return pages.map(p => ({ ...p, photos: p.photos.map(f => f.key === a ? into(B, A) : f.key === b ? into(A, B) : f) }));
 }
 
 const photosOf = (c: ResolvedCase) => new Map(c.stages.flatMap(s => s.photos.map(p => [p.masterAssetId, p] as const)));

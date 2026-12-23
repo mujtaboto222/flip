@@ -1,12 +1,12 @@
 // The portfolio editor (owner chose mockup C, 2026-12-23): the open book on blue, one tool menu, all pages along the bottom.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { viewerOrigin } from '../../shared/firebase';
 import { emptyProfile, type Profile } from '../../shared/profile';
 import { composeBook, type BookCase, type BookPage } from '../../shared/book';
-import { CASE_TEXT, casePairs, headTops, layoutCase, textHeight, LAYOUT_MODES, PAGE, type CaseTextKey } from '../../shared/layout';
+import { aspectOf, CASE_TEXT, layoutCase, textHeight, LAYOUT_MODES, PAGE } from '../../shared/layout';
 import { arrangementFor, FONTS, TEMPLATES, templateById, templatesFor, withTemplate } from '../../shared/templates';
 import { TemplateThumb } from './templates';
-import { addSwap, isOverridden, photoKey, resetOverride, resolveCase, setPairs, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
+import { isOverridden, photoKey, resetOverride, resolveCase, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
 import { ACCENTS, DRAFT_LIMITS as L, PORTFOLIO_TYPES, SECTION_NAMES, BG_COLORS, MAX_BLUR, type Backdrop, type PortfolioDraft, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
@@ -25,9 +25,9 @@ import { fnMessage } from '../lib/errors';
 import { BookCover, CoverField } from './covers';
 import { Thumb } from './cases';
 import { PhotoEditor } from './photo-editor';
-import { FreeEditor, FreePageView } from './free-editor';
+import { CasePageView, FIELD_NAMES, LiveSpread, shownId, type Sel, type Side } from './live-spread';
 import { bookCasesOf, finishedOnly, waitingFor, withNewCases } from '../../shared/auto';
-import { freeFrom, unplaced, type FreePage } from '../../shared/free';
+import { boxId, FREE, freeFrom, unplaced, type FreeBox, type FreePage } from '../../shared/free';
 import { loadProfile, seenProfile } from '../lib/profile';
 
 type SignedIn = Extract<Session, { status: 'signed-in' }>;
@@ -45,7 +45,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
   const [draft, setDraft] = useState<PortfolioDraft | null>(() => seenPortfolio(portfolioId)?.draft ?? null);
   const [library, setLibrary] = useState<Library | null>(() => toLibrary(seenCases(uid)));
   const [profile, setProfile] = useState<Profile>(() => seenProfile(uid) ?? emptyProfile());
-  const [tool, setTool] = useState<Tool | null>(() => TOOLS.find(t => t.id === new URLSearchParams(location.search).get('tab'))?.id ?? 'cases');
+  const [tool, setTool] = useState<Tool | null>(() => TOOLS.find(t => t.id === new URLSearchParams(location.search).get('tab'))?.id ?? null);
   const [at, setAt] = useState(0), [openCase, setOpenCase] = useState<string | null>(null);   // the open spread; the case whose settings are open
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,16 +78,39 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         setBase(b => b && !b.row.hasUnpublishedChanges ? { ...b, row: { ...b.row, hasUnpublishedChanges: true } } : b);
       }, () => { pending.current ??= d; setSaveState('error'); });
   };
-  const change = (f: (d: PortfolioDraft) => PortfolioDraft) => setDraft(d => {
-    if (!d) return d;
-    const next = f(d);
+  const cur = useRef(draft); cur.current = draft;
+  const put = (next: PortfolioDraft) => {
+    cur.current = next; setDraft(next);
     pending.current = next; setSaveState('pending');
     if (timer.current) clearTimeout(timer.current);
-    timer.current = window.setTimeout(flush, 1200);
-    return next;
+    timer.current = window.setTimeout(flushNow.current, 1200);
+  };
+  const flushNow = useRef(flush); flushNow.current = flush;
+  // Undo: the book as it was before each change, for this visit. Quick changes in a row (typing, a slider) are one step.
+  const [past, setPast] = useState<PortfolioDraft[]>([]), [ahead, setAhead] = useState<PortfolioDraft[]>([]), lastChange = useRef(0);
+  const change: Change = (f, quiet) => {
+    const d = cur.current, next = d && f(d);
+    if (!d || !next || next === d) return;
+    if (!quiet) { const t = Date.now(); if (t - lastChange.current > 600) setPast(h => [...h.slice(-59), d]); lastChange.current = t; setAhead([]); }
+    put(next);
+  };
+  const step = (from: PortfolioDraft[], setFrom: typeof setPast, setTo: typeof setPast) => {
+    const to = from.at(-1), d = cur.current;
+    if (!to || !d) return;
+    lastChange.current = 0; setFrom(h => h.slice(0, -1)); setTo(h => [...h, d]);
+    put({ ...to, ...(d.eyeCopies ? { eyeCopies: d.eyeCopies } : {}) });   // blurred copies already made stay known
+  };
+  const undo = () => step(past, setPast, setAhead), redo = () => step(ahead, setAhead, setPast);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y') || (e.target as HTMLElement).closest('input:not([type=checkbox]):not([type=radio]), textarea') || document.querySelector('.pe, .flip-preview')) return;
+      e.preventDefault(); if (k === 'y' || e.shiftKey) redo(); else undo();
+    };
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   });
   // Arriving from the Case Library's "Add to portfolio": add that case once, then show it.
-  const [goCase, setGoCase] = useState<string | null>(null);   // turn to this case once its pages exist
+  const [goCase, setGoCase] = useState<{ id: string; last?: boolean } | null>(null);   // turn to this case once its pages exist
   const ready = !!draft && !!base;
   useEffect(() => {
     if (!ready) return;
@@ -96,7 +119,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     if (!add) return;
     if (!/^[A-Za-z0-9]{20}$/.test(add)) return;
     change(d => d.sheets || d.cases.some(c => c.caseId === add) ? d : { ...d, cases: [...d.cases, { caseId: add, override: {} }] });
-    setTool('cases'); setOpenCase(add); setGoCase(add);
+    setTool('cases'); setOpenCase(add); setGoCase({ id: add });
   }, [ready]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => { if (pending.current || saveState === 'saving') e.preventDefault(); };
@@ -106,7 +129,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
   // An automatic portfolio takes in every case it does not hold yet.
   const all = useMemo(() => library ? libraryOf([...library.values()]) : [], [library]);
-  useEffect(() => { if (draft && base && withNewCases(draft, all) !== draft) change(d => withNewCases(d, all)); }, [draft?.auto, all, !!base]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (draft && base && withNewCases(draft, all) !== draft) change(d => withNewCases(d, all), true); }, [draft?.auto, all, !!base]);   // eslint-disable-line react-hooks/exhaustive-deps
   const bookCases: BookCase[] = useMemo(() => !draft || !library ? [] : bookCasesOf(draft, id => { const m = library.get(id); return m && { specialty: m.row.specialty, content: m.content }; }, profile), [draft, library, profile]);
   // What readers get: an automatic portfolio leaves out the cases that are not finished yet.
   const waiting = useMemo(() => draft?.auto ? all.filter(c => draft.cases.some(x => x.caseId === c.id)).flatMap(c => { const why = waitingFor(c); return why ? [{ id: c.id, title: c.content?.title || 'Untitled case', why }] : []; }) : [], [draft?.auto, draft?.cases, all]);
@@ -116,16 +139,19 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
     const cases = bookCasesOf(d, id => { const m = library!.get(id); return m && { specialty: m.row.specialty, content: m.content }; }, profile);
     return buildManifest(d, profile, cases, composeBook(d, cases, profile));
   };
-  const [placing, setPlacing] = useState<string | null>(null);   // the case open in free placement
   const pages = useMemo(() => draft ? composeBook(draft, bookCases, profile) : [], [draft, bookCases, profile]);
   const plan = usePlan();
+  // Every case as pages of placed photos and texts: its own when moved by hand, else the automatic ones.
+  const places = useMemo(() => new Map(bookCases.map((bc, i) => [bc.caseId, bc.resolved.free ?? freeFrom(layoutCase(bc.resolved, arrangementFor(draft!.design.template, bc.specialty), i, draft!.design.layout, draft!.design.together !== false), bc.resolved, textHeight)])), [bookCases, draft?.design.template, draft?.design.layout, draft?.design.together]);
+  const [sel, setSel] = useState<Sel>(null);
+  useEffect(() => { setSel(null); }, [at]);
   const spreads = useMemo(() => spreadsOf(pages), [pages]), here = Math.min(at, Math.max(0, spreads.length - 1));
   const spanOf = (caseId: string): [first: number, last: number] | null => {
     const i = bookCases.findIndex(c => c.caseId === caseId), on = pages.flatMap((p, n) => 'caseIndex' in p && p.caseIndex === i ? [n] : []);
     return i >= 0 && on.length ? [on[0]!, on.at(-1)!] : null;
   };
   const showPage = (test: (p: BookPage) => boolean) => { const n = pages.findIndex(test); if (n >= 0) setAt(spreadAt(n)); };
-  useEffect(() => { const span = goCase && spanOf(goCase); if (span) { setAt(spreadAt(span[0])); setGoCase(null); } }, [goCase, pages]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const span = goCase && spanOf(goCase.id); if (goCase && span) { setAt(spreadAt(span[goCase.last ? 1 : 0])); setGoCase(null); } }, [goCase, pages]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Eye blur: make a blurred copy of each extra-oral photo that does not have one, one at a time.
   const faces = useMemo(() => draft?.design.blurEyes ? eyeTargets(pages) : [], [draft?.design.blurEyes, pages]);
@@ -141,7 +167,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
       const masks = await findEyeMasks(await imageBlob(uid, next.assetId, 'view'), next.edit, { profile: next.profile });
       const copy = masks.length ? await addCovered(uid, next.assetId, masks, true) : 0 as const;
       eyesBusy.current = false;
-      change(d => ({ ...d, eyeCopies: { ...d.eyeCopies, [next.assetId]: copy } }));
+      change(d => ({ ...d, eyeCopies: { ...d.eyeCopies, [next.assetId]: copy } }), true);
     })().catch(() => { eyesBusy.current = false; setEyesError(true); });
   }, [eyesTodo[0]?.assetId, eyesError, draft?.eyeCopies]);   // eslint-disable-line react-hooks/exhaustive-deps
   const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyeCopies?.[f.assetId] === 0).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false) };
@@ -152,12 +178,20 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
   const isLive = !!base.row.activeVersion, tools = TOOLS.filter(t => !draft.sheets || !t.casesOnly);
   const settingsOf = (caseId: string) => { setTool('cases'); setOpenCase(caseId); };
+  const setOverride = (caseId: string, f: (o: CaseOverride) => CaseOverride) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === caseId ? { ...c, override: f(c.override) } : c) }));
+  const setPlaces = (caseId: string, free: FreePage[]) => setOverride(caseId, o => ({ ...o, free }));
+  const sides = sidesOf(spreads[here] ?? [], here === 0 ? 0 : here * 2 - 1, pages, bookCases);
+  const target = sides.find(s => 'caseId' in s && (!sel || (s.caseId === sel.caseId && s.n === sel.page))) as Extract<Side, { caseId: string }> | undefined;
   return (<>
     <header className="ed-bar">
-      <a className="ed-back" href="/app/portfolios" onClick={go('/app/portfolios')} aria-label="Back to My Portfolios" title="Back to My Portfolios"><Icon name="back" /></a>
+      <a className="ed-back" href="/app/portfolios" onClick={go('/app/portfolios')} aria-label="My Portfolios" title="Back to My Portfolios"><Icon name="back" /></a>
       <input className="ed-title" maxLength={L.title} value={draft.title} placeholder="Untitled portfolio" onChange={e => change(d => ({ ...d, title: e.target.value }))} aria-label="Portfolio title" title="Click to rename" />
       <span className={`small ${saveState === 'error' ? 'error-text' : 'muted'}`} role="status" title="Everything is encrypted on this computer before it is saved">{saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : saveState === 'pending' ? 'Editing…' : 'Not saved: check your connection'}</span>
+      <button className="ed-back" onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
+      <button className="ed-back" onClick={redo} disabled={!ahead.length} aria-label="Redo" title="Redo (Ctrl+Y)"><Icon name="redo" /></button>
       <div className="spacer" />
+      {target && <AddMenu key={`${target.caseId}-${target.n}`} uid={uid} draft={draft} side={target} pages={places.get(target.caseId)!} setSel={setSel}
+        onChange={(p, last) => { setPlaces(target.caseId, p); if (last) setGoCase({ id: target.caseId, last }); }} />}
       <button className="btn" onClick={() => {
         const { body, assetIds } = buildManifest(draft, profile, bookCases, pages);
         openFlipPreview(uid, body, assetIds, plan && !plan.watermark ? null : BRAND.watermark);
@@ -169,31 +203,21 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         {tools.map(t => <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(x => x === t.id ? null : t.id)}><Icon name={t.icon} /><span>{t.name}</span>{t.id === 'publish' && isLive && base.row.hasUnpublishedChanges && <i className="ed-dot" title="Changes to publish" />}</button>)}
       </div>
       {tool && <aside className="ed-draw pf-panel" aria-label={TOOLS.find(t => t.id === tool)!.name}>
-        <header><h2 className="h3">{TOOLS.find(t => t.id === tool)!.name}</h2><button className="ed-x" onClick={() => setTool(null)} aria-label="Close this panel" title="Close, for a larger book"><Icon name="close" /></button></header>
+        <header>{tool === 'cases' && openCase && library.has(openCase) ? <button className="linkish ed-all" onClick={() => setOpenCase(null)}><Icon name="back" />All cases</button> : <h2 className="h3">{TOOLS.find(t => t.id === tool)!.name}</h2>}<button className="ed-x" onClick={() => setTool(null)} aria-label="Close this panel" title="Close, for a larger book"><Icon name="close" /></button></header>
         {missing > 0 && tool === 'cases' && <p className="notice small">{missing} case{missing === 1 ? ' was' : 's were'} deleted from your library and no longer appear here.</p>}
         {tool === 'content' && (draft.sheets
           ? <p className="notice small">This book was made from a PDF ({draft.sheets.length} pages). Its pages are the PDF's pages; the first page is the cover. Change the title above, then open Share to publish it.</p>
           : <ContentPanel draft={draft} change={change} onShow={s => showPage(p => s.kind === 'cases' ? 'caseIndex' in p : p.kind === 'section' && p.section.id === s.id)} />)}
         {tool === 'cases' && !draft.sheets && <CasesPanel uid={uid} builtIn={base.row.builtIn} waiting={waiting} draft={draft} library={library} change={change} order={bookCases.map(c => c.caseId)} spanOf={spanOf}
-          open={openCase} setOpen={id => { setOpenCase(id); const span = id && spanOf(id); if (span) setAt(spreadAt(span[0])); }} onAdded={setGoCase} onPlace={setPlacing} />}
+          open={openCase} setOpen={id => { setOpenCase(id); const span = id && spanOf(id); if (span) setAt(spreadAt(span[0])); }} onAdded={id => setGoCase({ id })} />}
         {tool === 'design' && <DesignPanel uid={uid} draft={draft} change={change} />}
-        {tool === 'layout' && !draft.sheets && <LayoutPanel draft={draft} change={change} specialty={profile.specialty} />}
+        {tool === 'layout' && !draft.sheets && <LayoutPanel moved={draft.cases.filter(c => c.override.free).length} draft={draft} change={change} specialty={profile.specialty} />}
         {tool === 'privacy' && !draft.sheets && <PrivacyPanel uid={uid} draft={draft} change={change} eyes={eyes} />}
         {tool === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={forReaders} waiting={waiting}
           eyes={eyes} onChange={row => setBase(b => b && { ...b, row: { ...b.row, ...row } })} />}
       </aside>}
-      {placing && (() => {
-        const i = bookCases.findIndex(x => x.caseId === placing), bc = bookCases[i];
-        if (!bc) return null;
-        const { free, ...auto } = bc.resolved;
-        const start = free ?? freeFrom(layoutCase(auto, arrangementFor(draft.design.template, bc.specialty), i, draft.design.layout, draft.design.together !== false), auto, textHeight);
-        const setOv = (f: (o: CaseOverride) => CaseOverride) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId === placing ? { ...c, override: f(c.override) } : c) }));
-        return <FreeEditor key={placing} uid={uid} start={start} resolved={bc.resolved} caseIndex={i} draft={draft} stored={!!free} onClose={() => setPlacing(null)}
-          onChange={(p: FreePage[]) => setOv(o => ({ ...o, free: p }))} onText={(k, v) => setOv(o => ({ ...o, text: { ...o.text, [k]: v } }))}
-          onEditPhoto={master => setEditingPhoto({ caseId: placing, master })} onAutomatic={() => { setOv(({ free: _f, ...o }) => o); setPlacing(null); }} />;
-      })()}
       {editingPhoto && (() => {
         const bc = bookCases.find(x => x.caseId === editingPhoto.caseId), m = library.get(editingPhoto.caseId);
         const ph = bc?.resolved.stages.flatMap(st => st.photos).find(p => p.masterAssetId === editingPhoto.master);
@@ -201,21 +225,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         return <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} onClose={() => setEditingPhoto(null)}
           onSave={edit => { change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== editingPhoto.caseId ? c : { ...c, override: setPhotoEdit(c.override, m.content, editingPhoto.master, edit) }) })); setEditingPhoto(null); }} />;
       })()}
-      <Stage uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} onPlace={setPlacing} onSettings={settingsOf}
-          onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })}
-          onTextAt={(caseId, at) => change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== caseId ? c : { ...c, override: (({ textAt: _t, ...rest }) => at === 'above' ? { ...rest, textAt: 'above' as const } : rest)(c.override) }) }))}
-          onMove={(caseId, a, b) => change(d => ({ ...d, cases: d.cases.map(c => {
-            if (c.caseId !== caseId) return c;
-            if (a.master && b.master) return { ...c, override: addSwap(c.override, a.master, b.master) };
-            const m = library.get(caseId);
-            const rows = m && casePairs(resolveCase(m.content, c.override), arrangementFor(draft.design.template, m.row.specialty))?.map(r => r.map(p => p?.masterAssetId ?? null) as [string | null, string | null]);
-            if (!rows || a.slot === undefined || b.slot === undefined) return c;
-            const x = rows[a.slot]![a.side!], y = rows[b.slot]![b.side!];
-            rows[a.slot]![a.side!] = y; rows[b.slot]![b.side!] = x;
-            return { ...c, override: setPairs(c.override, rows) };
-          }) }))} />
+      <Stage uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} sides={sides} pagesOf={id => places.get(id) ?? []} sel={sel} setSel={setSel}
+        onChange={setPlaces} onText={(id, k, v) => setOverride(id, o => ({ ...o, text: { ...o.text, [k]: v } }))} onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })} />
     </div>
-    <Film uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} />
+    <Film uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} pagesOf={id => places.get(id) ?? []}
+      onSettings={settingsOf} onReset={id => { setSel(null); setOverride(id, o => resetOverride(o, 'layout')); }} />
   </>);
 }
 
@@ -252,7 +266,8 @@ function useOrder(move: (from: number, to: number) => void) {
 }
 const moved = <T,>(list: T[], from: number, to: number) => { const l = [...list], [x] = l.splice(from, 1); l.splice(to, 0, x!); return l; };
 
-type Change = (f: (d: PortfolioDraft) => PortfolioDraft) => void;
+/** quiet: not something the dentist did, so not a step to undo. */
+type Change = (f: (d: PortfolioDraft) => PortfolioDraft, quiet?: boolean) => void;
 
 interface WaitingCase { id: string; title: string; why: string }
 /** Cases of an automatic portfolio that readers do not get yet, and what each still needs. */
@@ -494,9 +509,9 @@ function ContentPanel({ draft, change, onShow }: { draft: PortfolioDraft; change
   );
 }
 
-function CasesPanel({ uid, builtIn, waiting, draft, library, change, order, spanOf, open, setOpen, onAdded, onPlace }: {
+function CasesPanel({ uid, builtIn, waiting, draft, library, change, order, spanOf, open, setOpen, onAdded }: {
   uid: string; builtIn: boolean; waiting: WaitingCase[]; draft: PortfolioDraft; library: Library; change: Change; order: string[]; spanOf: (caseId: string) => [number, number] | null;
-  open: string | null; setOpen: (caseId: string | null) => void; onAdded: (caseId: string) => void; onPlace: (caseId: string) => void;
+  open: string | null; setOpen: (caseId: string | null) => void; onAdded: (caseId: string) => void;
 }) {
   const [picking, setPicking] = useState(false);
   const included = new Set(draft.cases.map(c => c.caseId));
@@ -508,8 +523,19 @@ function CasesPanel({ uid, builtIn, waiting, draft, library, change, order, span
   // Leaving the automatic order keeps the cases where they stand now.
   const setAuto = (next: PortfolioDraft['auto']) => change(({ auto: _a, ...d }) => ({ ...d, cases: sorted ? [...d.cases].sort((a, b) => order.indexOf(a.caseId) - order.indexOf(b.caseId)) : d.cases, ...(next ? { auto: next } : {}) }));
   const casesOn = draft.sections.some(s => s.kind === 'cases' && s.enabled);
-  const openRow = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (open) openRow.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [open]);
+  const one = open ? draft.cases.find(c => c.caseId === open) : undefined, its = one && library.get(one.caseId);
+  if (one && its) {
+    const r = resolveCase(its.content, one.override), why = waiting.find(w => w.id === one.caseId)?.why;
+    return (
+      <div className="stack" key={one.caseId}>
+        <h3 className="h3 ed-case">{r.text.title || 'Untitled case'}</h3>
+        {why && <p className="notice small">{why[0]!.toUpperCase()}{why.slice(1)}. This case is in your book, but readers of the shared link don't get it until it is finished. <a href={`/app/cases/${one.caseId}`} onClick={go(`/app/cases/${one.caseId}`)}>Finish the case</a></p>}
+        {r.notices.map(n => <p key={n} className="small notice">{n}</p>)}
+        <OverrideEditor uid={uid} master={its.content} override={one.override} set={f => setOverride(one.caseId, f)} />
+        <button type="button" className="linkish small ed-remove" onClick={() => { setOpen(null); change(d => ({ ...d, cases: d.cases.filter(c => c.caseId !== one.caseId), ...(d.auto ? { auto: { ...d.auto, skip: [...(d.auto.skip ?? []), one.caseId] } } : {}) })); }}>Take this case out of the book</button>
+      </div>
+    );
+  }
   return (
     <div className="stack">
       {builtIn && auto ? <p className="small muted">New cases join this book by themselves, and it follows every change you make to them.</p>
@@ -522,26 +548,18 @@ function CasesPanel({ uid, builtIn, waiting, draft, library, change, order, span
         {rows.map((pc, i) => {
           const m = library.get(pc.caseId);
           if (!m) return null;
-          const r = resolveCase(m.content, pc.override), name = r.text.title || 'Untitled case', on = open === pc.caseId;
-          const photos = r.stages.flatMap(s => s.photos), pic = photos.at(-1), span = spanOf(pc.caseId), why = waiting.find(w => w.id === pc.caseId)?.why;
-          const off = r.free ? unplaced(r.free, r).length : 0;
+          const r = resolveCase(m.content, pc.override), name = r.text.title || 'Untitled case';
+          const pic = r.stages.flatMap(s => s.photos).at(-1), span = spanOf(pc.caseId), why = waiting.find(w => w.id === pc.caseId)?.why, off = r.free ? unplaced(r.free, r).length : 0;
           return (
             <li key={pc.caseId} {...drag.row(i)}>
-              <div ref={on ? openRow : undefined} className={`ed-row${on ? ' on' : ''}`}>
+              <div className="ed-row tall">
                 {!sorted && drag.handle(i, rows.length, name)}
-                <button type="button" className="ed-name" onClick={() => setOpen(on ? null : pc.caseId)} aria-expanded={on}>
-                  <span className="ed-pic">{pic && <Thumb uid={uid} assetId={(draft.design.blurEyes && draft.eyeCopies?.[pic.assetId] || null)?.assetId ?? pic.assetId} alt="" edit={pic.edit} />}</span>
-                  <span><b>{name}</b><span className={`small ${why ? 'todo' : 'muted'}`}>{why ? `${why[0]!.toUpperCase()}${why.slice(1)}` : !span ? 'Not shown' : span[0] === span[1] ? `Page ${span[0]}` : `Pages ${span[0]} to ${span[1]}`}{isOverridden(pc.override) ? ', edited here' : ''}</span></span>
-                  <Icon name={on ? 'up' : 'down'} />
+                <button type="button" className="ed-name" onClick={() => setOpen(pc.caseId)}>
+                  <span className="ed-pic">{pic && <Thumb uid={uid} assetId={shownId(draft, pic.assetId)} alt="" edit={pic.edit} />}</span>
+                  <span><b>{name}</b><span className={`small ${why || off ? 'todo' : 'muted'}`}>{why ? `${why[0]!.toUpperCase()}${why.slice(1)}` : off ? `${off} photo${off === 1 ? '' : 's'} not on a page` : !span ? 'Not shown' : span[0] === span[1] ? `Page ${span[0]}` : `Pages ${span[0]} to ${span[1]}`}</span></span>
+                  <Icon name="next" />
                 </button>
               </div>
-              {r.notices.map(n => <p key={n} className="small notice ed-sub">{n}</p>)}
-              {off > 0 && <p className="small notice ed-sub">{off} photo{off === 1 ? ' is' : 's are'} not on a page. <button className="linkish" onClick={() => onPlace(pc.caseId)}>Place {off === 1 ? 'it' : 'them'}</button></p>}
-              {on && <div className="ed-sub">
-                {why && <p className="small muted">This case is in your book, but readers of the shared link don't get it until it is finished. <a href={`/app/cases/${pc.caseId}`} onClick={go(`/app/cases/${pc.caseId}`)}>Finish the case</a></p>}
-                <OverrideEditor onPlace={() => onPlace(pc.caseId)} uid={uid} master={m.content} override={pc.override} set={f => setOverride(pc.caseId, f)} />
-                <button type="button" className="linkish small ed-remove" onClick={() => { setOpen(null); change(d => ({ ...d, cases: d.cases.filter(c => c.caseId !== pc.caseId), ...(d.auto ? { auto: { ...d.auto, skip: [...(d.auto.skip ?? []), pc.caseId] } } : {}) })); }}>Take this case out of the book</button>
-              </div>}
             </li>
           );
         })}
@@ -563,7 +581,7 @@ function CasesPanel({ uid, builtIn, waiting, draft, library, change, order, span
   );
 }
 
-function OverrideEditor({ uid, master, override, set, onPlace }: { onPlace: () => void; uid: string; master: CaseContent; override: CaseOverride; set: (f: (o: CaseOverride) => CaseOverride) => void }) {
+function OverrideEditor({ uid, master, override, set }: { uid: string; master: CaseContent; override: CaseOverride; set: (f: (o: CaseOverride) => CaseOverride) => void }) {
   const textField = (f: TextField) => {
     const overridden = override.text?.[f] !== undefined;
     return (
@@ -584,25 +602,26 @@ function OverrideEditor({ uid, master, override, set, onPlace }: { onPlace: () =
     if (h.has(stageId)) h.delete(stageId); else h.add(stageId);
     return { ...o, hiddenStages: [...h] };
   });
+  const placed = !!(override.free || override.swaps?.length || override.pairs?.length);
+  // Choosing a layout arranges the case anew; what was moved by hand can come back with Undo.
+  const arrange = (f: (o: CaseOverride) => CaseOverride) => set(o => f(resetOverride(o, 'layout')));
   return (
     <div className="stack override">
       <h3 className="ed-h">Layout</h3>
-      <div><button className="btn" onClick={onPlace}>{override.free ? 'Edit free placement' : 'Place photos and text freely'}</button>{override.free && <> <button className="btn ghost" onClick={() => set(({ free: _f, ...o }) => o)}>Back to automatic</button></>}</div>
-      {!override.free && <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <label className="field" style={{ flex: '1 1 160px' }}><span>Before and After</span>
-          <select className="input" value={override.spread ?? ''} onChange={e => set(({ spread: _s, ...o }) => e.target.value ? { ...o, spread: e.target.value as 'one' | 'two' } : o)}>
+      <label className="field"><span>Before and After</span>
+          <select className="input" value={override.spread ?? ''} onChange={e => arrange(({ spread: _s, ...o }) => e.target.value ? { ...o, spread: e.target.value as 'one' | 'two' } : o)}>
             <option value="">One page when they fit</option><option value="one">Always one page</option><option value="two">Two facing pages</option>
           </select></label>
-        <label className="field" style={{ flex: '1 1 160px' }}><span>Layout for this case</span>
-          <select className="input" value={override.layoutId ?? ''} onChange={e => set(o => { const { layoutId: _l, ...rest } = o; return e.target.value ? { ...rest, layoutId: e.target.value } : rest; })}>
+      <label className="field"><span>Layout for this case</span>
+          <select className="input" value={override.layoutId ?? ''} onChange={e => arrange(o => { const { layoutId: _l, ...rest } = o; return e.target.value ? { ...rest, layoutId: e.target.value } : rest; })}>
             <option value="">Same as the book</option>{LAYOUT_MODES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select></label>
-        <label className="field" style={{ flex: '1 1 160px' }}><span>Case text</span>
-          <select className="input" value={override.textAt ?? 'below'} onChange={e => set(o => { const { textAt: _t, ...rest } = o; return e.target.value === 'above' ? { ...rest, textAt: 'above' } : rest; })}>
+      <label className="field"><span>Case text</span>
+          <select className="input" value={override.textAt ?? 'below'} onChange={e => arrange(o => { const { textAt: _t, ...rest } = o; return e.target.value === 'above' ? { ...rest, textAt: 'above' } : rest; })}>
             <option value="below">Below the photos</option><option value="above">Above the photos</option>
           </select></label>
-      </div>}
-      {!!(override.swaps?.length || override.pairs?.length) && <div><button className="btn" onClick={() => set(o => resetOverride(o, 'layout'))}>Reset photo places</button> <span className="small faint">Photos moved in the preview go back to the automatic arrangement.</span></div>}
+      {placed ? <p className="small muted">You moved things in this case by hand. Choosing another layout, or <button type="button" className="linkish" onClick={() => set(o => resetOverride(o, 'layout'))}>resetting it</button>, puts them back in order.</p>
+        : <p className="small muted">Pick a layout, then drag anything on the page to adjust it.</p>}
       <h3 className="ed-h">Photos shown</h3>
       {master.stages.map(s => {
         const stageHidden = override.hiddenStages?.includes(s.id);
@@ -670,13 +689,14 @@ function DesignPanel({ uid, draft, change }: { uid: string; draft: PortfolioDraf
   );
 }
 
-function LayoutPanel({ draft, change, specialty }: { draft: PortfolioDraft; change: Change; specialty: string }) {
+function LayoutPanel({ moved, draft, change, specialty }: { moved: number; draft: PortfolioDraft; change: Change; specialty: string }) {
   const d = draft.design;
   const current = templateById(d.template);
   const [spec, setSpec] = useState(current?.specialty ?? (templatesFor(specialty).length ? specialty : TEMPLATES[0]!.specialty));
   const specs = [...new Set(TEMPLATES.map(t => t.specialty))];
   return (
     <div className="stack">
+      {moved > 0 && <p className="notice small">{moved === 1 ? 'One case has' : `${moved} cases have`} things you moved by hand, so {moved === 1 ? 'it keeps its' : 'they keep their'} own layout. <button type="button" className="linkish" onClick={() => change(x => ({ ...x, cases: x.cases.map(c => c.override.free ? { ...c, override: resetOverride(c.override, 'layout') } : c) }))}>Use the layout below for {moved === 1 ? 'it' : 'them'} too</button></p>}
       <fieldset className="field layout-modes"><span>Photos on the page</span>
         {LAYOUT_MODES.map(([id, name, hint]) => (
           <label key={id} className={`type-card${d.layout === id ? ' on' : ''}`}>
@@ -761,103 +781,114 @@ function BackdropField({ uid, bg, change }: { uid: string; bg: Backdrop | undefi
 
 // ───────────────────────────── Preview ─────────────────────────────
 
-const PREVIEW_W = 250, FILM_W = 68, SCALE = PREVIEW_W / PAGE.w;
+const PREVIEW_W = 250, FILM_W = 38;
 
-// A place in the preview: a Before/After place (slot and side) or, on other pages, the photo in it.
-type Place = { slot?: number; side?: 0 | 1; master?: string };
-type Pick = { caseId: string; place: Place } | null;
-const samePlace = (a: Place, b: Place) => a.master ? a.master === b.master : a.slot === b.slot && a.side === b.side;
-const sameKind = (a: Place, b: Place) => (a.slot === undefined) === (b.slot === undefined);
-interface SwapProps { picked: Pick; onPick: (caseId: string, place: Place, filled: boolean) => void; onTextAt: (caseId: string, at: 'above' | 'below') => void; onEditPhoto: (caseId: string, master: string) => void }
+interface BookProps { uid: string; pages: BookPage[]; spreads: BookPage[][]; at: number; onTurn: (spread: number) => void; draft: PortfolioDraft; profile: Profile; cases: BookCase[]; pagesOf: (caseId: string) => FreePage[] }
 
-interface BookProps { uid: string; pages: BookPage[]; spreads: BookPage[][]; at: number; onTurn: (spread: number) => void; draft: PortfolioDraft; profile: Profile; cases: BookCase[] }
-const bookStyle = (draft: PortfolioDraft, zoom: number) => ({ '--accent': draft.design.accent, zoom }) as CSSProperties;
-const nothing = () => undefined;
+/** A page as it stands in the book, at any width. */
+function StillPage({ page, width, ...p }: { page: BookPage; width: number } & Omit<Parameters<typeof PreviewPage>[0], 'page'>) {
+  return <div className="spreads" data-font={p.draft.design.font} style={{ '--accent': p.draft.design.accent, zoom: width / PREVIEW_W } as CSSProperties}><PreviewPage page={page} {...p} /></div>;
+}
+const isCasePage = (p: BookPage): p is Extract<BookPage, { kind: 'photos' | 'case-intro' }> => p.kind === 'photos' || p.kind === 'case-intro';
+/** Which page of which case stands on each side of a spread; first: the book page of its left side. */
+const sidesOf = (spread: BookPage[], first: number, pages: BookPage[], cases: BookCase[]): (Extract<Side, { caseId: string }> | { page: BookPage })[] => spread.map((page, j) => {
+  const c = isCasePage(page) ? cases[page.caseIndex] : undefined;
+  return c && isCasePage(page) ? { caseId: c.caseId, caseIndex: page.caseIndex, resolved: c.resolved, n: pages.slice(0, first + j).filter(p => isCasePage(p) && p.caseIndex === page.caseIndex).length, number: first + j } : { page };
+});
 
-/** The open spread, as large as the room allows. */
-function Stage({ uid, pages, spreads, at, onTurn, draft, profile, cases, onMove, onTextAt, onEditPhoto, onPlace, onSettings }: BookProps & {
-  onPlace: (caseId: string) => void; onSettings: (caseId: string) => void; onMove: (caseId: string, a: Place, b: Place) => void; onTextAt: SwapProps['onTextAt']; onEditPhoto: SwapProps['onEditPhoto'];
-}) {
-  // Moving: pick a photo (click or drag), then click or drop on another place of the same case; the two swap.
-  const [picked, setPicked] = useState<Pick>(null);
-  const onPick = (caseId: string, place: Place, filled: boolean) => {
-    if (picked && picked.caseId === caseId && sameKind(picked.place, place) && !samePlace(picked.place, place)) { onMove(caseId, picked.place, place); setPicked(null); }
-    else if (filled && !(picked && samePlace(picked.place, place))) setPicked({ caseId, place });
-    else setPicked(null);
-  };
+/** The open spread, as large as the room allows. Everything on a case's pages can be moved right there. */
+function Stage({ uid, pages, spreads, at, onTurn, draft, profile, cases, sides, ...edit }: BookProps & { sides: ReturnType<typeof sidesOf> } & Pick<Parameters<typeof LiveSpread>[0], 'sel' | 'setSel' | 'pagesOf' | 'onChange' | 'onText' | 'onEditPhoto'>) {
+  const room = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicked(null); };
-    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
-  }, []);
-  const room = useRef<HTMLDivElement>(null), [zoom, setZoom] = useState(0);
-  useEffect(() => {
-    const fit = () => { const r = room.current!; setZoom(Math.max(.4, Math.min(r.clientWidth / 2, r.clientHeight * PAGE.w / PAGE.h) / PREVIEW_W)); };
+    const fit = () => { const r = room.current!; setWidth(Math.max(120, Math.floor(Math.min(r.clientWidth / 2, r.clientHeight * PAGE.w / PAGE.h)))); };
     const o = new ResizeObserver(fit); o.observe(room.current!); fit();
     return () => o.disconnect();
   }, []);
   // The neighbours' photos are opened ahead, so turning shows them at once.
   useEffect(() => {
-    for (const p of [...(spreads[at + 1] ?? []), ...(spreads[at - 1] ?? [])]) if (p.kind === 'photos') for (const c of p.cells) if (c.assetId) void editedUrl(uid, c.assetId, 'view', c.edit).catch(nothing);
-  }, [uid, at, spreads]);
-  const spread = spreads[at] ?? [], last = spreads.length - 1;
-  const turn = (to: number) => { if (to >= 0 && to <= last) onTurn(to); };
-  const here = [...new Set(spread.flatMap(p => 'caseIndex' in p && cases[p.caseIndex] ? [p.caseIndex] : []))].map(i => cases[i]!);
-  const movable = spread.some(p => p.kind === 'photos' && !p.free && p.cells.length);
-  const photo = picked && (picked.place.master ?? spread.flatMap(p => p.kind === 'photos' ? p.cells.filter(c => c.slot === picked.place.slot && (c.side ?? (p.pair === 'before' ? 0 : 1)) === picked.place.side) : [])
-    .map(c => cases.find(x => x.caseId === picked.caseId)?.resolved.stages.flatMap(s => s.photos).find(f => f.assetId === c.assetId)?.masterAssetId)[0]);
+    for (const p of [...(spreads[at + 1] ?? []), ...(spreads[at - 1] ?? [])]) if (p.kind === 'photos') for (const c of p.cells) if (c.assetId) void editedUrl(uid, shownId(draft, c.assetId), 'view', c.edit).catch(() => undefined);
+  }, [uid, at, spreads]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const last = spreads.length - 1, turn = (to: number) => { if (to >= 0 && to <= last) onTurn(to); };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (!by || edit.sel || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.pe, .flip-preview') || (e.target as HTMLElement).closest('input, textarea, select, [role="tablist"]')) return;
+      e.preventDefault(); turn(at + by);
+    };
+    addEventListener('keydown', key); return () => removeEventListener('keydown', key);
+  });
+  const still = { uid, draft, profile, cases };
   return (
-    <section className="ed-stage" aria-label="Your book" onKeyDown={e => {
-      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-      if (e.key === 'ArrowLeft') turn(at - 1); else if (e.key === 'ArrowRight') turn(at + 1);
-    }}>
+    <section className="ed-stage" aria-label="Your book" onPointerDown={() => { edit.setSel(null); }}>
       <button className="ed-turn" onClick={() => turn(at - 1)} disabled={at === 0} aria-label="Previous pages"><Icon name="back" /></button>
       <div className="ed-room" ref={room}>
-        {zoom > 0 && <div className="spreads" data-font={draft.design.font} style={bookStyle(draft, zoom)}>
-          <div className={`spread${at === 0 ? ' first' : ''}`}>
-            {spread.map((p, j) => <PreviewPage key={`${at}-${j}`} big onPlace={onPlace} uid={uid} page={p} draft={draft} profile={profile} cases={cases} picked={picked} onPick={onPick} onTextAt={onTextAt} onEditPhoto={(caseId, m) => { setPicked(null); onEditPhoto(caseId, m); }} />)}
-          </div>
-        </div>}
+        {width > 0 && <LiveSpread key={at} uid={uid} draft={draft} width={width} {...edit}
+          sides={sides.map((s): Side => 'page' in s ? { still: <StillPage page={s.page} width={width} big {...still} /> as ReactNode } : s)} />}
       </div>
       <button className="ed-turn" onClick={() => turn(at + 1)} disabled={at >= last} aria-label="Next pages"><Icon name="next" /></button>
-      <div className="ed-under">
-        {picked ? <><span>Now click the place this photo should go to.</span>{photo && <button onClick={() => { setPicked(null); onEditPhoto(picked.caseId, photo); }}>Edit photo</button>}<button onClick={() => setPicked(null)}>Cancel</button></> : <>
-          <span className="ed-count">{at === 0 ? `Cover, ${pages.length} pages in all` : `${spread.length > 1 ? 'Pages' : 'Page'} ${spreadName(spreads, at).replace('–', ' and ').replace(', back', ' and the back cover')} of ${pages.length - 1}`}</span>
-          {here.map(c => <span key={c.caseId} className="ed-acts">{here.length > 1 && <b>{c.resolved.text.title || 'Untitled case'}</b>}<button onClick={() => onSettings(c.caseId)}>Case settings</button><button onClick={() => onPlace(c.caseId)}>{c.resolved.free ? 'Edit free placement' : 'Place freely'}</button></span>)}
-          {movable && <span className="ed-hint">Drag a photo to move it, double-click to edit it</span>}</>}
-      </div>
     </section>
   );
 }
 
-/** Every spread of the book, small, along the bottom. */
-function Film({ uid, spreads, at, onTurn, draft, profile, cases }: BookProps) {
+/** One slim bar: where you are, every spread of the book small, and what can be done with the open case. */
+function Film({ uid, pages, spreads, at, onTurn, draft, profile, cases, pagesOf, onSettings, onReset }: BookProps & { onSettings: (caseId: string) => void; onReset: (caseId: string) => void }) {
   const now = useRef<HTMLLIElement>(null);
   useEffect(() => { now.current?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }, [at]);
+  const here = [...new Set((spreads[at] ?? []).flatMap(p => isCasePage(p) && cases[p.caseIndex] ? [cases[p.caseIndex]!] : []))], still = { uid, draft, profile, cases };
+  const own = here.filter(c => c.resolved.free);
   return (
-    <nav className="ed-film" aria-label="All pages"><ol>
-      {spreads.map((s, i) => (
-        <li key={i} ref={i === at ? now : undefined} className={i === at ? 'on' : ''}>
-          <div className="spreads" data-font={draft.design.font} style={bookStyle(draft, FILM_W / PREVIEW_W)} inert><div className={`spread${i === 0 ? ' first' : ''}`}>
-            {s.map((p, j) => <PreviewPage key={j} onPlace={nothing} uid={uid} page={p} draft={draft} profile={profile} cases={cases} picked={null} onPick={nothing} onTextAt={nothing} onEditPhoto={nothing} />)}
-          </div></div>
-          <button onClick={() => onTurn(i)} aria-current={i === at ? 'true' : undefined} aria-label={i === 0 ? 'Go to the cover' : `Go to ${spreadName(spreads, i)}`}>{spreadName(spreads, i)}</button>
-        </li>))}
-    </ol></nav>
+    <nav className="ed-film" aria-label="All pages">
+      <p className="ed-count">{at === 0 ? `Cover, ${pages.length} pages in all` : `${(spreads[at]?.length ?? 0) > 1 ? 'Pages' : 'Page'} ${spreadName(spreads, at).replace('–', ' and ').replace(', back', ' and the back cover')} of ${pages.length - 1}`}</p>
+      <ol>
+        {spreads.map((s, i) => (
+          <li key={i} ref={i === at ? now : undefined} className={i === at ? 'on' : ''}>
+            <div className="ed-mini" inert>
+              {sidesOf(s, i === 0 ? 0 : i * 2 - 1, pages, cases).map((x, j) => <div key={j} className={`bk-page${'page' in x ? '' : ' case'}`} style={{ width: FILM_W, '--accent': draft.design.accent } as CSSProperties}>
+                {'page' in x ? <StillPage page={x.page} width={FILM_W} {...still} /> : pagesOf(x.caseId)[x.n] && <CasePageView uid={uid} page={pagesOf(x.caseId)[x.n]!} resolved={x.resolved} caseIndex={x.caseIndex} draft={draft} />}</div>)}
+            </div>
+            <button onClick={() => onTurn(i)} aria-current={i === at ? 'true' : undefined} aria-label={i === 0 ? 'Go to the cover' : `Go to ${spreadName(spreads, i)}`} title={i === 0 ? 'Cover' : `Pages ${spreadName(spreads, i)}`} />
+          </li>))}
+      </ol>
+      <div className="ed-acts">
+        {own.length ? own.map(c => <button key={c.caseId} onClick={() => onReset(c.caseId)} title="Put everything you moved back in order">Reset layout</button>).slice(0, 1) : here.length > 0 && <span className="ed-hint">Drag anything on the page</span>}
+        {here[0] && <button onClick={() => onSettings(here[0]!.caseId)}>Case settings</button>}
+      </div>
+    </nav>
   );
 }
 
-/** The case text as the book sets it (standfirst, treatment time, labelled paragraphs), at preview size. */
-function CaseText({ text, fields }: { text: Record<TextField, string>; fields: readonly CaseTextKey[] }) {
-  const has = fields.filter(k => text[k]?.trim());
-  const body = has.filter(k => k !== 'summary' && k !== 'duration');
-  return (<>
-    {has.includes('summary') && <p className="pv-lead">{text.summary}</p>}
-    {has.includes('duration') && <p className="pv-meta"><span>Treatment time</span> {text.duration}</p>}
-    {body.length > 0 && <div className="pv-body">{body.map(k => <section key={k}><h6>{TEXT_NAMES[k]}</h6><p>{text[k]}</p></section>)}</div>}
-  </>);
+/** What can be put on the open page: a text, a case text or photo that is not on it, another page. */
+function AddMenu({ uid, draft, side, pages, onChange, setSel }: { uid: string; draft: PortfolioDraft; side: Extract<Side, { caseId: string }>; pages: FreePage[]; onChange: (p: FreePage[], last?: boolean) => void; setSel: (s: Sel) => void }) {
+  const menu = useRef<HTMLDetailsElement>(null), text = side.resolved.text;
+  const have = new Set(pages.flatMap(p => p.boxes.map(b => b.kind === 'title' ? 'title' : b.field)));
+  const missing = CASE_TEXT.filter(k => text[k]?.trim() && !have.has(k)), off = unplaced(pages, side.resolved);
+  const done = () => { if (menu.current) menu.current.open = false; };
+  const box = (b: Partial<FreeBox> & Pick<FreeBox, 'kind'>) => {
+    const on = pages[side.n]!, low = Math.max(0, ...on.photos.map(p => p.y + p.h), ...on.boxes.map(q => q.y + 70));   // under everything on the page
+    const x: FreeBox = { id: boxId(), x: 70, y: Math.min(1180, low + 30), w: 400, size: 28, color: 'ink', align: 'left', ...b };
+    onChange(pages.map((p, i) => i === side.n ? { ...p, boxes: [...p.boxes, x] } : p)); setSel({ caseId: side.caseId, page: side.n, kind: 'box', id: x.id }); done();
+  };
+  const photo = (p: typeof off[number]) => {
+    const a = aspectOf(p), w = a >= 1 ? 420 : 300;
+    onChange(pages.map((x, i) => i === side.n ? { ...x, photos: [...x.photos, { key: p.masterAssetId, x: (PAGE.w - w) / 2, y: (PAGE.h - w / a) / 2, w, h: w / a }] } : x));
+    setSel({ caseId: side.caseId, page: side.n, kind: 'photo', id: p.masterAssetId }); done();
+  };
+  return (
+    <details className="ed-add" ref={menu} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) done(); }} onKeyDown={e => { if (e.key === 'Escape') done(); }}>
+      <summary className="btn"><Icon name="plus" />Add{off.length > 0 && <i className="ed-badge">{off.length}</i>}</summary>
+      <div>
+        <button onClick={() => box({ kind: 'note', text: '' })}>Text</button>
+        {!have.has('title') && <button onClick={() => box({ kind: 'title', y: 70, w: 710, size: 30 })}>Case title</button>}
+        {missing.map(k => <button key={k} onClick={() => box({ kind: 'field', field: k, size: k === 'summary' ? 26 : 23, color: k === 'summary' ? 'ink' : 'soft' })}>{FIELD_NAMES[k]}</button>)}
+        {pages.length < FREE.pages && <button onClick={() => { onChange([...pages, { photos: [], boxes: [] }], true); done(); }}>Empty page for this case</button>}
+        {pages.length > 1 && <button onClick={() => { onChange(pages.filter((_, i) => i !== side.n)); setSel(null); done(); }}>Remove page {side.number}</button>}
+        {off.length > 0 && <><p className="small">Photos not on a page</p><div className="mini-grid">{off.map(p => <button key={p.masterAssetId} className="mini" onClick={() => photo(p)} aria-label={`Place ${captionOf(p) || 'photo'}`}><Thumb uid={uid} assetId={shownId(draft, p.assetId)} alt="" edit={p.edit} /></button>)}</div></>}
+      </div>
+    </details>
+  );
 }
 
-function PreviewPage({ uid, page, big, draft, profile, cases, picked, onPick, onTextAt, onEditPhoto, onPlace }: { big?: boolean; onPlace: (caseId: string) => void; uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[] } & SwapProps) {
+function PreviewPage({ uid, page, big, draft, profile, cases }: { big?: boolean; uid: string; page: BookPage; draft: PortfolioDraft; profile: Profile; cases: BookCase[] }) {
   const size = big ? 'view' as const : 'thumb' as const;
   const style = { width: PREVIEW_W, height: PREVIEW_W * PAGE.h / PAGE.w };
   if (page.kind === 'cover' || page.kind === 'back') {
@@ -889,54 +920,5 @@ function PreviewPage({ uid, page, big, draft, profile, cases, picked, onPick, on
       </div>
     );
   }
-  const c = cases[page.caseIndex];
-  if (page.kind === 'case-intro') {
-    const t = c?.resolved.text;
-    return (
-      <div className="pv-page pv-text" style={style}>
-        <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{t?.title || 'Untitled case'}</h5>
-        {t && <CaseText text={t} fields={page.fields ?? CASE_TEXT} />}
-      </div>
-    );
-  }
-  const free = page.free && c?.resolved.free?.[page.part - 1];
-  if (free) return <div className="pv-page pv-free" style={style} onClick={() => onPlace(c.caseId)} title="Placed by hand. Click to change it"><FreePageView uid={uid} page={free} resolved={c.resolved} caseIndex={page.caseIndex} draft={draft} size={size} /></div>;
-  return (
-    <div className="pv-page" style={style}>
-      {page.heading && page.pair !== 'after' && (
-        <div className="pv-head" style={{ left: PAGE.marginX * SCALE, top: headTops(page).title * SCALE, right: (PAGE.marginX + 220) * SCALE }}>
-          <p className="pv-eyebrow">Case {page.caseIndex + 1}</p><h5>{c?.resolved.text.title || 'Untitled case'}</h5>
-        </div>
-      )}
-      {page.labels ? page.labels.map((l, i) => <p key={i} className="pv-side" style={{ left: l.x * SCALE, top: l.y * SCALE, width: l.w * SCALE }}>{l.text}</p>) : <p className={`pv-stage${page.heading ? ' right' : ''}`} style={page.heading ? { right: PAGE.marginX * SCALE, top: headTops(page).stage * SCALE } : { left: PAGE.marginX * SCALE, top: headTops(page).stage * SCALE }}>{page.title}{page.parts > 1 ? ` (${page.part}/${page.parts})` : ''}</p>}
-      {page.text && c && (
-        <div className={`pv-case-text cols-${page.text.cols}`} style={{ left: page.text.x * SCALE, top: page.text.y * SCALE, width: page.text.w * SCALE, height: page.text.h * SCALE }}>
-          <button className="pv-move" onClick={() => onTextAt(c.caseId, page.text!.at === 'above' ? 'below' : 'above')} title="Move the case text">{page.text.at === 'above' ? '↓ Move text below photos' : '↑ Move text above photos'}</button>
-          <CaseText text={c.resolved.text} fields={page.text.fields} />
-        </div>
-      )}
-      {page.cells.map((cell, k) => {
-        const master = cell.assetId ? c?.resolved.stages.flatMap(st => st.photos).find(ph => ph.assetId === cell.assetId)?.masterAssetId : undefined;
-        const place: Place | null = (page.pair || cell.side !== undefined) && cell.slot !== undefined ? { slot: cell.slot, side: cell.side ?? (page.pair === 'before' ? 0 : 1) } : master ? { master } : null;
-        if (!place || !c) return null;
-        const filled = !!cell.assetId;
-        const on = !!picked && picked.caseId === c.caseId && samePlace(picked.place, place);
-        const target = !!picked && picked.caseId === c.caseId && sameKind(picked.place, place) && !on;
-        const go = () => onPick(c.caseId, place, filled);
-        return (
-        <div key={k} className={`pv-cell${filled ? ' movable' : ' vacant'}${on ? ' picked' : ''}${target ? ' target' : ''}`} style={{ left: cell.x * SCALE, top: cell.y * SCALE, width: cell.w * SCALE, height: cell.h * SCALE }}
-          role="button" tabIndex={filled || target ? 0 : -1} aria-pressed={on} aria-label={filled ? `${captionOf(cell)} photo` : 'Empty place'}
-          title={on ? 'Now click or drop on another place of this case' : filled ? 'Drag, or click, to move this photo. Double-click to edit it' : 'Empty place: move a photo here'}
-          draggable={filled}
-          onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); if (!on) go(); }}
-          onDragOver={e => { if (target) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
-          onDrop={e => { e.preventDefault(); if (target) go(); }}
-          onClick={go} onDoubleClick={() => { if (filled && master) onEditPhoto(c.caseId, master); }} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
-          {filled ? <Thumb uid={uid} assetId={(draft.design.blurEyes && draft.eyeCopies?.[cell.assetId!] || null)?.assetId ?? cell.assetId!} alt={captionOf(cell)} edit={cell.edit} size={size} /> : null}
-          {filled && draft.design.captions && <span className="pv-cap">{captionOf(cell)}</span>}
-        </div>
-        );
-      })}
-    </div>
-  );
+  return null;   // the pages of a case are drawn by live-spread.tsx
 }
