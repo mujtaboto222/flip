@@ -14,6 +14,7 @@ They drive the real app with Playwright against the emulators, using synthetic i
 | stale.mjs | Copy or Open with unpublished edits asks to publish first |
 | overview.mjs | the Overview page's next step at every stage, from a new account to a shared portfolio |
 | auto.mjs | the automatic portfolio, Before and After on one page, free placement (editor and shared book), the profile inside Settings |
+| shelf.mjs | My Portfolios: empty, several books in different states, very long names, three widths, delete, open |
 | bg.mjs | background colour, photo and blur behind the book: preview and shared link |
 
 Settings (environment): `PLAYWRIGHT_MODULE` (path to playwright if it is not installed in the project), `CHROME_PATH`, `E2E_BASE` (default http://localhost:5173), `E2E_OUT` (screenshots, default tests/e2e/out, not committed).

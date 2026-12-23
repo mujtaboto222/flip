@@ -22,6 +22,7 @@ import { navigate } from '../lib/router';
 import { onLock } from '../lib/vault';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
+import { opensOf } from './analytics';
 import { Thumb } from './cases';
 import { PhotoEditor } from './photo-editor';
 import { FreeEditor, FreePageView } from './free-editor';
@@ -52,6 +53,12 @@ export function PortfolioList({ session }: { session: SignedIn }) {
     }
     return () => { live = false; };
   }, [rows]);
+  const [opens, setOpens] = useState<Map<string, number>>(() => new Map());   // last 30 days, published books only
+  useEffect(() => {
+    let live = true;
+    for (const r of rows ?? []) if (r.activeVersion && !opens.has(r.id)) void opensOf(r.id).then(n => live && setOpens(m => new Map(m).set(r.id, n)), () => undefined);
+    return () => { live = false; };
+  }, [rows]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const create = async () => {
     setBusy(true); setError(null);
@@ -64,7 +71,7 @@ export function PortfolioList({ session }: { session: SignedIn }) {
 
   return (<>
     <header className="page-head">
-      <div><p className="eyebrow">Flipbooks</p><h1>My Portfolios</h1></div>
+      <h1>My Portfolios</h1>
       <div className="spacer" />
       {!creating && !importing && <button className="btn" onClick={() => setImporting(true)}>Import a PDF</button>}
       {!creating && !importing && <button className="btn primary" onClick={() => setCreating(true)}>New portfolio</button>}
@@ -85,37 +92,41 @@ export function PortfolioList({ session }: { session: SignedIn }) {
         <div className="row"><button className="btn primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create'}</button><button className="btn ghost" onClick={() => setCreating(false)}>Cancel</button></div>
       </div>
     )}
-    {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 && !creating ? (
-      <div className="empty"><h2 className="h3">No portfolios yet</h2><p className="small" style={{ marginTop: 8 }}>Choose Clinical, Professional or Flexible. Your profile and cases fill it in; you choose what to show.</p></div>
-    ) : (
-      <div className="shelf">
-        {rows.map((r, i) => {
-          const d = drafts.get(r.id);
-          return (
-            <article key={r.id} className="shelf-item">
-              <a href={`/app/portfolios/${r.id}`} className="shelf-link" onClick={e => { e.preventDefault(); navigate(`/app/portfolios/${r.id}`); }} aria-label={`Open ${r.title || 'Untitled portfolio'}`}>
-                <ShelfBook uid={uid} title={r.title || 'Untitled'} draft={d} tilt={i % 3} />
-              </a>
-              <div className="shelf-label">
-                <h2 className="h3">{r.title || 'Untitled portfolio'}</h2>
-                <p className="small muted">{[d?.sheets ? `From a PDF · ${d.sheets.length} pages` : `${PORTFOLIO_TYPES.find(t => t.id === r.type)?.name} · ${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}`, r.activeVersion ? (r.hasUnpublishedChanges ? 'Published, with changes' : 'Published') : 'Draft'].join(' · ')}</p>
-                {confirmDelete === r.id
-                  ? <div className="row small confirm-delete"><span className="muted">Delete this portfolio?</span><button className="btn danger" onClick={() => remove(r.id)}>Delete</button><button className="btn ghost" onClick={() => setConfirmDelete(null)}>Keep</button></div>
-                  : <button className="btn ghost small shelf-x" onClick={() => setConfirmDelete(r.id)}>Delete</button>}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    )}
+    <div className="shelf" aria-busy={rows === null}>
+      {rows === null ? <p className="shelf-wait muted" role="status">Fetching your books…</p> : rows.map(r => {
+        const d = drafts.get(r.id), name = r.title || 'Untitled portfolio';
+        const go = (tab?: 'cases' | 'publish') => ({ href: `/app/portfolios/${r.id}${tab ? `?tab=${tab}` : ''}`, onClick: (e: React.MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); navigate(`/app/portfolios/${r.id}${tab ? `?tab=${tab}` : ''}`); } });
+        const empty = !!d && !d.sheets && !r.caseIds.length;
+        const [state, label, act] = empty && !r.activeVersion ? ['draft', 'No cases yet', 'Add cases'] : !r.activeVersion ? ['draft', 'Draft', 'Publish'] : r.hasUnpublishedChanges ? ['stale', 'Changes to publish', 'Publish'] : ['live', 'Published', 'Share'];
+        const n = opens.get(r.id);
+        const about = [empty && !r.activeVersion ? '' : d?.sheets ? `PDF, ${d.sheets.length} page${d.sheets.length === 1 ? '' : 's'}` : `${r.caseIds.length} case${r.caseIds.length === 1 ? '' : 's'}${d?.auto ? ', automatic' : ''}`, n ? `opened ${n === 1 ? 'once' : `${n} times`} this month` : ''].filter(Boolean).join(', ');
+        return (
+          <article key={r.id} className="shelf-item">
+            <a {...go()} className="shelf-link" tabIndex={-1} aria-hidden="true"><ShelfBook uid={uid} title={r.title || 'Untitled'} draft={d} /></a>
+            <div className="shelf-label">
+              <h2 className="h3"><a {...go()} title={name}>{name}</a></h2>
+              <p className={`shelf-state ${state}`}>{label}</p>
+              <p className="small muted">{about}</p>
+              {confirmDelete === r.id
+                ? <div className="shelf-acts"><span className="small">Delete this portfolio?</span><button className="linkish danger" onClick={() => remove(r.id)}>Delete</button><button className="linkish" onClick={() => setConfirmDelete(null)}>Keep</button></div>
+                : <div className="shelf-acts"><a className="linkish" {...go(act === 'Add cases' ? 'cases' : 'publish')} aria-label={`${act}: ${name}`}>{act}</a><button className="linkish quiet" onClick={() => setConfirmDelete(r.id)} aria-label={`Delete ${name}`}>Delete</button></div>}
+            </div>
+          </article>
+        );
+      })}
+      {rows && <article className="shelf-item">
+        <button className="shelf-new" onClick={() => { setImporting(false); setCreating(true); scrollTo({ top: 0, behavior: 'smooth' }); }}><i aria-hidden="true">+</i>{rows.length ? 'New book' : 'Your first book'}</button>
+        {rows.length === 0 && <div className="shelf-label"><p className="small muted">Your profile and cases fill it in; you choose what to show.</p></div>}
+      </article>}
+    </div>
   </>);
 }
 
-/** A portfolio as a book on the shelf: its cover (or the PDF's first page), spine in its colour, standing a little sideways. */
-function ShelfBook({ uid, title, draft, tilt }: { uid: string; title: string; draft: PortfolioDraft | undefined; tilt: number }) {
+/** A portfolio as a book on the shelf: its cover (or the PDF's first page), spine in its colour, turned a little sideways. */
+function ShelfBook({ uid, title, draft }: { uid: string; title: string; draft: PortfolioDraft | undefined }) {
   const d = draft?.design, accent = d?.accent ?? ACCENTS[0], first = draft?.sheets?.[0];
   return (
-    <div className={`book3d tilt-${tilt}`} style={{ '--accent': accent } as CSSProperties} data-font={d?.font ?? 'light'}>
+    <div className="book3d" style={{ '--accent': accent } as CSSProperties} data-font={d?.font ?? 'light'}>
       <div className="b-spine"><span>{title}</span></div>
       <div className={`b-front cover-${d?.cover ?? 'plain'}${first ? ' sheet' : ''}`}>
         {first ? <Thumb uid={uid} assetId={first.assetId} alt="" />
