@@ -12,12 +12,6 @@ export const BRAND = {
   ukRepresentative: '',            // UK GDPR Art. 27 representative
 } as const;
 
-/**
- * Countries where the service is not offered yet (ISO codes). A dentist who practises there cannot finish sign-up.
- * US: until a HIPAA Business Associate Agreement is offered to dentists and signed with Google (docs/COMPLIANCE.md).
- */
-export const BLOCKED_COUNTRIES: readonly string[] = ['US'];
-
 /** Legal texts (src/site/legal.ts). Raise a version when its text changes in substance: users accept it again. */
 export const LEGAL = {
   terms: { version: 3, updated: '24 December 2026' },

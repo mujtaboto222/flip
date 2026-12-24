@@ -18,6 +18,11 @@ describe('legal pages', () => {
   it('says openly that public books can be opened by us', () => {
     expect(LEGAL_PAGES.privacy.html).toMatch(/We can view a public portfolio/);
   });
+  it('puts the dentist, not us, in charge of their local law, and offers no HIPAA contract', () => {
+    expect(LEGAL_PAGES.terms.html).toMatch(/Your local law is your responsibility/);
+    expect(LEGAL_PAGES.terms.html).toMatch(/do not sign business associate agreements/);
+    expect(LEGAL_PAGES.terms.html).not.toMatch(/not offered to professionals/);
+  });
   // The text each user accepted must be provable later. Every version is archived under docs/legal-archive. If a text
   // changes, this fails until LEGAL's version is raised (so users accept it again) and the new archive file is made:
   // `npx vitest run src/site -u`. Never edit or delete an old archive file.

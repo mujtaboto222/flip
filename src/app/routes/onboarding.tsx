@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
-import { BLOCKED_COUNTRIES, LEGAL, LOCAL_LAW_DECLARATION, SPECIALTIES } from '../../shared/config';
+import { LEGAL, LOCAL_LAW_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { countries } from '../../shared/countries';
 import { AuthLayout, ErrorNote } from '../ui/AuthLayout';
 import { reloadSession, type Session } from '../lib/auth';
@@ -25,7 +25,6 @@ export function LocalLawCheck({ checked, onChange }: { checked: boolean; onChang
   );
 }
 
-export const BLOCKED_NOTE = 'The service is not open yet to dentists who practise in this country. Your account holds nothing but your sign-in; you can sign out and come back later.';
 export function CountryField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <label className="field"><span>Country where you practise</span>
@@ -51,7 +50,6 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
     if (!name) return setError('Enter your name as it should appear on your portfolio.');
     if (!specialty) return setError('Choose your specialty.');
     if (!country) return setError('Choose the country where you practise.');
-    if (BLOCKED_COUNTRIES.includes(country)) return setError(BLOCKED_NOTE);
     if (!lawful) return setError('Please confirm that the rules where you practise allow you to use this service.');
     if (!agree) return setError('Please accept the Terms of Service and Privacy Policy to continue.');
     setBusy(true);

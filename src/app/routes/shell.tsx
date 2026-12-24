@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../shared/firebase';
-import { BLOCKED_COUNTRIES, BRAND, LEGAL } from '../../shared/config';
-import { BLOCKED_NOTE, CountryField, LegalCheck, LocalLawCheck, legalAcceptance } from './onboarding';
+import { BRAND, LEGAL } from '../../shared/config';
+import { CountryField, LegalCheck, LocalLawCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { exportMyData } from '../lib/export';
@@ -103,7 +103,6 @@ function LegalUpdate({ uid }: { uid: string }) {
         {err && <p className="small error-text" role="alert">{err}</p>}
         <div className="row"><div className="spacer" /><button className="btn ghost" onClick={() => void signOutNow()}>Sign out</button>
           <button className="btn primary" disabled={!agree || !lawful || busy || (askCountry && !country)} onClick={async () => {
-            if (askCountry && BLOCKED_COUNTRIES.includes(country)) return setErr(BLOCKED_NOTE);
             setBusy(true); setErr('');
             try { await updateDoc(doc(db, 'users', uid), { legal: legalAcceptance(), ...(askCountry ? { country } : {}), updatedAt: serverTimestamp() }); setDue(false); } catch { setErr('Could not save. Check your connection and try again.'); } finally { setBusy(false); }
           }}>Accept</button></div>

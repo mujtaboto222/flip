@@ -2,7 +2,7 @@
 // how the service actually works; a lawyer reviews them before launch (docs/COMPLIANCE.md lists what to check).
 // Versions and dates live in shared/config.ts (LEGAL). When the code changes what is stored, for how long or by whom,
 // change the text here in the same commit.
-import { BLOCKED_COUNTRIES, BRAND } from '../shared/config';
+import { BRAND } from '../shared/config';
 import { LEGAL_PATHS } from './legal-paths';
 
 const todo = (what: string) => `<mark>[${what}: to be added]</mark>`;
@@ -14,7 +14,6 @@ const contact = BRAND.supportEmail ? `<a href="mailto:${BRAND.supportEmail}">${B
 const law = BRAND.governingLaw || todo('governing law and courts');
 const euRep = BRAND.euRepresentative || todo('EU representative, name and address');
 const ukRep = BRAND.ukRepresentative || todo('UK representative, name and address');
-const noUS = BLOCKED_COUNTRIES.includes('US');
 
 const privacy = `
 <h2>1. Who we are</h2>
@@ -91,7 +90,6 @@ const terms = `
 <li>You must be at least 18 and a dental professional, or a dental student or graduate in training, or act for one with their permission.</li>
 <li><strong>Check the law where you practise before you sign up.</strong> If your country, regulator or employer does not allow you to use a service like this one, or to store or show patient photographs in it, do not sign up and do not use it. See section 4.</li>
 <li>What you say about yourself must be true. Use only titles, specialties and qualifications you really hold and may use where you practise.</li>
-${noUS ? '<li>The service is not offered to professionals who practise in the United States. Do not upload information protected by the United States health privacy law HIPAA.</li>' : ''}
 <li>You must not be on a sanctions list, or act for someone who is, and you must not use the service where the law of your country or ours forbids it.</li>
 <li>Keep your password, passphrase and recovery key private. You are responsible for what is done with your account, unless we caused the misuse. Tell us at once if someone else has got in.</li>
 </ul>
@@ -113,6 +111,7 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 <li>advertising by dentists, and professional titles</li>
 <li>your employer, clinic, hospital or university</li>
 </ul>
+<p><strong>Health privacy laws such as HIPAA in the United States.</strong> ${name} is not built to meet them. We do not sign business associate agreements or similar contracts, and we do not promise that the service complies with them. If the law that applies to you requires such a contract, or such compliance, from a service like this one, do not use it for patient information.</p>
 <p>If those rules change so that your use is no longer allowed, stop using the service and remove the content concerned. Our texts, sample forms and tools are not legal advice.</p>
 <p><strong>Advertising.</strong> Many countries limit how dentists may advertise, and some forbid before and after pictures or pictures of patients in advertising. Others require proof, warnings or approval. Your pictures and descriptions must be genuine, not retouched to improve the result, and must not promise an outcome.</p>
 
@@ -270,7 +269,7 @@ const report = `
 const line = '<span class="s-blank"></span>';
 const tick = (s: string) => `<li class="s-tick">${s}</li>`;
 const patientConsent = `
-<p class="s-noprint">A sample to print and adapt. Dentists must fill in the blanks and check it against local rules. In Saudi Arabia, also get the facility's approval and check the Ministry of Health's advertising rules. ${noUS ? 'It is not a HIPAA authorization, so do not use it in the United States. ' : ''}Keep the signed copy in the patient's file, not in ${name}.</p>
+<p class="s-noprint">A sample to print and adapt. Dentists must fill in the blanks and check it against local rules. In Saudi Arabia, also get the facility's approval and check the Ministry of Health's advertising rules. It is not a HIPAA authorization and is not written for any one country's law, so check it against yours. Keep the signed copy in the patient's file, not in ${name}.</p>
 <p class="s-noprint"><button type="button" class="s-btn" data-print>Print this form</button></p>
 <h2>Consent to use my dental photographs in a portfolio</h2>
 <p>Patient: ${line} Date of birth: ${line}</p>

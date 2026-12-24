@@ -26,9 +26,6 @@ const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P
 await fetch(codes.oobCodes.filter(c => c.email === email && c.requestType === 'VERIFY_EMAIL').pop().oobLink);
 await page.getByRole('button', { name: /verified/i }).click();
 await page.getByLabel('Full name').fill('Dr Sample Dentist'); await page.getByLabel('Specialty').selectOption('Orthodontics'); for (const box of await page.getByRole('checkbox').all()) await box.check();
-await page.getByLabel('Country where you practise').selectOption('US'); await page.getByRole('button', { name: 'Continue' }).click();
-await page.getByText('not open yet to dentists who practise in this country').waitFor();
-must(true, 'a dentist who practises in the US cannot go on');
 await page.getByLabel('Country where you practise').selectOption('SA');
 const law = page.getByRole('checkbox', { name: /laws and professional rules where I practise/ });
 await law.uncheck(); await page.getByRole('button', { name: 'Continue' }).click();

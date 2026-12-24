@@ -95,7 +95,7 @@ Legal review of Terms/Privacy/DPA per jurisdiction; independent crypto review be
 - 2026-12-23: Books turn with our own page-curl engine (src/viewer/curl.ts, no dependency; geometry after "Book Page Curl" by shadcnspace) in the shared link, demo and preview; page-flip removed. Book type is Geist (public/fonts, OFL), ink #0a0a0a and greys, on white. Font choice "light" became "modern"; books published earlier say "light" and keep their old line height so their text still fits.
 
 ## 2026-12-24 — Legal cover
-- US left out at launch (owner). Country asked at onboarding. New Privacy Policy, Terms, Data Processing Agreement, service providers, report page and patient consent form (English and Arabic); all still drafts for a lawyer. Working papers: docs/COMPLIANCE.md.
+- No country is blocked (owner, 2026-12-24); the dentist confirms local law allows their use. Country asked at onboarding. New Privacy Policy, Terms, Data Processing Agreement, service providers, report page and patient consent form (English and Arabic); all still drafts for a lawyer. Working papers: docs/COMPLIANCE.md.
 - Scenarios pass: evidence kept after deletion of a reported account, audit notes, late-report flag, clauses for authorities, counter-notice, death or incapacity, traffic, backups, assignment; accepted texts archived in docs/legal-archive.
 - Terms v3 (owner): the dentist alone answers for their local law; confirmed at sign-up and by existing users.
 - Consent v2 (clinic permission, children, withdrawal), recorded for PDF imports and public books too. "Download my data" in Settings. Reports take an optional email. Take-downs show a reason and survive republishing (they did not before). Reports and audit log now expire.
