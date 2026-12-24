@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
 import { composeBook, type BookPage } from '../../shared/book';
-import { coverEyes } from '../../shared/eyes';
+import { coverPages } from '../../shared/eyes';
 import { bookCasesOf } from '../../shared/auto';
 import type { PortfolioDraft } from '../../shared/portfolio';
 import type { Profile } from '../../shared/profile';
@@ -62,7 +62,7 @@ export function Overview({ uid }: { uid: string }) {
   const pages = useMemo(() => {
     if (!draft || !cases || !profile) return null;
     const made = composeBook(draft, bookCasesOf(draft, id => { const m = cases.find(c => c.row.id === id); return m?.content ? { specialty: m.row.specialty, content: m.content } : undefined; }, profile), profile);
-    return draft.design.blurEyes ? coverEyes(made, draft.eyeCopies).pages : made;
+    return coverPages(made, draft).pages;
   }, [draft, cases, profile]);
 
   const add = async () => {

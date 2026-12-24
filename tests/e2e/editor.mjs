@@ -92,6 +92,17 @@ await page.locator('.live .f-diagnosis').first().dblclick(); await page.locator(
 ok(await page.locator('.live .f-diagnosis', { hasText: 'Typed on the page' }).count() === 1 && await page.locator('.override textarea').evaluateAll(l => l.some(t => t.value === 'Typed on the page')), 'text is written on the page and in the panel alike');
 await photo(a).dblclick(); await page.waitForTimeout(600); ok(await page.locator('.pe').count() > 0, 'a double click opens the photo editor'); await shot(page, 'ed-photo'); await page.getByRole('button', { name: /^(Cancel|Close)/ }).last().click();
 await page.getByRole('button', { name: 'Close this panel' }).click(); await page.waitForTimeout(400); await shot(page, 'ed-wide');
+// Blurring by hand, from the panel and from the photo's own tools.
+await tab('Privacy'); await page.waitForTimeout(500); const blurs = page.locator('.blur-grid .mini'); ok(await blurs.count() === 4, `Privacy lists the photos of the open pages (${await blurs.count()})`);
+await blurs.first().click(); const pe = page.getByRole('dialog', { name: 'Blur by hand' }); await pe.locator('.pe-box img').waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
+const pb = await pe.locator('.pe-box').boundingBox(); await page.mouse.move(pb.x + pb.width * .3, pb.y + pb.height * .3); await page.mouse.down(); await page.mouse.move(pb.x + pb.width * .7, pb.y + pb.height * .55, { steps: 6 }); await page.mouse.up();
+ok(await pe.locator('.pe-mask').count() === 1, 'dragging adds an area'); await shot(page, 'ed-blur'); const srcOf = () => page.locator('.live figure img').evaluateAll(l => l.map(i => i.src)), clear = await srcOf();
+await pe.getByRole('button', { name: 'Save' }).click(); await pe.waitFor({ state: 'hidden', timeout: 30000 }); await page.waitForTimeout(1200); const hid = await srcOf();
+ok(hid.filter((s, i) => s !== clear[i]).length === 1 && await page.locator('.blur-grid .mini.on').count() === 1, 'the book shows the blurred copy of that photo only'); await shot(page, 'ed-blurred');
+await page.keyboard.press('Control+z'); await page.waitForTimeout(500); ok(await page.locator('.blur-grid .mini.on').count() === 0, 'Undo takes the blur off'); await page.getByRole('button', { name: 'Redo' }).click(); await page.waitForTimeout(500);
+await page.locator('.live figure').first().click(); await page.getByRole('toolbar', { name: 'Selected item' }).getByRole('button', { name: 'Blur' }).click(); await pe.locator('.pe-box img').waitFor({ timeout: 15000 }); ok(await pe.locator('.pe-mask').count() === 1, 'the area is still there to change');
+await pe.getByRole('button', { name: 'Remove all' }).click(); await pe.getByRole('button', { name: 'Save' }).click(); await page.waitForTimeout(500); ok(await page.locator('.blur-grid .mini.on').count() === 0, 'and can be removed');
+await page.getByRole('button', { name: 'Close this panel' }).click(); await page.waitForTimeout(300);
 await page.setViewportSize({ width: 1140, height: 680 }); await page.waitForTimeout(500); await shot(page, 'ed-owner');
 await page.setViewportSize({ width: 1024, height: 700 }); await tab('Cases'); await page.waitForTimeout(500); await shot(page, 'ed-small');
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), 'fits a small window');

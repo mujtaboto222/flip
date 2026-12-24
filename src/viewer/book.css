@@ -6,11 +6,11 @@
   --sans: "Folio Page", "Segoe UI", system-ui, sans-serif;
   --head: 600;            /* heading weight */
   --lh: 1.5;              /* books published before Geist keep the line height they were laid out with */
-  --rule: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7dd3fc));
+  --rule: linear-gradient(90deg, var(--accent-text, var(--accent)), color-mix(in srgb, var(--accent-text, var(--accent)) 55%, #7dd3fc));
 }
 /* Book pages: 1000 layout units = 100cqw of the page */
 .book { --page-r: 18px; }
-.book .page { background: #fff; overflow: hidden; container-type: inline-size; }   /* the page is the size container, so .pg's own sizes scale too */
+.book .page { background: var(--paper, #fff); -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow: hidden; container-type: inline-size; }   /* the page is the size container, so .pg's own sizes scale too */
 .book .pg { position: absolute; inset: 0; overflow: hidden; color: var(--ink-2); font-family: var(--sans); }
 .book .page.--left, .book .page.--left .pg { border-radius: var(--page-r) 0 0 var(--page-r); }
 .book .page.--right, .book .page.--right .pg { border-radius: 0 var(--page-r) var(--page-r) 0; }
@@ -33,13 +33,13 @@
 .book .entries .org, .book .entries .when { color: var(--ink-3); }
 .book .entries p { margin: .6cqw 0 0; }
 .book .toc li a { display: flex; justify-content: space-between; gap: 2cqw; padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.book .toc li a:hover span:first-child { color: var(--accent); }
+.book .toc li a:hover span:first-child { color: var(--accent-text, var(--accent)); }
 /* Titles stay on one line, so the rows planned for a contents page always fit it (CONTENTS_ROWS in shared/book.ts). */
 .book .toc li a span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book .toc .ch { padding: 2cqw 0 1.2cqw; font: 500 2cqw/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); } .book .toc .more { padding: 1.6cqw 0; border-top: 1px solid var(--line); color: var(--ink-3); }
 .book .toc .pn { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .book .contact li { padding: .8cqw 0; }
-.book a { color: var(--accent); }
+.book a { color: var(--accent-text, var(--accent)); }
 .book .pg-foot { position: absolute; left: 7cqw; right: 7cqw; bottom: 3.4cqw; display: flex; justify-content: space-between; gap: 3cqw; font-size: 2cqw; line-height: 1.5; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .book .pg-foot span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .book .stage { position: absolute; margin: 0; font: var(--head) 3cqw/1.1 var(--serif); color: var(--ink); }
@@ -48,7 +48,7 @@
 .book .case-head .eyebrow { margin: 0 0 .8cqw; font: 500 1.7cqw/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 .book .case-head h2 { margin: 0; font: var(--head) 3cqw/1.25 var(--serif); letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book .stage .part { font: 400 2cqw var(--sans); color: var(--ink-3); }
-.book .cell { position: absolute; margin: 0; overflow: hidden; background: #f5f5f7; border-radius: .9cqw; }
+.book .cell { position: absolute; margin: 0; overflow: hidden; background: var(--cell, #f5f5f7); border-radius: .9cqw; }
 .book .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; user-select: none; -webkit-user-drag: none; cursor: zoom-in; }
 .book .cell img.cropped { inset: auto; object-fit: fill; }
 .book .cell img[src] { opacity: 1; }
@@ -86,7 +86,7 @@
 .book .fbox { position: absolute; line-height: 1.5; overflow-wrap: anywhere; }
 .book .fbox.rule::before { content: ""; display: block; width: 5.33cqw; height: .33cqw; border-radius: 1cqw; background: var(--rule); margin: 0 0 1.9cqw; }
 .book .fbox p { margin: 0 0 .6em; } .book .fbox p:last-child { margin: 0; }
-.book .fbox.c-ink, .book .fbox.c-ink h2 { color: var(--ink); } .book .fbox.c-soft, .book .fbox.c-soft h2 { color: var(--ink-2); } .book .fbox.c-accent, .book .fbox.c-accent h2 { color: var(--accent); }
+.book .fbox.c-ink, .book .fbox.c-ink h2 { color: var(--ink); } .book .fbox.c-soft, .book .fbox.c-soft h2 { color: var(--ink-2); } .book .fbox.c-accent, .book .fbox.c-accent h2 { color: var(--accent-text, var(--accent)); }
 .book .fbox.a-center { text-align: center; } .book .fbox.a-right { text-align: right; } .book .fbox.bold, .book .fbox.bold h2 { font-weight: 600; }
 .book .fbox .eyebrow { margin: 0 0 .47em; font: 500 .56em/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 .book .fbox h2 { margin: 0; font: var(--head) 1em/1.25 var(--serif); letter-spacing: -.01em; }
@@ -98,7 +98,7 @@
 .book .cover { display: flex; }
 .book .cover-linen { background: #efe9dc; color: #1f3b2d; }
 .book .cover-noir { background: #141414; color: #e8c4b0; }
-.book .cover-plain { background: #fff; color: var(--ink); }
+.book .cover-plain { --ink: #0a0a0a; --ink-3: #737373; background: #fff; color: var(--ink); }
 .book .cv { display: flex; flex-direction: column; justify-content: center; gap: 1.6cqw; padding: 10cqw; width: 100%; box-sizing: border-box; }
 .book .cv.back { justify-content: flex-end; }
 .book .cv h1 { font: var(--head) 7.4cqw/1.14 var(--serif); letter-spacing: -.025em; margin: 0; color: inherit; }
@@ -137,9 +137,9 @@
    like the pages. */
 .volume .stack { top: 3px; bottom: calc(-1 * var(--ledge)); --ledge: 6px; background:
   linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,.08) 1.5px, rgba(0,0,0,0) 3px) left bottom / 100% var(--ledge) no-repeat,
-  repeating-linear-gradient(180deg, #fdfdfd 0 1px, #e0e0e0 1px 2px) left bottom / 100% var(--ledge) no-repeat,
+  repeating-linear-gradient(180deg, var(--paper, #fdfdfd) 0 1px, var(--edge, #e0e0e0) 1px 2px) left bottom / 100% var(--ledge) no-repeat,
   linear-gradient(180deg, rgba(0,0,0,0) 85%, rgba(0,0,0,.12)),
-  repeating-linear-gradient(90deg, #fdfdfd 0 1px, #e2e2e2 1px 2px); }
+  repeating-linear-gradient(90deg, var(--paper, #fdfdfd) 0 1px, var(--edge, #e2e2e2) 1px 2px); }
 .volume .stack.l { left: calc(var(--from) - var(--sl)); right: 50%; border-radius: calc(var(--page-r) + 2px) 0 0 calc(var(--page-r) + 2px); }
 .volume .stack.r { left: 50%; right: calc(var(--to) - var(--sr)); border-radius: 0 calc(var(--page-r) + 2px) calc(var(--page-r) + 2px) 0; }
 .volume .board { transition: left .5s ease, right .5s ease, opacity .3s ease; }

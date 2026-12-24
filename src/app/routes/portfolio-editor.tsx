@@ -7,14 +7,17 @@ import { aspectOf, CASE_TEXT, layoutCase, textHeight, LAYOUT_MODES, PAGE } from 
 import { arrangementFor, FONTS, TEMPLATES, templateById, templatesFor, withTemplate } from '../../shared/templates';
 import { TemplateThumb } from './templates';
 import { isOverridden, photoKey, resetOverride, resolveCase, setPhotoEdit, TEXT_FIELDS, type CaseOverride, type TextField } from '../../shared/overrides';
-import { ACCENTS, DRAFT_LIMITS as L, PORTFOLIO_TYPES, SECTION_NAMES, BG_COLORS, MAX_BLUR, type Backdrop, type PortfolioDraft, type Section } from '../../shared/portfolio';
+import { ACCENTS, DRAFT_LIMITS as L, PORTFOLIO_TYPES, SECTION_NAMES, BG_COLORS, MAX_BLUR, MAX_HAND, type Backdrop, type PortfolioDraft, type Section } from '../../shared/portfolio';
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
 import { addCovered, addPhoto, editedUrl, imageBlob, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
 import { claimSlug, libraryOf, loadPortfolio, seenPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
-import { eyeTargets } from '../../shared/eyes';
+import { PAGE_COLORS } from '../../shared/paper';
+import { eyeTargets, type HandBlurs } from '../../shared/eyes';
+import type { Mask } from '../../shared/privacy';
+import type { PhotoEdit } from '../../shared/edit';
 import { BRAND } from '../../shared/config';
 import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
@@ -25,7 +28,7 @@ import { fnMessage } from '../lib/errors';
 import { BookCover, CoverField } from './covers';
 import { Thumb } from './cases';
 import { PhotoEditor } from './photo-editor';
-import { CasePageView, FIELD_NAMES, LiveSpread, shownId, type Sel, type Side } from './live-spread';
+import { bookColours, CasePageView, FIELD_NAMES, LiveSpread, shownId, type Sel, type Side } from './live-spread';
 import { bookCasesOf, finishedOnly, waitingFor, withNewCases } from '../../shared/auto';
 import { boxId, FREE, freeFrom, unplaced, type FreeBox, type FreePage } from '../../shared/free';
 import { loadProfile, seenProfile } from '../lib/profile';
@@ -155,7 +158,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
 
   // Eye blur: make a blurred copy of each extra-oral photo that does not have one, one at a time.
   const faces = useMemo(() => draft?.design.blurEyes ? eyeTargets(pages) : [], [draft?.design.blurEyes, pages]);
-  const eyesTodo = faces.filter(f => draft?.eyeCopies?.[f.assetId] === undefined);
+  const eyesTodo = faces.filter(f => draft?.eyeCopies?.[f.assetId] === undefined && draft?.handBlurs?.[f.assetId] === undefined);
   const eyesBusy = useRef(false);
   const [eyesError, setEyesError] = useState(false);
   useEffect(() => {
@@ -170,7 +173,34 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
       change(d => ({ ...d, eyeCopies: { ...d.eyeCopies, [next.assetId]: copy } }), true);
     })().catch(() => { eyesBusy.current = false; setEyesError(true); });
   }, [eyesTodo[0]?.assetId, eyesError, draft?.eyeCopies]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyeCopies?.[f.assetId] === 0).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false) };
+  const eyes: EyeState = { total: faces.length, todo: eyesTodo.length, missed: faces.filter(f => f.extraOral && draft?.eyeCopies?.[f.assetId] === 0 && draft?.handBlurs?.[f.assetId] === undefined).map(f => f.assetId), failed: eyesError, retry: () => setEyesError(false), open: id => void openBlur(id) };
+
+  // Blurring by hand starts from the areas found automatically, so those can be moved out of the way too.
+  const [blurring, setBlurring] = useState<{ assetId: string; edit: PhotoEdit | undefined; masks: Mask[]; face: boolean } | null>(null), [blurWait, setBlurWait] = useState<string | null>(null), [blurError, setBlurError] = useState<string | null>(null);
+  async function openBlur(assetId: string) {
+    const photo = pages.flatMap(p => p.kind === 'photos' ? p.cells : []).find(c => c.assetId === assetId), d = cur.current;
+    if (!photo || !d || blurWait) return;
+    setBlurError(null);
+    const hand = d.handBlurs?.[assetId], face = faces.find(f => f.assetId === assetId);
+    if (hand === undefined && Object.keys(d.handBlurs ?? {}).length >= MAX_HAND) { setTool('privacy'); setBlurError(`A book can hold ${MAX_HAND} photos blurred by hand.`); return; }
+    let masks = hand ? hand.masks : [];
+    if (hand === undefined && face && d.eyeCopies?.[assetId]) {
+      setBlurWait(assetId);
+      try { masks = await (await import('../lib/eyes')).findEyeMasks(await imageBlob(uid, assetId, 'view'), photo.edit, { profile: face.profile }); }
+      catch { setTool('privacy'); setBlurError('This photo could not be opened. Check your connection and try again.'); return; }
+      finally { setBlurWait(null); }
+    }
+    setBlurring({ assetId, edit: photo.edit, masks, face: !!face });
+  }
+  const setHand = (id: string, v: HandBlurs[string] | undefined) => change(d => { const { [id]: _was, ...rest } = d.handBlurs ?? {}, all = v === undefined ? rest : { ...rest, [id]: v }, { handBlurs: _all, ...book } = d; return Object.keys(all).length ? { ...book, handBlurs: all } : book; });
+  const saveBlur = async (masks: Mask[]) => {
+    const b = blurring!, was = draft?.handBlurs?.[b.assetId];
+    if (JSON.stringify(masks) !== JSON.stringify(b.masks)) {
+      if (masks.length) setHand(b.assetId, { ...await addCovered(uid, b.assetId, masks, true), masks });
+      else setHand(b.assetId, b.face || was === 0 ? 0 : undefined);   // on a face photo, "none" is a choice; elsewhere it is simply the photo again
+    }
+    setBlurring(null);
+  };
 
   if (loadError) return <div className="ed-wait"><h1>Portfolio</h1><p className="notice error">{loadError}</p><a className="linkish" href="/app/portfolios" onClick={go('/app/portfolios')}>Back to My Portfolios</a></div>;
   if (!draft || !base || !library) return <p className="muted ed-wait" role="status">Opening your book…</p>;
@@ -212,7 +242,7 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
           open={openCase} setOpen={id => { setOpenCase(id); const span = id && spanOf(id); if (span) setAt(spreadAt(span[0])); }} onAdded={id => setGoCase({ id })} />}
         {tool === 'design' && <DesignPanel uid={uid} draft={draft} change={change} />}
         {tool === 'layout' && !draft.sheets && <LayoutPanel moved={draft.cases.filter(c => c.override.free).length} draft={draft} change={change} specialty={profile.specialty} />}
-        {tool === 'privacy' && !draft.sheets && <PrivacyPanel uid={uid} draft={draft} change={change} eyes={eyes} />}
+        {tool === 'privacy' && !draft.sheets && <PrivacyPanel uid={uid} draft={draft} change={change} eyes={eyes} here={spreads[here] ?? []} openBlur={id => void openBlur(id)} waiting={blurWait} error={blurError} />}
         {tool === 'publish' && <PublishPanel uid={uid} row={base.row} pdk={base.pdk} unsaved={saveState !== 'saved'}
           beforePublish={async () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } flush(); await saving.current; }}
           build={forReaders} waiting={waiting}
@@ -225,8 +255,11 @@ export function PortfolioBuilder({ session, portfolioId }: { session: SignedIn; 
         return <PhotoEditor uid={uid} assetId={ph.assetId} edit={ph.edit} onClose={() => setEditingPhoto(null)}
           onSave={edit => { change(d => ({ ...d, cases: d.cases.map(c => c.caseId !== editingPhoto.caseId ? c : { ...c, override: setPhotoEdit(c.override, m.content, editingPhoto.master, edit) }) })); setEditingPhoto(null); }} />;
       })()}
+      {blurring && <PhotoEditor blur uid={uid} assetId={blurring.assetId} edit={blurring.edit} masked={{ from: blurring.assetId, masks: blurring.masks }} onClose={() => setBlurring(null)} onSave={(_e, masks) => saveBlur(masks)}
+        onReset={blurring.face && draft.handBlurs?.[blurring.assetId] !== undefined ? () => { setHand(blurring.assetId, undefined); setBlurring(null); } : undefined} />}
       <Stage uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} sides={sides} pagesOf={id => places.get(id) ?? []} sel={sel} setSel={setSel}
-        onChange={setPlaces} onText={(id, k, v) => setOverride(id, o => ({ ...o, text: { ...o.text, [k]: v } }))} onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })} />
+        onChange={setPlaces} onText={(id, k, v) => setOverride(id, o => ({ ...o, text: { ...o.text, [k]: v } }))} onEditPhoto={(caseId, master) => setEditingPhoto({ caseId, master })}
+        onBlurPhoto={(caseId, key) => { const p = bookCases.find(c => c.caseId === caseId)?.resolved.stages.flatMap(s => s.photos).find(x => x.masterAssetId === key); if (p) void openBlur(p.assetId); }} />
     </div>
     <Film uid={uid} pages={pages} spreads={spreads} at={here} onTurn={setAt} draft={draft} profile={profile} cases={bookCases} pagesOf={id => places.get(id) ?? []}
       onSettings={settingsOf} onReset={id => { setSel(null); setOverride(id, o => resetOverride(o, 'layout')); }} />
@@ -646,7 +679,7 @@ function OverrideEditor({ uid, master, override, set }: { uid: string; master: C
   );
 }
 
-interface EyeState { total: number; todo: number; missed: string[]; failed: boolean; retry: () => void }
+interface EyeState { total: number; todo: number; missed: string[]; failed: boolean; retry: () => void; open: (assetId: string) => void }
 
 /** Where the blurring stands, and which photos the owner has to check by hand. */
 function EyeStatus({ uid, eyes }: { uid: string; eyes: EyeState }) {
@@ -654,8 +687,8 @@ function EyeStatus({ uid, eyes }: { uid: string; eyes: EyeState }) {
     {eyes.failed ? <p className="notice error small">The eyes could not be blurred. Check your connection. <button className="btn" onClick={eyes.retry}>Try again</button></p>
       : eyes.todo ? <p className="small muted">Blurring eyes… {eyes.total - eyes.todo} of {eyes.total} photos done.</p>
       : <p className="small muted">{eyes.total ? `Checked ${eyes.total} photo${eyes.total === 1 ? '' : 's'} for faces.` : 'No face photos in this book yet.'}</p>}
-    {eyes.missed.length > 0 && <div className="notice small"><strong>No eyes found in {eyes.missed.length} photo{eyes.missed.length === 1 ? '' : 's'}.</strong> {eyes.missed.length === 1 ? 'It is' : 'They are'} shown as is. If eyes are visible, open the case and cover them with Pixelate area, or set a side view to Profile and tick the box again.
-      <div className="row eye-missed">{eyes.missed.slice(0, 12).map(id => <Thumb key={id} uid={uid} assetId={id} alt="Photo with no eyes found" />)}</div></div>}
+    {eyes.missed.length > 0 && <div className="notice small"><strong>No eyes found in {eyes.missed.length} photo{eyes.missed.length === 1 ? '' : 's'}.</strong> {eyes.missed.length === 1 ? 'It is' : 'They are'} shown as is. If eyes are visible, click the photo and blur them by hand.
+      <div className="row eye-missed">{eyes.missed.slice(0, 24).map(id => <button key={id} onClick={() => eyes.open(id)} aria-label="Blur a photo with no eyes found"><Thumb uid={uid} assetId={id} alt="" /></button>)}</div></div>}
   </div>);
 }
 
@@ -684,6 +717,9 @@ function DesignPanel({ uid, draft, change }: { uid: string; draft: PortfolioDraf
           ))}
         </div>
       </div>
+      <div className="field"><span>Page colour</span>
+        <Swatches name="Page colour" colours={PAGE_COLORS} value={d.page ?? '#ffffff'} onPick={c => change(x => ({ ...x, design: { ...x.design, page: c === '#ffffff' ? undefined : c } }))} />
+        <span className="small faint">The text turns white on dark pages. The cover keeps its own colours.</span></div>
       <BackdropField uid={uid} bg={d.bg} change={change} />
     </div>
   );
@@ -729,24 +765,43 @@ function LayoutPanel({ moved, draft, change, specialty }: { moved: number; draft
   );
 }
 
-function PrivacyPanel({ uid, draft, change, eyes }: { uid: string; draft: PortfolioDraft; change: Change; eyes: EyeState }) {
+function PrivacyPanel({ uid, draft, change, eyes, here, openBlur, waiting, error }: { uid: string; draft: PortfolioDraft; change: Change; eyes: EyeState; here: BookPage[]; openBlur: (assetId: string) => void; waiting: string | null; error: string | null }) {
+  const photos = [...new Map(here.flatMap(p => p.kind === 'photos' ? p.cells : []).flatMap(c => c.assetId ? [[c.assetId, c] as const] : [])).values()], count = Object.values(draft.handBlurs ?? {}).filter(Boolean).length;
   return (
     <div className="stack">
       <label className="check ed-switch"><span><strong>Blur eyes in extra-oral photos</strong><span className="small muted">Only in this book. Your own photos stay as they are.</span></span>
         <input type="checkbox" checked={!!draft.design.blurEyes} onChange={e => change(x => ({ ...x, design: { ...x.design, blurEyes: e.target.checked },
           // Ticking it again takes another look at photos where nothing was found (a corrected view or turn).
           eyeCopies: Object.fromEntries(Object.entries(x.eyeCopies ?? {}).filter(([, v]) => v)) }))} /></label>
-      {draft.design.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small muted">Automatic detection can miss or misplace a cover, above all on profile views. Check every face in Preview flipbook before publishing.</p></>}
+      {draft.design.blurEyes && <><EyeStatus uid={uid} eyes={eyes} /><p className="small muted">Automatic detection can miss or misplace a blur, above all on profile views. Check every face before publishing.</p></>}
+      <section className="stack" aria-label="Blur by hand">
+        <h3 className="ed-h">Blur by hand</h3>
+        <p className="small muted">{photos.length ? 'Click a photo from the open pages, then drag over what to hide.' : 'Turn to a page with photos to blur part of one.'}</p>
+        {error && <p className="notice error small" role="alert">{error}</p>}
+        {photos.length > 0 && <div className="mini-grid blur-grid">{photos.map(c => { const hand = !!draft.handBlurs?.[c.assetId!], name = captionOf(c) || 'Photo'; return (
+          <button key={c.assetId} className={`mini${hand ? ' on' : ''}`} disabled={!!waiting} onClick={() => openBlur(c.assetId!)} aria-label={`Blur ${name}${hand ? ', blurred by hand' : ''}`} title={hand ? 'Blurred by hand: click to change' : 'Click to blur part of this photo'}>
+            <Thumb uid={uid} assetId={shownId(draft, c.assetId!)} alt="" edit={c.edit} />{waiting === c.assetId && <span className="blur-wait">Opening…</span>}</button>); })}</div>}
+        {count > 0 && <p className="small muted">{count} photo{count === 1 ? '' : 's'} blurred by hand in this book.</p>}
+      </section>
       <p className="small muted">Who can open the book is set under Share.</p>
     </div>
   );
 }
 
 /** What surrounds the open book in the viewer: a colour or a photo of the dentist's choice, optionally blurred. */
+/** Ready colours, then any other. */
+function Swatches({ name, colours, value, onPick }: { name: string; colours: readonly string[]; value: string | undefined; onPick: (c: string) => void }) {
+  return (
+    <div className="row ed-swatches">
+      {colours.map(c => <button key={c} type="button" className={`swatch${value === c ? ' on' : ''}`} style={{ background: c }} aria-label={`${name} ${c}`} aria-pressed={value === c} onClick={() => onPick(c)} />)}
+      <label className={`bg-custom${value && !colours.includes(value) ? ' on' : ''}`} title="Choose any colour"><input type="color" value={value ?? '#ffffff'} onChange={e => onPick(e.target.value)} aria-label={`${name}: any other`} /></label>
+    </div>
+  );
+}
+
 function BackdropField({ uid, bg, change }: { uid: string; bg: Backdrop | undefined; change: Change }) {
   const [busy, setBusy] = useState<number | null>(null), [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const color = bg?.color ?? '#ffffff';
   const set = (patch: Partial<Backdrop>) => change(x => ({ ...x, design: { ...x.design, bg: { color: '#ffffff', blur: 0, ...x.design.bg, ...patch } } }));
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -760,21 +815,18 @@ function BackdropField({ uid, bg, change }: { uid: string; bg: Backdrop | undefi
   const remove = () => change(x => ({ ...x, design: { ...x.design, bg: x.design.bg && { color: x.design.bg.color, blur: x.design.bg.blur } } }));
   return (
     <div className="field"><span>Background behind the book</span>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {BG_COLORS.map(c => <button key={c} type="button" className={`swatch${color === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Background ${c}`} aria-pressed={color === c} onClick={() => set({ color: c })} />)}
-        <label className="bg-custom" title="Choose any colour"><input type="color" value={color} onChange={e => set({ color: e.target.value })} aria-label="Custom background colour" /></label>
-      </div>
+      <Swatches name="Background" colours={BG_COLORS} value={bg?.color} onPick={c => set({ color: c })} />
       <div className="row" style={{ gap: 10, marginTop: 6 }}>
         {bg?.image && <span className="bg-thumb"><Thumb uid={uid} assetId={bg.image.assetId} alt="Background photo" /></span>}
-        <button type="button" className="btn small" disabled={busy !== null} onClick={() => input.current?.click()}>{busy !== null ? `Adding… ${Math.round(busy * 100)}%` : bg?.image ? 'Change photo' : 'Add a photo'}</button>
-        {bg?.image && <button type="button" className="btn ghost small" onClick={remove}>Remove photo</button>}
+        <button type="button" className="btn small" disabled={busy !== null} onClick={() => input.current?.click()}>{busy !== null ? `Adding… ${Math.round(busy * 100)}%` : bg?.image ? 'Change' : 'Add a photo'}</button>
+        {bg?.image && <button type="button" className="btn ghost small" onClick={remove}>Remove</button>}
         <input ref={input} type="file" accept="image/*,.heic,.heif" hidden onChange={e => void pick(e.target.files?.[0])} />
       </div>
       {bg?.image && <label className="bg-blur"><span className="small">Blur</span>
         <input type="range" min={0} max={MAX_BLUR} value={bg.blur} onChange={e => set({ blur: Number(e.target.value) })} aria-label="Background blur" />
         <span className="small faint">{bg.blur === 0 ? 'Off' : bg.blur}</span></label>}
       {error && <p className="notice error small" role="alert">{error}</p>}
-      <span className="small faint">{bg?.image ? 'The colour shows behind the photo while it loads. ' : ''}See it with Preview flipbook. Use only pictures you are allowed to share.</span>
+      <span className="small faint">{bg ? 'This is what readers see around your book.' : 'Not chosen yet: readers see white. The blue is only here in the editor.'} Use only pictures you are allowed to share.</span>
     </div>
   );
 }
@@ -787,7 +839,7 @@ interface BookProps { uid: string; pages: BookPage[]; spreads: BookPage[][]; at:
 
 /** A page as it stands in the book, at any width. */
 function StillPage({ page, width, ...p }: { page: BookPage; width: number } & Omit<Parameters<typeof PreviewPage>[0], 'page'>) {
-  return <div className="spreads" data-font={p.draft.design.font} style={{ '--accent': p.draft.design.accent, zoom: width / PREVIEW_W } as CSSProperties}><PreviewPage page={page} {...p} /></div>;
+  return <div className="spreads" data-font={p.draft.design.font} style={{ ...bookColours(p.draft), zoom: width / PREVIEW_W }}><PreviewPage page={page} {...p} /></div>;
 }
 const isCasePage = (p: BookPage): p is Extract<BookPage, { kind: 'photos' | 'case-intro' }> => p.kind === 'photos' || p.kind === 'case-intro';
 /** Which page of which case stands on each side of a spread; first: the book page of its left side. */
@@ -797,7 +849,7 @@ const sidesOf = (spread: BookPage[], first: number, pages: BookPage[], cases: Bo
 });
 
 /** The open spread, as large as the room allows. Everything on a case's pages can be moved right there. */
-function Stage({ uid, pages, spreads, at, onTurn, draft, profile, cases, sides, ...edit }: BookProps & { sides: ReturnType<typeof sidesOf> } & Pick<Parameters<typeof LiveSpread>[0], 'sel' | 'setSel' | 'pagesOf' | 'onChange' | 'onText' | 'onEditPhoto'>) {
+function Stage({ uid, pages, spreads, at, onTurn, draft, profile, cases, sides, ...edit }: BookProps & { sides: ReturnType<typeof sidesOf> } & Pick<Parameters<typeof LiveSpread>[0], 'sel' | 'setSel' | 'pagesOf' | 'onChange' | 'onText' | 'onEditPhoto' | 'onBlurPhoto'>) {
   const room = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0);
   useEffect(() => {
     const fit = () => { const r = room.current!; setWidth(Math.max(120, Math.floor(Math.min(r.clientWidth / 2, r.clientHeight * PAGE.w / PAGE.h)))); };
@@ -817,9 +869,11 @@ function Stage({ uid, pages, spreads, at, onTurn, draft, profile, cases, sides, 
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   });
-  const still = { uid, draft, profile, cases };
+  const still = { uid, draft, profile, cases }, bg = draft.design.bg;
   return (
     <section className="ed-stage" aria-label="Your book" onPointerDown={() => { edit.setSel(null); }}>
+      {/* What readers will see around the book, once the dentist has chosen it; brand blue until then. */}
+      {bg && <div className="ed-bg" aria-hidden="true" style={{ background: bg.color, '--blur': `${bg.blur}px` } as CSSProperties}>{bg.image && <Thumb key={bg.image.assetId} uid={uid} assetId={bg.image.assetId} alt="" size="view" />}</div>}
       <button className="ed-turn" onClick={() => turn(at - 1)} disabled={at === 0} aria-label="Previous pages"><Icon name="back" /></button>
       <div className="ed-room" ref={room}>
         {width > 0 && <LiveSpread key={at} uid={uid} draft={draft} width={width} {...edit}
@@ -843,7 +897,7 @@ function Film({ uid, pages, spreads, at, onTurn, draft, profile, cases, pagesOf,
         {spreads.map((s, i) => (
           <li key={i} ref={i === at ? now : undefined} className={i === at ? 'on' : ''}>
             <div className="ed-mini" inert>
-              {sidesOf(s, i === 0 ? 0 : i * 2 - 1, pages, cases).map((x, j) => <div key={j} className={`bk-page${'page' in x ? '' : ' case'}`} style={{ width: FILM_W, '--accent': draft.design.accent } as CSSProperties}>
+              {sidesOf(s, i === 0 ? 0 : i * 2 - 1, pages, cases).map((x, j) => <div key={j} className={`bk-page${'page' in x ? '' : ' case'}`} style={{ width: FILM_W, ...bookColours(draft) }}>
                 {'page' in x ? <StillPage page={x.page} width={FILM_W} {...still} /> : pagesOf(x.caseId)[x.n] && <CasePageView uid={uid} page={pagesOf(x.caseId)[x.n]!} resolved={x.resolved} caseIndex={x.caseIndex} draft={draft} />}</div>)}
             </div>
             <button onClick={() => onTurn(i)} aria-current={i === at ? 'true' : undefined} aria-label={i === 0 ? 'Go to the cover' : `Go to ${spreadName(spreads, i)}`} title={i === 0 ? 'Cover' : `Pages ${spreadName(spreads, i)}`} />

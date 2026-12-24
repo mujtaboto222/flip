@@ -3,6 +3,7 @@
 // Photos are decrypted only for pages near the open one, never while a page is turning, and their
 // blob: URLs are revoked once the reader moves away.
 import { PAGE } from '../shared/layout';
+import { paperVars } from '../shared/paper';
 import type { Manifest } from '../shared/publish';
 import { Curl } from './curl';
 import { caseStarts, pageHtml } from './render';
@@ -22,7 +23,8 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
     el.innerHTML = html;
     return el;
   });
-  holder.style.setProperty('--accent', m.design.accent);
+  const paper = Object.entries(paperVars(m.design.page, m.design.accent));
+  for (const [k, v] of [['--accent', m.design.accent], ...paper] as const) holder.style.setProperty(k, v);
   holder.dataset.font = m.design.font ?? 'light';   // book font choice (book.css)
 
   let ready = false;   // the book calls back once while it is being made
@@ -48,7 +50,7 @@ export function showBook(holder: HTMLElement, m: Manifest, photos: PhotoSource, 
   // the pages still to read (right) and already read (left), so the book looks like a real, bound book.
   const vol = document.createElement('div');
   vol.className = 'volume';
-  vol.style.setProperty('--accent', m.design.accent);   // the board sits beside the holder, so it needs the accent too
+  for (const [k, v] of [['--accent', m.design.accent], ...paper] as const) vol.style.setProperty(k, v);   // the board and page edges sit beside the holder, so they need the colours too
   vol.setAttribute('aria-hidden', 'true');
   vol.innerHTML = '<div class="board"></div><div class="stack l"></div><div class="stack r"></div>';
   holder.before(vol);

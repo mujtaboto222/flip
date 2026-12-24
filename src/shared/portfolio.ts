@@ -1,6 +1,8 @@
 // Portfolio drafts. The draft (sections, chosen cases and their overrides, design) is one JSON document
 // sealed with the portfolio draft key (PDK), which is wrapped by the master key. Firestore sees the
 // owner, type, title, case ids (for reference checks) and flags only.
+import { cleanMasked } from './privacy';
+import { isHex } from './paper';
 import { isCoverArt, type CoverArt, type CoverFront } from './covers';
 import type { Functions } from 'firebase/functions';
 import { isFont, templateById, type FontChoice } from './templates';
@@ -8,7 +10,7 @@ import { httpsCallable } from 'firebase/functions';
 import { fromB64url, newContentKey, openJson, sealJson, toB64url, unwrapContent, wrap } from '../crypto';
 import { newAssetId } from './assets';
 import type { CaseOverride } from './overrides';
-import type { EyeCopies } from './eyes';
+import type { EyeCopies, HandBlurs } from './eyes';
 
 export type PortfolioType = 'clinical' | 'professional' | 'flexible';
 export const PORTFOLIO_TYPES: { id: PortfolioType; name: string; about: string }[] = [
@@ -25,7 +27,7 @@ export const SECTION_NAMES: Record<SectionKind, string> = {
 export interface Section { id: string; kind: SectionKind; enabled: boolean; title?: string; body?: string }
 
 export type CoverStyle = 'linen' | 'noir' | 'plain';
-export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; blurEyes?: boolean; together?: false; front?: CoverFront }   // together: false keeps Before and After on two pages even when they fit on one; front: the cover's picture (covers.ts), none = plain type; template: a BookTemplate id; none = each case's own specialty
+export interface Design { cover: CoverStyle; accent: string; captions: boolean; layout: 'text' | 'image' | 'even'; font: FontChoice; template?: string; bg?: Backdrop; page?: string; blurEyes?: boolean; together?: false; front?: CoverFront }   // together: false keeps Before and After on two pages even when they fit on one; front: the cover's picture (covers.ts), none = plain type; template: a BookTemplate id; none = each case's own specialty
 /** What surrounds the open book: a colour, optionally a photo over it, which can be blurred (px). */
 export interface Backdrop { color: string; blur: number; image?: Sheet }
 export const BG_COLORS = ['#ffffff', '#f2f4f7', '#e8f0fb', '#e9efe9', '#1d3557', '#1f3b2d', '#2b2b2e', '#0e0e10'] as const;
@@ -46,6 +48,7 @@ export interface PortfolioDraft {
   cases: PortfolioCase[];
   auto?: { by: 'specialty' | 'newest'; skip?: string[] };   // new cases join by themselves (auto.ts); skip: cases taken out by hand
   design: Design;
+  handBlurs?: HandBlurs;    // areas blurred by hand; they come before the automatic blur
   eyeCopies?: EyeCopies;     // blurred copies made for this book (design.blurEyes); 'eyes' was the face mesh alone
 }
 
@@ -76,10 +79,10 @@ function cleanSheets(v: unknown): { sheets?: Sheet[] } {
 function cleanBackdrop(v: unknown): { bg?: Backdrop } {
   const b = v as Partial<Backdrop> | undefined;
   if (!b || typeof b !== 'object') return {};
-  const color = typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color.toLowerCase() : '#ffffff';
+  const chosen = isHex(b.color) ? b.color.toLowerCase() : null;
   const blur = Math.round(Math.min(MAX_BLUR, Math.max(0, Number(b.blur) || 0)));
   const image = cleanSheets(b.image ? [b.image] : []).sheets?.[0];
-  return color === '#ffffff' && !image ? {} : { bg: { color, blur, ...(image ? { image } : {}) } };
+  return !chosen && !image ? {} : { bg: { color: chosen ?? '#ffffff', blur, ...(image ? { image } : {}) } };
 }
 function cleanFront(v: unknown): { front?: CoverFront } {
   const f = v as { art?: unknown; photo?: unknown } | undefined;
@@ -99,8 +102,19 @@ function cleanEyes(v: unknown): { eyeCopies?: EyeCopies } {
     .flatMap(([k, e]): [string, Sheet | 0][] => { if (e === 0) return [[k, 0]]; const copy = cleanSheets([e]).sheets?.[0]; return copy ? [[k, copy]] : []; }));
   return Object.keys(eyes).length ? { eyeCopies: eyes } : {};
 }
+export const MAX_HAND = 1000;   // the editor stops there; nothing is ever dropped quietly
+function cleanHand(v: unknown): { handBlurs?: HandBlurs } {
+  if (!v || typeof v !== 'object') return {};
+  const all = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => /^[A-Za-z0-9]{20}$/.test(k))
+    .flatMap(([k, e]): [string, HandBlurs[string]][] => {
+      if (e === 0) return [[k, 0]];
+      const copy = cleanSheets([e]).sheets?.[0], masks = cleanMasked({ from: k, masks: (e as { masks?: unknown })?.masks })?.masks;
+      return copy ? [[k, { ...copy, masks: masks ?? [] }]] : [];
+    }));
+  return Object.keys(all).length ? { handBlurs: all } : {};
+}
 /** Every encrypted image a draft holds beyond its cases: PDF pages, the background photo, blurred copies. */
-export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...(d.design.front && 'photo' in d.design.front ? [d.design.front.photo.assetId] : []), ...Object.values(d.eyeCopies ?? {}).flatMap(e => e ? [e.assetId] : [])];
+export const draftAssetIds = (d: PortfolioDraft) => [...(d.sheets ?? []).map(s => s.assetId), ...(d.design.bg?.image ? [d.design.bg.image.assetId] : []), ...(d.design.front && 'photo' in d.design.front ? [d.design.front.photo.assetId] : []), ...[...Object.values(d.eyeCopies ?? {}), ...Object.values(d.handBlurs ?? {})].flatMap(e => e ? [e.assetId] : [])];
 
 export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): PortfolioDraft {
   const L = DRAFT_LIMITS;
@@ -113,7 +127,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
     .slice(0, L.cases).map(c => ({ caseId: c.caseId, override: c.override && typeof c.override === 'object' ? c.override : {} }));
   const design = d.design ?? ({} as Partial<Design>);
   return {
-    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanAuto(d.auto), ...cleanEyes(d.eyeCopies),
+    v: 1, title: clip(d.title, L.title), subtitle: clip(d.subtitle, L.subtitle), sections, cases, ...cleanSheets(d.sheets), ...cleanAuto(d.auto), ...cleanEyes(d.eyeCopies), ...cleanHand(d.handBlurs),
     design: {
       cover: design.cover === 'noir' ? 'noir' : 'plain',   // white pages (owner, 2026-12-20); the old cream 'linen' cover becomes plain
       accent: (ACCENTS as readonly string[]).includes(design.accent as string) ? design.accent as string : ACCENTS[0],
@@ -122,6 +136,7 @@ export function cleanDraft(d: Partial<PortfolioDraft>, type: PortfolioType): Por
       font: isFont(design.font) ? design.font : 'modern',
       ...(templateById(design.template) ? { template: design.template } : {}),
       ...cleanBackdrop(design.bg),
+      ...(isHex(design.page) && design.page.toLowerCase() !== '#ffffff' ? { page: design.page.toLowerCase() } : {}),
       ...cleanFront(design.front),
       ...(design.together === false ? { together: false as const } : {}),
       ...(design.blurEyes === true ? { blurEyes: true } : {}),

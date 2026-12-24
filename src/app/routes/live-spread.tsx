@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointer, type ReactNode } from 'react';
 import '../../viewer/book.css';
 import { boxClass, boxHtml } from '../../viewer/render';
+import { paperVars } from '../../shared/paper';
+import { shownCopy } from '../../shared/eyes';
 import { captionOf } from '../../organizer';
 import { PAGE, type CaseTextKey } from '../../shared/layout';
 import type { ResolvedCase } from '../../shared/overrides';
@@ -15,14 +17,17 @@ import { Thumb } from './cases';
 export const FIELD_NAMES: Record<CaseTextKey, string> = { summary: 'Case overview', diagnosis: 'Diagnosis', treatment: 'Treatment', duration: 'Duration', outcome: 'Outcome' };
 const cq = (n: number) => `${n / 10}cqw`;
 const photoById = (c: ResolvedCase) => new Map(c.stages.flatMap(s => s.photos.map(p => [p.masterAssetId, p] as const)));
-/** The photo as this book shows it (with the eyes blurred, when that is on). */
-export const shownId = (d: PortfolioDraft, id: string) => (d.design.blurEyes && d.eyeCopies?.[id] || null)?.assetId ?? id;
+/** The photo as this book shows it, blurred copy included; the photo itself while its eyes are being checked. */
+export const shownId = (d: PortfolioDraft, id: string) => shownCopy(d, id, true) ?? id;
+
+/** The book's own colours: accent, pages and the text on them. */
+export const bookColours = (d: PortfolioDraft) => ({ '--accent': d.design.accent, ...paperVars(d.design.page, d.design.accent) }) as CSSProperties;
 
 /** A case page that stands still (the strip of all pages). */
 export function CasePageView({ uid, page, resolved, caseIndex, draft }: { uid: string; page: FreePage; resolved: ResolvedCase; caseIndex: number; draft: PortfolioDraft }) {
   const by = photoById(resolved);
   return (
-    <div className="book fe-sheet" data-font={draft.design.font}><div className="page"><div className="pg photos">
+    <div className="book fe-sheet" data-font={draft.design.font} style={bookColours(draft)}><div className="page"><div className="pg photos">
       {page.photos.map(f => { const p = by.get(f.key); return p && (
         <figure key={f.key} className="cell" style={{ left: cq(f.x), top: cq(f.y), width: cq(f.w), height: cq(f.h) }}><Thumb uid={uid} assetId={shownId(draft, p.assetId)} alt="" edit={p.edit} /></figure>); })}
       {page.boxes.map(b => <div key={b.id} className={boxClass(b)} style={{ left: cq(b.x), top: cq(b.y), width: cq(b.w), fontSize: cq(b.size) }} dangerouslySetInnerHTML={{ __html: boxHtml(b, resolved.text, caseIndex) }} />)}
@@ -36,9 +41,9 @@ export type Sel = { caseId: string; page: number; kind: 'photo' | 'box'; id: str
 type Picked = NonNullable<Sel>;
 type Drag = { sel: Picked; how: 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w'; x: number; y: number; from: Rect; before: FreePage[]; moved: boolean };
 
-export function LiveSpread({ uid, draft, sides, width, pagesOf, sel, setSel, onChange, onText, onEditPhoto }: {
+export function LiveSpread({ uid, draft, sides, width, pagesOf, sel, setSel, onChange, onText, onEditPhoto, onBlurPhoto }: {
   uid: string; draft: PortfolioDraft; sides: Side[]; width: number; pagesOf: (caseId: string) => FreePage[]; sel: Sel; setSel: (s: Sel) => void;
-  onChange: (caseId: string, pages: FreePage[]) => void; onText: (caseId: string, field: CaseTextKey | 'title', value: string) => void; onEditPhoto: (caseId: string, key: string) => void;
+  onChange: (caseId: string, pages: FreePage[]) => void; onText: (caseId: string, field: CaseTextKey | 'title', value: string) => void; onEditPhoto: (caseId: string, key: string) => void; onBlurPhoto: (caseId: string, key: string) => void;
 }) {
   const scale = width / PAGE.w;
   const [temp, setTemp] = useState<{ caseId: string; pages: FreePage[] } | null>(null);   // while dragging
@@ -154,10 +159,10 @@ export function LiveSpread({ uid, draft, sides, width, pagesOf, sel, setSel, onC
   const boxName = (b: FreeBox) => b.kind === 'title' ? 'Case title' : b.kind === 'field' ? FIELD_NAMES[b.field!] : 'Text';
   const height = width * PAGE.h / PAGE.w;
   return (
-    <div className={`live${dragging ? ' dragging' : ''}${swapping ? ' swapping' : ''}`} ref={root} style={{ '--accent': draft.design.accent, width: width * sides.length, height } as CSSProperties}>
+    <div className={`live${dragging ? ' dragging' : ''}${swapping ? ' swapping' : ''}`} ref={root} style={{ ...bookColours(draft), width: width * sides.length, height } as CSSProperties}>
       {sides.map((s, k) => 'still' in s ? <div key={k} className="bk-page" style={{ width }}>{s.still}</div> : (
         <div key={k} className={`bk-page case${at === k ? ' on' : ''}`} data-side={k} style={{ width }}>
-          <div className="book fe-sheet" data-font={draft.design.font}><div className="page"><div className="pg photos">
+          <div className="book fe-sheet" data-font={draft.design.font} style={bookColours(draft)}><div className="page"><div className="pg photos">
             {now(s.caseId)[s.n]?.photos.map(f => { const p = photoById(s.resolved).get(f.key), on = sel?.kind === 'photo' && sel.id === f.key && sel.caseId === s.caseId, me: Picked = { caseId: s.caseId, page: s.n, kind: 'photo', id: f.key }; return p && (
               <figure key={f.key} data-id={f.key} className={`cell fe-item${on ? ' on' : ''}`} tabIndex={0} role="button" aria-pressed={on} aria-label={`${captionOf(p) || 'Case'} photo`}
                 style={{ left: cq(f.x), top: cq(f.y), width: cq(f.w), height: cq(f.h) }}
@@ -185,13 +190,14 @@ export function LiveSpread({ uid, draft, sides, width, pagesOf, sel, setSel, onC
         </div>
       ))}
       {sel && side && rect && !dragging && (() => {
-        const half = sel.kind === 'photo' ? 172 : 190, above = rect.y * scale - 54, below = (rect.y + rect.h) * scale + 12;
+        const half = sel.kind === 'photo' ? 206 : 190, above = rect.y * scale - 54, below = (rect.y + rect.h) * scale + 12;
         const top = above > -14 ? above : below < height - 44 ? below : height - 56, left = Math.max(half, Math.min(width * sides.length - half, (at * PAGE.w + rect.x + rect.w / 2) * scale));
         return (
           <div className="ls-tools" role="toolbar" aria-label="Selected item" style={{ top, left }} onPointerDown={e => { e.stopPropagation(); if (!(e.target as HTMLElement).closest('select')) e.preventDefault(); }}>
             {swapping ? <><span>Click the photo to change places with</span><button onClick={() => setSwapping(false)}>Cancel</button></>
               : sel.kind === 'photo' ? <>
                 <button onClick={() => onEditPhoto(sel.caseId, sel.id)}><Icon name="crop" />Edit photo</button>
+                <button onClick={() => onBlurPhoto(sel.caseId, sel.id)} title="Blur an area by hand"><Icon name="privacy" />Blur</button>
                 <button onClick={() => setSwapping(true)} title="Change places with another photo"><Icon name="swap" />Swap</button>
                 <button onClick={front} title="Bring in front of the others"><Icon name="front" />Front</button>
                 <button onClick={takeOff} aria-label="Take off the page" title="Take off the page (Delete)"><Icon name="trash" /></button>
@@ -201,7 +207,7 @@ export function LiveSpread({ uid, draft, sides, width, pagesOf, sel, setSel, onC
                 <button onClick={() => setBox(b => ({ ...b, size: Math.min(FREE.maxSize, Math.ceil(b.size * 1.1)) }))} aria-label="Larger text" title="Larger text">A+</button>
                 <button aria-pressed={!!box.bold} onClick={() => setBox(({ bold, ...b }) => bold ? b : { ...b, bold: true })} aria-label="Bold" title="Bold"><b>B</b></button>
                 <button onClick={() => setBox(b => ({ ...b, align: b.align === 'left' ? 'center' : b.align === 'center' ? 'right' : 'left' }))} aria-label={`Aligned ${box.align}: change`} title="Left, centre, right"><Icon name={`align-${box.align}`} /></button>
-                {([['ink', '#1c1b19', 'Black'], ['soft', '#8a8a8a', 'Grey'], ['accent', draft.design.accent, 'Accent colour']] as const).map(([c, hex, name]) => <button key={c} className="ls-dot" aria-label={name} title={name} aria-pressed={box.color === c} onClick={() => setBox(b => ({ ...b, color: c }))}><i style={{ background: hex }} /></button>)}
+                {([['ink', 'var(--ink-1)', 'Main text colour'], ['soft', 'var(--ink-s)', 'Softer text colour'], ['accent', 'var(--accent-text, var(--accent))', 'Accent colour']] as const).map(([c, hex, name]) => <button key={c} className="ls-dot" aria-label={name} title={name} aria-pressed={box.color === c} onClick={() => setBox(b => ({ ...b, color: c }))}><i style={{ background: hex }} /></button>)}
                 <button onClick={takeOff} aria-label="Take off the page" title="Take off the page (Delete)"><Icon name="trash" /></button>
               </>}
           </div>);

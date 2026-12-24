@@ -18,14 +18,17 @@ type Tool = 'crop' | Mask['kind'];
 /**
  * covers: offer privacy covers (case editor only). The editor then opens the uncovered photo (masked.from)
  * and onSave gets the covers too; a book shows only the covered copy, so covers cannot be undone by a viewer.
+ * blur: only blurring by hand (a book's Privacy). The window stays open until the blurred copy is saved.
  */
-export function PhotoEditor({ uid, assetId, edit, masked, covers, onSave, onClose }: {
-  uid: string; assetId: string; edit?: PhotoEdit; masked?: Masked; covers?: boolean;
-  onSave: (e: PhotoEdit | undefined, masks: Mask[]) => void; onClose: () => void;
+export function PhotoEditor({ uid, assetId, edit, masked, covers, blur, onReset, onSave, onClose }: {
+  uid: string; assetId: string; edit?: PhotoEdit; masked?: Masked; covers?: boolean; blur?: boolean; onReset?: (() => void) | undefined;
+  onSave: (e: PhotoEdit | undefined, masks: Mask[]) => void | Promise<void>; onClose: () => void;
 }) {
-  const sourceId = covers ? masked?.from ?? assetId : assetId;
-  const [masks, setMasks] = useState<Mask[]>(() => covers ? masked?.masks ?? [] : []);
-  const [tool, setTool] = useState<Tool>('crop');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(false);
+  const save = async () => { setBusy(true); setError(false); try { await onSave(cleanEdit(e), masks); } catch { setError(true); } finally { setBusy(false); } };
+  const sourceId = covers || blur ? masked?.from ?? assetId : assetId;
+  const [masks, setMasks] = useState<Mask[]>(() => covers || blur ? masked?.masks ?? [] : []);
+  const [tool, setTool] = useState<Tool>(blur ? 'pixel' : 'crop');
   const [size, setSize] = useState<{ W: number; H: number } | null>(null);
   const [draft, setDraft] = useState<EditCrop | null>(null);
   const [e, setE] = useState<PhotoEdit>(() => ({ ...NO_EDIT, ...edit }));
@@ -101,7 +104,7 @@ export function PhotoEditor({ uid, assetId, edit, masked, covers, onSave, onClos
       <input type="range" min={-50} max={50} value={e[k]} onChange={ev => set({ [k]: Number(ev.target.value) })} onDoubleClick={() => set({ [k]: 0 })} /></label>
   );
   return (
-    <div className="pe" role="dialog" aria-modal="true" aria-label="Edit photo" onPointerDown={ev => { if (ev.target === ev.currentTarget) onClose(); }}>
+    <div className="pe" role="dialog" aria-modal="true" aria-label={blur ? 'Blur by hand' : 'Edit photo'} onPointerDown={ev => { if (ev.target === ev.currentTarget && !blur) onClose(); }}>
       <div className="pe-panel">
         <div className="pe-stage">
           {failed ? <p className="error-text">This photo could not be opened.</p> : !src ? <p className="muted">Opening photo…</p> : (
@@ -112,13 +115,26 @@ export function PhotoEditor({ uid, assetId, edit, masked, covers, onSave, onClos
                   <button type="button" className="pe-mask-x" title="Remove this cover" aria-label="Remove this cover" onPointerDown={ev => ev.stopPropagation()} onClick={() => setMasks(ms => ms.filter((_, k) => k !== i))}>×</button>
                 </div>); })}
               {draft && <div className={`pe-mask ${tool} draft`} style={{ left: pct(draft.x), top: pct(draft.y), width: pct(draft.w), height: pct(draft.h) }} />}
-              <div className={`pe-crop${straightening ? ' grid' : ''}${tool !== 'crop' ? ' off' : ''}`} style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
+              <div className={`pe-crop${straightening ? ' grid' : ''}${tool !== 'crop' ? ' off' : ''}${blur && !e.crop ? ' whole' : ''}`} style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} onPointerDown={down(e.crop ? 'move' : 'new')}>
                 {(['nw', 'ne', 'sw', 'se'] as const).map(h => <span key={h} className={`pe-h ${h}`} onPointerDown={down(h)} />)}
               </div>
             </div>
           )}
         </div>
-        <div className="pe-tools">
+        {blur ? <div className="pe-tools">
+          <h2 className="h3">Blur by hand</h2>
+          <p className="small muted">Drag over the eyes, a face, a name or anything else to hide. Add as many areas as you need; the × on an area removes it.</p>
+          <p className="small muted">Only this book changes. Your own photo stays as it is, and readers only ever get the blurred copy.</p>
+          {!masks.length && src && <p className="small">Nothing is blurred in this photo.</p>}
+          {error && <p className="notice error small" role="alert">The blurred copy could not be saved. Check your connection and try again.</p>}
+          <div className="row pe-row">
+            {masks.length > 0 && <button className="btn ghost" disabled={busy} onClick={() => setMasks([])}>Remove all</button>}
+            {onReset && <button className="btn ghost" disabled={busy} onClick={onReset}>Back to automatic</button>}
+            <div className="spacer" />
+            <button className="btn ghost" disabled={busy} onClick={onClose}>Cancel</button>
+            <button className="btn primary" disabled={busy || !src} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div> : <div className="pe-tools">
           <div className="row pe-row">
             <button className="btn" onClick={() => turn(false)} title="Turn left">⟲ Turn left</button>
             <button className="btn" onClick={() => turn(true)} title="Turn right">⟳ Turn right</button>
@@ -146,7 +162,7 @@ export function PhotoEditor({ uid, assetId, edit, masked, covers, onSave, onClos
             <button className="btn ghost" onClick={onClose}>Cancel</button>
             <button className="btn primary" onClick={() => onSave(cleanEdit(e), masks)}>Save</button>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

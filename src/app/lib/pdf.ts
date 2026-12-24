@@ -4,6 +4,7 @@
 import { caseStarts, pageHtml } from '../../viewer/render';
 import { place } from '../../viewer/book';
 import '../../viewer/book.css';
+import { paperVars } from '../../shared/paper';
 import type { Manifest, ManifestBody } from '../../shared/publish';
 import { editedUrl } from './cases';
 import { parseEditKey } from '../../shared/edit';
@@ -13,7 +14,7 @@ export async function exportPdf(uid: string, body: ManifestBody, assetIds: strin
   const starts = caseStarts(m.pages);
   const holder = document.createElement('div');
   holder.className = 'book print-book';
-  holder.style.setProperty('--accent', m.design.accent);
+  for (const [k, v] of Object.entries({ '--accent': m.design.accent, ...paperVars(m.design.page, m.design.accent) })) holder.style.setProperty(k, v);
   holder.dataset.font = m.design.font ?? 'light';
   holder.innerHTML = m.pages.map((p, i) => `<div class="page">${pageHtml(p, i, { m, caseStarts: starts, watermark: null }).html}</div>`).join('');
   holder.querySelectorAll('[data-goto]').forEach(a => a.removeAttribute('href'));

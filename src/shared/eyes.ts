@@ -3,10 +3,13 @@
 import { LABEL_GROUP } from '../organizer/model';
 import type { BookPage } from './book';
 import type { PhotoEdit } from './edit';
+import type { Mask } from './privacy';
 import type { Sheet } from './portfolio';
 
 /** Per source photo: its copy with the eyes blurred, or 0 when no face was found in it. */
 export type EyeCopies = Record<string, Sheet | 0>;
+/** Per source photo: the copy blurred by hand, with its areas so they can be changed later, or 0 when the dentist took the blur off. */
+export type HandBlurs = Record<string, (Sheet & { masks: Mask[] }) | 0>;
 type Cell = Extract<BookPage, { kind: 'photos' }>['cells'][number];
 const groupOf = (c: Cell) => c.group ?? LABEL_GROUP[c.label] ?? 'other';
 // Unsorted photos are checked too: a face the sorter did not recognise must not slip through.
@@ -19,14 +22,26 @@ export function eyeTargets(pages: BookPage[]) {
   return [...out.values()];
 }
 
+/** What decides how a photo is shown: the automatic blur (when on) and what the dentist blurred by hand. */
+export interface Blurs { design: { blurEyes?: boolean }; eyeCopies?: EyeCopies; handBlurs?: HandBlurs }
+
+/** The copy a book shows of a photo; undefined while its eyes are still to be checked. What was done by hand comes first. */
+export function shownCopy(d: Blurs, assetId: string, face: boolean): string | undefined {
+  const hand = d.handBlurs?.[assetId];
+  if (hand !== undefined) return hand ? hand.assetId : assetId;
+  if (!face || !d.design.blurEyes) return assetId;
+  const auto = d.eyeCopies?.[assetId];
+  return auto === undefined ? undefined : auto ? auto.assetId : assetId;
+}
+
 /** The book with blurred copies in place. A photo not checked yet is left out, never shown uncovered. */
-export function coverEyes(pages: BookPage[], eyes: EyeCopies = {}) {
+export function coverPages(pages: BookPage[], d: Blurs) {
   let pending = 0;
   const out = pages.map(p => p.kind !== 'photos' ? p : { ...p, cells: p.cells.map(c => {
-    if (!isFace(c)) return c;
-    const e = eyes[c.assetId!];
-    if (e === undefined) { pending++; return { ...c, assetId: null }; }
-    return e ? { ...c, assetId: e.assetId } : c;
+    if (!c.assetId) return c;
+    const shown = shownCopy(d, c.assetId, isFace(c));
+    if (shown === undefined) pending++;
+    return shown === c.assetId ? c : { ...c, assetId: shown ?? null };
   }) });
   return { pages: out, pending };
 }
