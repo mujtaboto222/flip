@@ -6,7 +6,8 @@ Nothing here is done on production yet. Dev (dental-portfolio-dev) is the refere
 - [ ] Final brand name, domain(s) and the operator's legal name, support email and governing law (src/shared/config.ts BRAND).
 - [x] Where to launch: the US is left out at launch (owner, 2026-12-24). What switching it on needs: docs/COMPLIANCE.md, section 1.
 - [ ] A new product name: "Folio Studio" is already used by other products. Trademark search before buying a domain.
-- [ ] A company to run the service, so the owner is not personally liable, and insurance (cyber and technology liability).
+- [ ] Small launch first, without a company (owner, 2026-12-24): follow docs/COMPLIANCE.md section 12, especially the list to tick before the first real patient photo.
+- [ ] Before paid plans or real growth: a company to run the service, so the owner is not personally liable (the UAE is a later plan; research in docs/COMPLIANCE.md section 13, not applied to anything yet), and insurance (cyber and technology liability).
 - [ ] Postal address, registration number, and EU and UK representatives (BRAND in src/shared/config.ts).
 - [ ] Prices, plan limits and the PayPal plans (last, per the owner).
 
