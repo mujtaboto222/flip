@@ -23,7 +23,7 @@ export type ShareMode = 'unlisted' | 'password' | 'public';
 export const SHARE_MODES: { id: ShareMode; name: string; about: string }[] = [
   { id: 'unlisted', name: 'Private link', about: 'Only people with the full link can open it. The key is in the link itself and never reaches our servers.' },
   { id: 'password', name: 'Link and password', about: 'People need the link and a password you share separately.' },
-  { id: 'public', name: 'Public', about: 'Anyone with the short address can view it. Not confidential: use only for content you are happy to make public.' },
+  { id: 'public', name: 'Public', about: 'Anyone with the short address can view it. Not confidential: we can open it too.' },
 ];
 
 /** Owner-only sharing state, sealed with the portfolio draft key. Holds the derived PSK so republishing never needs the password again. */

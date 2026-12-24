@@ -1,5 +1,5 @@
 // App-side portfolio helpers bound to this app's Firebase instances and the unlocked master key.
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions, storage } from '../../shared/firebase';
 import { openShare, publishVersion, sealShare, type ManifestBody, type ShareState } from '../../shared/publish';
@@ -14,10 +14,11 @@ export interface PortfolioRow {
   hasUnpublishedChanges: boolean; updatedAt: Date | null; encDraft: string; wrappedPDK: string;
   slug: string | null; sharingMode: string | null; encShare: string | null;
   builtIn: boolean;   // the automatic portfolio every account has (made below, not counted by the plan)
+  takenDown: string | null;   // why an administrator took it offline (readers cannot open it)
   fromPdf: boolean;   // a book made from a PDF (page images, no cases)
 }
 const asRow = (id: string, d: Record<string, unknown>): PortfolioRow => ({
-  id, builtIn: d.builtIn === true, fromPdf: typeof d.fromPdf === 'boolean' ? d.fromPdf : Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
+  id, builtIn: d.builtIn === true, takenDown: typeof d.takenDown === 'string' ? d.takenDown : null, fromPdf: typeof d.fromPdf === 'boolean' ? d.fromPdf : Array.isArray(d.assetIds) && d.assetIds.length > 0, type: (d.type as PortfolioType) ?? 'flexible', title: String(d.title ?? ''), caseIds: Array.isArray(d.caseIds) ? d.caseIds as string[] : [],
   status: String(d.status ?? 'draft'), activeVersion: (d.activeVersion as string | null) ?? null, hasUnpublishedChanges: d.hasUnpublishedChanges === true,
   updatedAt: (d.updatedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null, encDraft: String(d.encDraft ?? ''), wrappedPDK: String(d.wrappedPDK ?? ''),
   slug: typeof d.slug === 'string' ? d.slug : null, sharingMode: typeof d.sharingMode === 'string' ? d.sharingMode : null,
@@ -135,6 +136,10 @@ export async function publish(uid: string, pid: string, pdk: CryptoKey, share: S
   const r = await publishVersion({ functions, storage }, { uid, pid, masterKey: masterKey(), share, body, assetIds, wrappedDEKs });
   return { ...r, ...(encShare ? { encShare } : {}) };
 }
+
+/** Records what the dentist confirmed for a whole portfolio: a book made from a PDF, or publication to everyone. */
+export const recordConsent = (uid: string, kind: 'pdf' | 'public', portfolioId: string, declarationVersion: number) =>
+  addDoc(collection(db, 'consents'), { uid, kind, caseId: portfolioId, declarationVersion, contentVersion: 1, accepted: true, acceptedAt: serverTimestamp() });
 
 export const unpublish = (portfolioId: string) => httpsCallable(functions, 'unpublish')({ portfolioId });
 

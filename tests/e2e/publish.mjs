@@ -11,7 +11,7 @@ await page.waitForURL('**/verify');
 const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/oobCodes`)).json();
 await fetch(codes.oobCodes.filter(c => c.email === email && c.requestType === 'VERIFY_EMAIL').pop().oobLink);
 await page.getByRole('button', { name: /verified/i }).click();
-await page.getByLabel('Full name').fill('Dr Sample Dentist'); await page.getByLabel('Professional title (optional)').fill('Specialist Orthodontist'); await page.getByLabel('Specialty').selectOption('Orthodontics'); await page.getByRole('checkbox').check();
+await page.getByLabel('Full name').fill('Dr Sample Dentist'); await page.getByLabel('Professional title (optional)').fill('Specialist Orthodontist'); await page.getByLabel('Specialty').selectOption('Orthodontics'); await page.getByLabel('Country where you practise').selectOption('SA'); for (const box of await page.getByRole('checkbox').all()) await box.check();
 await page.getByRole('button', { name: 'Continue' }).click();
 await page.getByLabel('Vault passphrase').fill(pass); await page.getByLabel('Repeat passphrase').fill(pass);
 await page.getByRole('button', { name: 'Create my keys' }).click();
@@ -77,6 +77,8 @@ async function openViewer(url, viewport, label) {
 }
 const { v, ctx: vctx, errs } = await openViewer(link, { width: 1400, height: 900 });
 await v.locator('.book.curl').waitFor({ timeout: 20000 });
+await v.getByText('shared with you in confidence').waitFor({ timeout: 5000 });
+console.log('5b a private link shows the confidentiality reminder');
 console.log('5 viewer address bar after load:', v.url().includes('#') ? 'STILL HAS FRAGMENT' : 'fragment removed');
 await v.screenshot({ path: OUT + 'v1-cover.png' });
 await v.locator('.next').click(); await v.waitForTimeout(1300);

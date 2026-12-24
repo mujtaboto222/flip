@@ -1,6 +1,6 @@
 # Getting back into your encrypted cases (for dentists)
 
-Your photos and case notes are locked with a key that only you hold. We cannot open them, and we cannot reset that key for you.
+Your photos and case notes are locked with a key that only you hold. We cannot open them, and we cannot reset that key for you. (The one exception is a portfolio you make Public: anyone can open that one, including us.)
 
 You have two ways to unlock them:
 1. **Your vault passphrase**, which you type on each new device.

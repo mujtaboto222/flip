@@ -18,5 +18,6 @@ They drive the real app with Playwright against the emulators, using synthetic i
 | auto.mjs | the automatic portfolio, Before and After on one page, free placement (editor and shared book), the profile inside Settings |
 | wall.mjs | My Portfolios and covers: illustration, own photo, plain, PDF; the shared book's cover; long names, filters, delete |
 | bg.mjs | background colour, photo and blur behind the book: preview and shared link |
+| legal.mjs | legal pages, the country question, the confirmation before a public book, a reader's report, downloading one's data |
 
 Settings (environment): `PLAYWRIGHT_MODULE` (path to playwright if it is not installed in the project), `CHROME_PATH`, `E2E_BASE` (default http://localhost:5173), `E2E_OUT` (screenshots, default tests/e2e/out, not committed).

@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { type Profile } from '../../shared/profile';
 import { DRAFT_LIMITS as L, PORTFOLIO_TYPES, type PortfolioDraft, type PortfolioType } from '../../shared/portfolio';
-import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, seenPortfolios, saveDraft, syncAutomatic, type PortfolioRow } from '../lib/portfolios';
+import { CONSENT_DECLARATION } from '../../shared/config';
+import { createPortfolio, deletePortfolio, listPortfolios, loadPortfolio, recordConsent, seenPortfolios, saveDraft, syncAutomatic, type PortfolioRow } from '../lib/portfolios';
 import { navigate } from '../lib/router';
 import { fnMessage } from '../lib/errors';
 import type { Session } from '../lib/auth';
@@ -130,6 +131,7 @@ function PdfImport({ uid, onCancel }: { uid: string; onCancel: () => void }) {
       try {
         const sheets = await pdfToSheets(uid, file, (done, total) => setProgress({ done, total }));
         const { row, pdk, draft } = await loadPortfolio(portfolioId);
+        await recordConsent(uid, 'pdf', portfolioId, CONSENT_DECLARATION.version);
         await saveDraft(portfolioId, pdk, row.type, { ...draft, sheets });
       } catch (e) { await deletePortfolio(portfolioId).catch(() => {}); throw e; }   // uploaded pages are cleaned up later
       navigate(`/app/portfolios/${portfolioId}`);
@@ -144,7 +146,7 @@ function PdfImport({ uid, onCancel }: { uid: string; onCancel: () => void }) {
       <p className="small muted">Each page is turned into an image on this computer, encrypted, then uploaded, like your photos. The PDF itself is not uploaded. Up to 120 pages.</p>
       <label className="field" style={{ maxWidth: 420 }}><span>PDF file</span><input type="file" accept="application/pdf,.pdf" disabled={!!progress} onChange={e => { const f = e.target.files?.[0] ?? null; setFile(f); if (f && !title) setTitle(f.name.replace(/\.pdf$/i, '')); }} /></label>
       <label className="field" style={{ maxWidth: 420 }}><span>Title</span><input className="input" maxLength={L.title} value={title} disabled={!!progress} onChange={e => setTitle(e.target.value)} /></label>
-      <label className="check"><input type="checkbox" checked={agree} disabled={!!progress} onChange={e => setAgree(e.target.checked)} /><span>I confirm that I have obtained all necessary patient consents, permissions, and rights to upload, store, display, and share this content for its intended purpose.</span></label>
+      <label className="check"><input type="checkbox" checked={agree} disabled={!!progress} onChange={e => setAgree(e.target.checked)} /><span>{CONSENT_DECLARATION.text}</span></label>
       {error && <p className="notice error" role="alert">{error}</p>}
       {progress && <p className="small" role="status">{progress.total ? `Page ${progress.done} of ${progress.total} done…` : 'Opening the PDF…'}</p>}
       <div className="row"><button className="btn primary" disabled={!file || !agree || !!progress} onClick={run}>{progress ? 'Making the book…' : 'Make the book'}</button><button className="btn ghost" disabled={!!progress} onClick={onCancel}>Cancel</button></div>

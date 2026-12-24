@@ -2,11 +2,11 @@
 // Runs the app's own publish and viewer code against the emulators, with synthetic bytes only.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, signOut } from 'firebase/auth';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import { getStorage, ref, uploadBytes } from 'firebase/storage';
-import { adminExists, adminList, adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
+import { adminDocs, adminExists, adminList, adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
 import { uploadEncrypted, type AssetRecord } from '../../src/shared/assets';
 import { createPortfolio } from '../../src/shared/portfolio';
 import { manifestPath, newShareState, openManifest, openPhoto, photoKey, publishVersion, type ManifestBody, type ShareState } from '../../src/shared/publish';
@@ -16,6 +16,7 @@ import type { BookPage } from '../../src/shared/book';
 let owner: FirebaseApp, viewer: FirebaseApp;
 beforeAll(() => { owner = emulatorApp('pub-owner'); viewer = emulatorApp('pub-viewer'); });
 afterAll(async () => { await deleteApp(owner); await deleteApp(viewer); });
+const signInAgain = (a: FirebaseApp, email: string) => signInWithEmailAndPassword(getAuth(a), email, 'smile-2026-portfolio');
 const deps = (a: FirebaseApp) => ({ functions: getFunctions(a, 'europe-west1'), storage: getStorage(a) });
 
 const bytes = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) & 255);
@@ -31,6 +32,7 @@ function body(assetIds: string[]): ManifestBody {
 
 async function setup() {
   const user = await newDentist(owner);
+  await adminSet(`users/${user.uid}`, { legal: { terms: 3, privacy: 2 } });
   const mk = await newMasterKey();
   const shown = await uploadEncrypted(deps(owner), user.uid, mk, photo(1));
   const unshown = await uploadEncrypted(deps(owner), user.uid, mk, photo(2));
@@ -94,6 +96,69 @@ describe('publishing and opening', () => {
     expect((await visit(first.slug, share.linkSecret)).o.vid).toBe(second.versionId);
   }, 60000);
 
+  it('a take-down keeps readers out, tells the owner why, and cannot be undone by publishing again', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const { slug } = await s.pub(share);
+    const adminApp = emulatorApp('admin');
+    try {
+      const admin = await newDentist(adminApp);
+      await adminSet(`roles/${admin.uid}`, { admin: true });
+      await callFn(adminApp, 'adminSync', {});
+      await admin.getIdToken(true);
+      expect(await code(callFn(owner, 'adminTakeDown', { portfolioId: s.pid, reason: 'mine' }))).toBe('functions/permission-denied');
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: s.pid, reason: 'No consent shown' });
+      const row = () => getDoc(doc(getFirestore(owner), 'portfolios', s.pid)).then(d => d.data()!);
+      expect((await row()).takenDown).toBe('No consent shown');
+      expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');
+      expect(await code(s.pub(share))).toBe('functions/failed-precondition');
+      expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', s.pid), { takenDown: null }))).toBe('permission-denied');
+      expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: s.pid, takeDown: false });
+      expect((await row()).takenDown).toBeUndefined();
+      expect((await visit(slug, share.linkSecret)).m.title).toBe('Synthetic cases');
+    } finally { await deleteApp(adminApp); }
+  }, 60000);
+
+  it('deleting the account keeps the proof of a complaint, and nothing when there was none (Privacy §2)', async () => {
+    const a = await setup();
+    const { slug } = await a.pub(await newShareState('unlisted'));
+    const b = await setup();   // signs in as a second dentist, who is never reported
+    await b.pub(await newShareState('unlisted'));
+    await callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', detail: 'I am the patient' });
+    const adminApp = emulatorApp('admin-ev');
+    try {
+      const admin = await newDentist(adminApp);
+      await adminSet(`roles/${admin.uid}`, { admin: true });
+      await callFn(adminApp, 'adminSync', {}); await admin.getIdToken(true);
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: a.pid, reason: 'Patient did not agree' });
+      expect(await code(callFn(owner, 'adminNote', { text: 'x y z' }))).toBe('functions/permission-denied');
+      await callFn(adminApp, 'adminNote', { text: 'Email from the patient, answered by hand' });
+      const log = await callFn<{ entries: { action: string; reason: string }[] }>(adminApp, 'adminAudit', {});
+      expect(log.entries.some(e => e.action === 'note' && e.reason.includes('patient'))).toBe(true);
+    } finally { await deleteApp(adminApp); }
+    // Both accounts delete themselves (the emulator accepts a fresh sign-in).
+    const evidenceFor = async (uid: string) => (await adminDocs('evidence')).filter(d => d.fields.uid?.stringValue === uid);
+    const del = async (app: FirebaseApp, user: Awaited<ReturnType<typeof newDentist>>) => { await signInAgain(app, user.email!); expect(await code(callFn(app, 'deleteMyAccount', {}))).toBe('ok'); };
+    const bUser = b.user, aUser = a.user;
+    await del(owner, aUser);
+    const kept = await evidenceFor(aUser.uid);
+    expect(kept).toHaveLength(1);
+    expect(JSON.stringify(kept[0]!.fields)).toContain('no-consent');
+    expect(JSON.stringify(kept[0]!.fields)).toContain('Patient did not agree');
+    expect(JSON.stringify(kept[0]!.fields)).not.toContain('wrapped');
+    expect(await adminExists(`portfolios/${a.pid}`)).toBe(false);
+    await del(owner, bUser);
+    expect(await evidenceFor(bUser.uid)).toHaveLength(0);
+  }, 120000);
+
+  it('a report can carry an email to answer to, and refuses a bad one', async () => {
+    const s = await setup();
+    const { slug } = await s.pub(await newShareState('unlisted'));
+    expect(await code(callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', email: 'not an email' }))).toBe('functions/invalid-argument');
+    expect(await code(callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', email: 'patient@example.com' }))).toBe('ok');
+  }, 60000);
+
   it('draft edits never reach the live version until Publish Changes (spec 43)', async () => {
     const s = await setup();
     const share = await newShareState('unlisted');
@@ -152,9 +217,18 @@ describe('publishing and opening', () => {
     expect(await code(callFn(viewer, 'openPortfolio', { slug, proof: bad }))).toBe('functions/resource-exhausted');
   }, 60000);
 
+  it('refuses to publish for someone who has not accepted the Terms', async () => {
+    const s = await setup();
+    await adminSet(`users/${s.user.uid}`, { legal: { terms: 0 } });
+    await expect(s.pub(await newShareState('unlisted'))).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+  }, 60000);
+
   it('public portfolios open from the address alone; unpublishing closes them', async () => {
     const s = await setup();
     const share = await newShareState('public');
+    // The server refuses to publish to everyone until the dentist's confirmation is on record.
+    await expect(s.pub(share)).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+    await adminSet('consents/c1', { uid: s.user.uid, kind: 'public', caseId: s.pid, accepted: true });
     const { slug } = await s.pub(share);
     const o = await callFn<{ publicSecret: string }>(viewer, 'openPortfolio', { slug });
     expect(o.publicSecret).toBe(share.linkSecret);

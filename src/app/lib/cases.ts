@@ -241,6 +241,13 @@ export async function imageBlob(uid: string, assetId: string, v: VariantName = '
   return b;
 }
 
+/** The full-size photo for the data download: read once and not kept in memory. */
+export async function originalBytes(uid: string, assetId: string): Promise<Uint8Array> {
+  const rec = await record(assetId);
+  try { return await readEncrypted({ storage }, uid, assetId, rec, masterKey(), 'original'); }
+  catch { return readEncrypted({ storage }, uid, assetId, rec, masterKey(), 'view'); }   // the original never finished uploading
+}
+
 export function imageUrl(uid: string, assetId: string, v: VariantName = 'thumb'): Promise<string> {
   const key = `${assetId}|${v}`;
   let u = urls.get(key);

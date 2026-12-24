@@ -8,7 +8,7 @@
       "cleanUrls": true,
       "rewrites": [
         {
-          "regex": "^/(demo|privacy|terms)/?$",
+          "regex": "^/(demo|privacy|terms|dpa|subprocessors|report|patient-consent)/?$",
           "destination": "/index.html"
         },
         {

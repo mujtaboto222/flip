@@ -4,7 +4,7 @@ import { deleteApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFunctions } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
-import { adminExists, adminList, callFn, code, emulatorApp, newDentist } from './helpers';
+import { PROJECT, adminExists, adminList, callFn, code, emulatorApp, newDentist } from './helpers';
 import { uploadEncrypted } from '../../src/shared/assets';
 import { createPortfolio } from '../../src/shared/portfolio';
 import { newMasterKey } from '../../src/crypto';
@@ -14,6 +14,20 @@ beforeAll(() => { app = emulatorApp('account'); });
 afterAll(async () => { await deleteApp(app); });
 const deps = (a: FirebaseApp) => ({ functions: getFunctions(a, 'europe-west1'), storage: getStorage(a) });
 const bytes = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7) & 255);
+
+describe('signing out everywhere', () => {
+  it('moves the sign-in cut-off to now, so older sign-ins stop working', async () => {
+    const user = await newDentist(app);
+    const validSince = async () => {
+      const r = await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:lookup`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: [user.uid] }) });
+      return Number(((await r.json()) as { users: { validSince?: string }[] }).users[0]!.validSince ?? 0);
+    };
+    const was = await validSince();
+    await new Promise(r => setTimeout(r, 1500));
+    expect(await code(callFn(app, 'signOutEverywhere', {}))).toBe('ok');
+    expect(await validSince()).toBeGreaterThan(was);
+  }, 60000);
+});
 
 describe('account deletion', () => {
   it('removes photos, portfolios, records and the sign-in', async () => {

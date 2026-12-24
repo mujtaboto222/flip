@@ -1,4 +1,4 @@
-// Administration: accounts, usage, reports and the audit log. Admins never see clinical content or keys.
+// Administration: accounts, usage, reports and the audit log. Admins never see keys or private clinical content.
 import { useCallback, useEffect, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../shared/firebase';
@@ -8,12 +8,18 @@ const call = <T,>(name: string, data: unknown = {}) => httpsCallable<unknown, T>
 type Overview = { users: number; cases: number; portfolios: number; published: number; openReports: number; suspended: number; storageBytes: number };
 type User = { uid: string; email: string; verified: boolean; disabled: boolean; providers: string[]; admin: boolean; created: string | null; lastSignIn: string | null; cases: number; portfolios: number; storageBytes: number; plan: string; suspended: string | null };
 type Portfolio = { id: string; title: string; status: string; slug: string | null; mode: string | null; takenDown: string | null; updated: number | null };
-type Report = { id: string; pid: string; slug: string; reason: string; detail: string; at: number | null; note: string };
+type Report = { id: string; pid: string; slug: string; reason: string; detail: string; email: string; at: number | null; note: string };
 type Entry = { actor: string; action: string; target: string; reason: string; at: number | null };
 
 const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
+/** How long a report has waited. Patient-privacy and no-consent reports are marked late after 3 days (Terms §7, docs/COMPLIANCE.md §6). */
+const waiting = (t: number | null, reason: string) => {
+  if (!t) return '–';
+  const days = Math.floor((Date.now() - t) / 86400_000), late = days >= 3 && (reason === 'patient-privacy' || reason === 'no-consent' || reason === 'illegal');
+  return late ? <span className="ad-flag">{days} days, late</span> : days < 1 ? 'today' : `${days} day${days === 1 ? '' : 's'}`;
+};
 const when = (t: number | string | null) => t ? new Date(t).toLocaleString() : '–';
-const REASONS: Record<string, string> = { 'patient-privacy': 'Patient privacy', 'no-consent': 'No consent', copyright: 'Copyright', misleading: 'Misleading', other: 'Other' };
+const REASONS: Record<string, string> = { 'patient-privacy': 'Patient privacy', 'no-consent': 'No consent', copyright: 'Copyright', misleading: 'Misleading', illegal: 'Illegal or harmful', other: 'Other' };
 
 // A reason is asked in a small dialog (rendered by Admin) rather than window.prompt.
 let openAsk: ((label: string, done: (r: string | null) => void) => void) | null = null;
@@ -45,7 +51,7 @@ function Portfolios({ uid, onDone }: { uid: string; onDone: (msg: string) => voi
     <table className="ad-table"><thead><tr><th>Title</th><th>Status</th><th>Address</th><th>Sharing</th><th /></tr></thead><tbody>
       {list.map(p => <tr key={p.id}><td>{p.title || 'Untitled'}</td><td>{p.takenDown ? <span className="ad-flag">Taken down</span> : p.status}</td><td className="mono small">{p.slug ?? '–'}</td><td>{p.mode ?? '–'}</td>
         <td>{p.slug && <button className="btn small" onClick={async () => {
-          const on = !p.takenDown, reason = on ? await ask('Reason for taking this portfolio down (the owner may be told):') : '';
+          const on = !p.takenDown, reason = on ? await ask('Reason for taking this portfolio down (the owner sees it):') : '';
           if (on && !reason) return;
           try { await call('adminTakeDown', { portfolioId: p.id, takeDown: on, reason }); load(); onDone(on ? 'Portfolio taken down.' : 'Portfolio restored.'); } catch (e) { onDone(fnMessage(e, 'Failed.')); }
         }}>{p.takenDown ? 'Restore' : 'Take down'}</button>}</td></tr>)}
@@ -105,8 +111,8 @@ export function Admin() {
 
     {tab === 'reports' && <div className="card">
       {!reports ? <p className="muted">Loading…</p> : !reports.length ? <p className="muted">No open reports.</p> : (
-        <table className="ad-table"><thead><tr><th>Received</th><th>Address</th><th>Reason</th><th>Details</th><th /></tr></thead><tbody>
-          {reports.map(r => <tr key={r.id}><td className="small">{when(r.at)}</td><td className="mono small">{r.slug}</td><td>{REASONS[r.reason] ?? r.reason}</td><td className="small">{r.detail || '–'}</td>
+        <table className="ad-table"><thead><tr><th>Received</th><th>Waiting</th><th>Address</th><th>Reason</th><th>Details</th><th /></tr></thead><tbody>
+          {reports.map(r => <tr key={r.id}><td className="small">{when(r.at)}</td><td className="small">{waiting(r.at, r.reason)}</td><td className="mono small">{r.slug}</td><td>{REASONS[r.reason] ?? r.reason}</td><td className="small">{r.detail || '–'}{r.email && <><br /><a href={`mailto:${r.email}`}>{r.email}</a></>}</td>
             <td className="row" style={{ gap: 6 }}>
               <button className="btn small" onClick={async () => { const reason = await ask('Reason for taking this portfolio down:'); if (!reason) return;
                 try { await call('adminTakeDown', { portfolioId: r.pid, takeDown: true, reason }); await call('adminCloseReport', { reportId: r.id, note: `Taken down: ${reason}` }); done('Portfolio taken down and report closed.'); } catch (e) { setNote(fnMessage(e, 'Failed.')); } }}>Take down</button>
@@ -117,6 +123,9 @@ export function Admin() {
     </div>}
 
     {tab === 'audit' && <div className="card">
+      <p className="small muted" style={{ marginBottom: 10 }}>Also write down what happens outside the app: an authority's request, an email or call from a patient, a decision to keep or remove something.
+        <button className="btn small" style={{ marginLeft: 10 }} onClick={async () => { const text = await ask('What to record:'); if (!text) return;
+          try { await call('adminNote', { text }); done('Note recorded.'); } catch (e) { setNote(fnMessage(e, 'Failed.')); } }}>Add a note</button></p>
       {!audit ? <p className="muted">Loading…</p> : !audit.length ? <p className="muted">Nothing recorded yet.</p> : (
         <table className="ad-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
           {audit.map((a, i) => <tr key={i}><td className="small">{when(a.at)}</td><td className="small">{a.actor}</td><td>{a.action}</td><td className="mono small">{a.target}</td><td className="small">{a.reason || '–'}</td></tr>)}

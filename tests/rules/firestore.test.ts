@@ -81,6 +81,24 @@ describe('server-only fields', () => {
     await assertFails(setDoc(doc(alice(), 'plans/free'), { maxCases: 999 }));
     await assertFails(setDoc(doc(alice(), 'portfolios/p1/versions/v2'), { assetRefs: [] }));
   });
+  it('country is a two-letter code', async () => {
+    const make = (country: string) => setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', country, createdAt: serverTimestamp() });
+    await assertFails(make('Saudi Arabia'));
+    await assertSucceeds(make('SA'));
+    await assertFails(updateDoc(doc(alice(), 'users/alice'), { country: 'sa', updatedAt: serverTimestamp() }));
+  });
+  it('a consent record says what it covers, and only the kinds we know', async () => {
+    const add = (n: string, kind: string) => setDoc(doc(alice(), `consents/${n}`), { uid: 'alice', kind, caseId: 'p1', declarationVersion: 1, contentVersion: 1, accepted: true, acceptedAt: serverTimestamp() });
+    await assertSucceeds(add('k1', 'public'));
+    await assertSucceeds(add('k2', 'pdf'));
+    await assertFails(add('k3', 'anything'));
+  });
+  it('only the suspended owner can read why, and nobody can lift it', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'suspensions/alice'), { reason: 'test' }));
+    await assertSucceeds(getDoc(doc(alice(), 'suspensions/alice')));
+    await assertFails(getDoc(doc(bob(), 'suspensions/alice')));
+    await assertFails(deleteDoc(doc(alice(), 'suspensions/alice')));
+  });
   it('legal acceptance holds versions and the server time only', async () => {
     await assertFails(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', legal: { terms: 1, privacy: 1, acceptedAt: new Date(0) }, createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(alice(), 'users/alice'), { specialty: 'ortho', legal: { terms: 1, privacy: 1, acceptedAt: serverTimestamp(), ip: 'x' }, createdAt: serverTimestamp() }));

@@ -11,14 +11,14 @@ import { ACCENTS, DRAFT_LIMITS as L, PORTFOLIO_TYPES, SECTION_NAMES, BG_COLORS, 
 import type { CaseContent } from '../../shared/cases';
 import { GROUP_NAMES, captionOf } from '../../organizer';
 import { addCovered, addPhoto, editedUrl, imageBlob, listCases, seenCases, type CaseItem, type CaseRow } from '../lib/cases';
-import { claimSlug, libraryOf, loadPortfolio, seenPortfolio, loadShare, myPlan, publish, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
+import { claimSlug, libraryOf, loadPortfolio, seenPortfolio, loadShare, myPlan, publish, recordConsent, saveDraft, unpublish, type MyPlan, type PortfolioRow } from '../lib/portfolios';
 import { exportPdf } from '../lib/pdf';
 import { openFlipPreview } from '../lib/flip-preview';
 import { PAGE_COLORS } from '../../shared/paper';
 import { eyeTargets, type HandBlurs } from '../../shared/eyes';
 import type { Mask } from '../../shared/privacy';
 import type { PhotoEdit } from '../../shared/edit';
-import { BRAND } from '../../shared/config';
+import { BRAND, PUBLIC_DECLARATION } from '../../shared/config';
 import QRCode from 'qrcode';
 import { buildManifest, newShareState, SHARE_MODES, shareLink, type ShareMode, type ShareState } from '../../shared/publish';
 import { navigate } from '../lib/router';
@@ -318,6 +318,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, e
   const [editing, setEditing] = useState(false), [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null), [copied, setCopied] = useState(false), [confirmOff, setConfirmOff] = useState(false);
   // Copy or Open while edits are unpublished asks first: the link shows the last published version.
+  const [publicOk, setPublicOk] = useState(false);
   const [ask, setAsk] = useState<'copy' | 'open' | null>(null), [note, setNote] = useState<string | null>(null);
   const stale = !!row.activeVersion && (row.hasUnpublishedChanges || unsaved);
   useEffect(() => { loadShare(row, pdk).then(s => { setShare(s); if (s) setMode(s.mode); }, () => setShare(null)); }, [row.id, row.encShare]);
@@ -332,8 +333,9 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, e
       const s = next ?? share!;
       const { body, assetIds, eyesPending } = build();
       if (eyesPending) throw new Error('Eyes are still being blurred. Publish again when that is done.');
+      if (s.mode === 'public' && publicOk) await recordConsent(uid, 'public', row.id, PUBLIC_DECLARATION.version);
       const r = await publish(uid, row.id, pdk, s, next !== null, body, assetIds);
-      setShare(s); setEditing(false); setPassword('');
+      setShare(s); setEditing(false); setPassword(''); setPublicOk(false);
       onChange({ activeVersion: r.versionId, slug: r.slug, status: 'published', sharingMode: s.mode, hasUnpublishedChanges: false, ...(r.encShare ? { encShare: r.encShare } : {}) });
       return true;
     } catch (e) { setError(fnMessage(e, (e as Error).message || 'Could not publish. Your previous version is still live.')); return false; }
@@ -360,6 +362,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, e
     finally { setBusy(null); }
   };
   if (share === undefined) return <p className="small muted">Loading…</p>;
+  const needsPublicOk = mode === 'public' && !publicOk;
 
   const chooser = (
     <div className="stack">
@@ -374,19 +377,23 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, e
       {mode === 'password' && <label className="field"><span>{reuse && !editing ? 'New password (optional)' : 'Password (at least 8 characters)'}</span>
         <input className="input" type="text" autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} />
         <span className="small faint">We cannot show or recover this password later. Share it separately from the link.</span></label>}
-      {mode === 'public' && <p className="notice small">Public portfolios are not confidential. Anyone with the address can view them, and they are not protected from the platform. Use only content your patients agreed to make public.</p>}
+      {mode === 'public' && <>
+        <p className="notice small">Public portfolios are not confidential. Anyone with the address can view them, and so can we. Some countries, Saudi Arabia and Germany among them, restrict or forbid patient pictures or before and after pictures in advertising. A private link is safer.</p>
+        <label className="check"><input type="checkbox" checked={publicOk} onChange={e => setPublicOk(e.target.checked)} /><span className="small">{PUBLIC_DECLARATION.text}</span></label>
+      </>}
     </div>
   );
 
   return (
     <div className="stack">
+      {row.takenDown && <p className="notice error small" role="alert"><strong>We took this portfolio offline.</strong> Reason: {row.takenDown}. Readers cannot open it, and it cannot be published until this is settled. {BRAND.supportEmail ? `If you disagree, write to ${BRAND.supportEmail}.` : 'If you disagree, write to us.'}</p>}
       {error && <p className="notice error small" role="alert">{error}</p>}
       {(eyes.todo > 0 || eyes.missed.length > 0) && <EyeStatus uid={uid} eyes={eyes} />}
       <Waiting cases={waiting} />
       {!live ? (<>
         <p className="small muted">Publishing makes an encrypted copy of this portfolio as it is now. Later edits stay private until you publish them.</p>
         {chooser}
-        <div><button className="btn primary" disabled={!!busy} onClick={async () => {
+        <div><button className="btn primary" disabled={!!busy || needsPublicOk || !!row.takenDown} onClick={async () => {
           if (reuse) return run('publish', null);
           const s = await fresh(); if (s) await run('publish', s);
         }}>{busy ? 'Publishing…' : 'Publish'}</button></div>
@@ -418,7 +425,7 @@ function PublishPanel({ uid, row, pdk, unsaved, beforePublish, build, waiting, e
           <div className="card stack">
             {chooser}
             <p className="small muted">This makes a new link. The current link stops working for new visits. People who already saved what they opened keep what they saved.</p>
-            <div className="row"><button className="btn primary" disabled={!!busy} onClick={async () => { const s = await fresh(); if (s) await run('replace', s); }}>{busy === 'replace' ? 'Publishing…' : 'Publish with new link'}</button>
+            <div className="row"><button className="btn primary" disabled={!!busy || needsPublicOk || !!row.takenDown} onClick={async () => { const s = await fresh(); if (s) await run('replace', s); }}>{busy === 'replace' ? 'Publishing…' : 'Publish with new link'}</button>
               <button className="btn ghost" onClick={() => setEditing(false)}>Cancel</button></div>
           </div>
         )}

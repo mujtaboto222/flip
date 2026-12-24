@@ -37,7 +37,7 @@ export async function newDentist(app: FirebaseApp, verify = true) {
 
 /** Admin-only write (stands in for webhooks and admin tools) through the emulator's owner bypass. */
 export async function adminSet(path: string, fields: Record<string, unknown>) {
-  const enc = (v: unknown): unknown => typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() }
+  const enc = (v: unknown): unknown => typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : v instanceof Date ? { timestampValue: v.toISOString() }
     : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v) };
   const body = { fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, enc(v)])) };
   const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -55,4 +55,11 @@ export async function adminList(prefix: string): Promise<string[]> {
   const r = await fetch(`http://127.0.0.1:9199/v0/b/${BUCKET}/o?prefix=${encodeURIComponent(prefix)}`, { headers: { Authorization: 'Bearer owner' } });
   const j = await r.json() as { items?: { name: string }[] };
   return (j.items ?? []).map(i => i.name);
+}
+
+/** All documents of a collection (raw Firestore REST JSON), read through the emulator's owner bypass. */
+export async function adminDocs(collection: string): Promise<{ fields: Record<string, any> }[]> {
+  const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${collection}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
+  expect(r.ok).toBe(true);
+  return ((await r.json()) as { documents?: { fields: Record<string, any> }[] }).documents ?? [];
 }
