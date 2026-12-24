@@ -222,7 +222,13 @@ const dpa = `
 <p>You can download your content and delete it at any time. When you delete it or your account, we erase it from our systems, unless a law requires us to keep it, and Google erases remaining copies within 180 days.</p>
 
 <h2>7. Your duties</h2>
-<p>You have a lawful basis and the consent needed for each patient, you have informed them, and you give us only what the portfolio needs.</p>`;
+<p>You have a lawful basis and the consent needed for each patient, you have informed them, and you give us only what the portfolio needs. You answer your patients' requests: if a patient contacts us, we pass the request to you within 7 days and do not answer it ourselves, unless the law requires us to.</p>
+
+<h2>8. What our role is, and is not</h2>
+<p>Because photographs and notes are encrypted in your browser with keys we do not hold, we cannot read, check, sort or use your patients' content, and we do not use it for our own purposes or to train any model. We are therefore a processor with a narrow role: we store the encrypted content, deliver it to the people you choose, and delete it when you ask. For your account details, the way you use the service and the technical logs, we are a controller, as the <a href="/privacy">Privacy Policy</a> explains.</p>
+
+<h2>9. Liability and order of documents</h2>
+<p>The limits of liability in section 12 of the Terms, and your responsibility to us in section 13, apply to this agreement. If this agreement and the Terms disagree about personal data, this agreement applies, except that nothing here limits a right that the law gives a patient.</p>`;
 
 const subprocessors = `
 <p>These companies process data for us. We announce a new one in the app at least 30 days before it handles patient content.</p>
