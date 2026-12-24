@@ -19,7 +19,8 @@ Working papers, written 2026-12-24 by an AI assistant, not a licensed lawyer. Dr
 | Consent confirmations | controller | time, text version, kind | legitimate interests | Belgium | until account deletion (**lawyer: keep longer as evidence?**) |
 | View counts | processor or controller (**lawyer**) | counts, no reader identity | legitimate interests | Belgium | see Privacy Policy |
 | Reports | controller | reason, optional email | legal duty | Belgium | 2 years after closing |
-| Administrator actions | controller | who, what, why | legitimate interests | Belgium | 3 years |
+| Administrator actions and notes | controller | who, what, why | legitimate interests | Belgium | 3 years |
+| Proof kept after deletion (only if reported, taken down or suspended) | controller | name, email, reports, decisions, consent confirmations; no content | legal claims | Belgium | 3 years |
 | Technical logs | controller, by Google | network address | security | Google | set by Google |
 
 The bases follow GDPR. Saudi law does not allow legitimate interests for sensitive data; have the Saudi column added by the lawyer.
@@ -62,6 +63,14 @@ Contacts to fill in: lawyer, insurer, EU representative, UK representative.
 6. Threat to life or safety: tell the police. Suspected child sexual abuse: do not copy it; report it.
 Replies are sent by hand from the support mailbox, which does not exist yet.
 
+### Evidence, and other requests
+- **Write it down.** Admin, Audit log, "Add a note": record every request or message that reaches us outside the app (patient email, call, order). The log is kept 3 years.
+- **Account deleted during a complaint.** If a portfolio was reported or taken down, or the account was suspended, deleting the account keeps an `evidence` record for 3 years (owner's name and email, reports, take-down reasons, consent confirmations; no photos, notes or keys). Read it in the Firebase console, collection `evidence`. Only for answering an authority or defending a claim.
+- **Order or request from an authority** (court, regulator, police; Saudi or foreign): do not answer by email alone. Check who sent it and the legal basis; ask the lawyer; give only what it names and only what we hold (account details, public books, reports; we cannot open private books); tell the dentist first unless forbidden; note it in the log. A foreign order for Saudi-held data may conflict with Saudi law: lawyer first.
+- **Counter-notice** (report page): forward it to the reporter. If they start no legal action within 10 working days, restore the portfolio. This period is borrowed from US practice; **lawyer:** is it right here?
+- **Late reports.** The Reports tab marks patient and consent reports "late" after 3 days.
+- **Legal versions.** `src/site/legal.test.ts` archives each accepted text in docs/legal-archive. Before launch the files may be regenerated (`npx vitest run src/site -u`). After launch never edit one: change the text, raise the version in config.ts, and let the test write the new file.
+
 ## 7. When payments start (not built)
 - Saudi E-Commerce Law: show name, address, contact and commercial registration; total price and terms before paying; invoice; 7-day cancellation if unused.
 - EU: withdrawal button for consumers; clear order button. EU and UK VAT on digital services may be due from the first consumer sale. **Accountant.**
@@ -79,5 +88,13 @@ Replies are sent by hand from the support mailbox, which does not exist yet.
 - **Open:** photo-type.onnx and profile-eye.onnx were trained on patient photographs. Confirm the right to use them for this.
 - **Open:** the name Folio Studio is used by at least three other products. Choose and search a new one.
 
-## 10. Yearly, and when something changes
+## 10. Scenarios that could cause problems, and what covers them
+Plain-language table in the risk report (Claude Doc "Legal risk report for launch"). Summary of what was added for them: Terms sections 2, 5, 6, 7, 12, 14, 15; Privacy sections 2 and 5; report page (clinic or university objections, counter-notice, security reports, identity check); evidence kept after deletion; audit notes; late-report flag; legal text archive.
+
+Things a website cannot fix, all for the owner and the lawyers:
+- **The operator is a person living in Saudi Arabia with no Saudi company.** The E-Commerce Law asks the provider to show its commercial registration, and fines go up to SAR 1M. A Saudi citizen may be able to use a freelance document (issued by the Ministry of Human Resources; covers about 80 listed professions, no premises; whether it covers running software is **unverified**, and [Salla's FAQ](https://help.salla.sa/en/article/freelance-certificate-productive-families-document-faq/k84an3n6swow9upry8xoa0xl.md) says foreigners cannot hold one). A company formed abroad but managed from Saudi Arabia may count as Saudi-resident for tax if its [central management is in Saudi Arabia](https://taxsummaries.pwc.com/saudi-arabia/corporate/corporate-residence). **Saudi lawyer and accountant:** which structure, and what to show on the site.
+- No limit of liability binds patients, regulators or courts; only a company limits personal risk.
+- Dentists' own licence rules, and the owner's own as a dentist.
+
+## 11. Yearly, and when something changes
 Review this file, the providers page, the dentist advertising rules and the PDPL amendments. If a legal text changes in substance, raise its version in src/shared/config.ts `LEGAL`; users are asked again.

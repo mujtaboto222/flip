@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LEGAL_PAGES } from './legal';
+import { LEGAL } from '../shared/config';
 import { LEGAL_PATHS } from './legal-paths';
 
 describe('legal pages', () => {
@@ -16,5 +17,12 @@ describe('legal pages', () => {
   });
   it('says openly that public books can be opened by us', () => {
     expect(LEGAL_PAGES.privacy.html).toMatch(/We can view a public portfolio/);
+  });
+  // The text each user accepted must be provable later. Every version is archived under docs/legal-archive. If a text
+  // changes, this fails until LEGAL's version is raised (so users accept it again) and the new archive file is made:
+  // `npx vitest run src/site -u`. Never edit or delete an old archive file.
+  it('archives the accepted texts, one file per version', async () => {
+    await expect(LEGAL_PAGES.terms.html + LEGAL_PAGES.dpa.html + LEGAL_PAGES.subprocessors.html).toMatchFileSnapshot(`../../docs/legal-archive/terms-v${LEGAL.terms.version}.html`);
+    await expect(LEGAL_PAGES.privacy.html).toMatchFileSnapshot(`../../docs/legal-archive/privacy-v${LEGAL.privacy.version}.html`);
   });
 });

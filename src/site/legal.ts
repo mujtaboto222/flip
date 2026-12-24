@@ -38,7 +38,8 @@ const privacy = `
 <tr><td><strong>Protection against abuse:</strong> wrong passwords and reports are counted under a one-way code made from the network address.</td><td>To stop password guessing and spam (legitimate interest).</td><td>1 to 2 days.</td></tr>
 <tr><td><strong>Technical logs:</strong> like every website, our hosting records requests with the network address, the time and the page address. The secret part of a private link is never in them.</td><td>To run and secure the service (legitimate interest).</td><td>Up to a few months at Google Firebase Hosting; about 30 days for our server functions.</td></tr>
 <tr><td><strong>Reports</strong> about a portfolio: the reason, what you write, and your email if you give it.</td><td>To deal with the report and answer you (legal obligation and legitimate interest).</td><td>2 years after we close the report.</td></tr>
-<tr><td><strong>Administrator actions</strong> such as taking a portfolio down, with the reason.</td><td>To be accountable for them (legitimate interest).</td><td>3 years.</td></tr>
+<tr><td><strong>Administrator actions</strong> such as taking a portfolio down, with the reason. Also notes we write down about requests that reach us outside the app.</td><td>To be accountable for them (legitimate interest).</td><td>3 years.</td></tr>
+<tr><td><strong>Proof kept after you delete your account,</strong> only if a portfolio of yours was reported or taken down, or your account was suspended: your name and email, the reports and what was decided, and your consent confirmations. Never photographs, notes or keys.</td><td>To answer an authority, a patient or a court, and to defend ourselves and others against claims (legitimate interest; legal claims).</td><td>3 years after the deletion.</td></tr>
 <tr><td><strong>Billing,</strong> when paid plans are offered: PayPal takes the payment. We receive your plan, its status and identifiers, never your card or bank details.</td><td>To provide what you paid for (contract) and keep accounts (legal obligation).</td><td>As long as tax and accounting law requires.</td></tr>
 </tbody></table></div>
 <p>We do not sell personal data, show advertising, or use your content or your patients' photographs to train artificial intelligence.</p>
@@ -56,12 +57,12 @@ const privacy = `
 <h2>5. Where data is, and who helps us</h2>
 <p>Our database, files and server functions are in the European Union (Belgium). Some Google services work elsewhere: <strong>sign-in accounts are processed in the United States</strong>, and page delivery and abuse checks run on Google's global network. The companies we use are listed on the <a href="/subprocessors">Service providers</a> page.</p>
 <p>We operate from Saudi Arabia, so your account data may be seen there by us. When data leaves your country we use the transfer safeguards your law provides, such as the standard contractual clauses of the European Union, the United Kingdom or Saudi Arabia. Ask us for a copy.</p>
-<p>We give data to authorities only when the law obliges us, and we tell you first when we are allowed to.</p>
+<p><strong>Requests from authorities.</strong> We give data to a court, regulator or police only when the law obliges us, and only what the request needs, after checking that it is valid. We can give account details (your name, email, country, dates, sharing records, reports and decisions) and the content of Public portfolios. For everything else we hold only encrypted data that we cannot open. We tell you first when we are allowed to. If we must act at once, we may keep a copy of what is concerned while the request is checked.</p>
 
 <h2>6. Your rights</h2>
 <p>You can ask for access to your data, a copy, correction, deletion, restriction or transfer to another service, and you can object to uses based on our legitimate interests. In the app you can download everything you stored (Settings, Account and security), correct your profile, and delete your account. For anything else write to ${contact}. We answer within 30 days, free of charge.</p>
 <p>You can also complain to us at the same address: we confirm we received the complaint within 30 days and tell you the outcome. You may go straight to your data protection authority, for example <a href="https://dgp.sdaia.gov.sa" rel="noopener">SDAIA</a> in Saudi Arabia, the <a href="https://ico.org.uk" rel="noopener">ICO</a> in the United Kingdom, or <a href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" rel="noopener">your national authority</a> in the European Union.</p>
-<p><strong>Deleting your account</strong> removes your cases, photos, portfolios, links, profile, keys, view counts and consent confirmations from our systems at once. Google may take up to 180 days to erase the last copies in its own systems. Closed reports, administrator actions and billing records stay for the times given above.</p>
+<p><strong>Deleting your account</strong> removes your cases, photos, portfolios, links, profile, keys, view counts and consent confirmations from our systems at once. Google may take up to 180 days to erase the last copies in its own systems. Closed reports, administrator actions and billing records stay for the times given above. If a portfolio of yours was reported or taken down, we also keep the proof described there, so that deleting your account cannot erase a patient's or an authority's complaint.</p>
 
 <h2>7. If you are a patient</h2>
 <p>The dentist who published your photographs is responsible for them, so ask them first. If you do not know them, or they do not answer, <a href="/report">tell us</a>. You do not need an account. We can take a portfolio offline even when we cannot open it, and we pass your request to the dentist.</p>
@@ -91,6 +92,7 @@ const terms = `
 <li><strong>Check the law where you practise before you sign up.</strong> If your country, regulator or employer does not allow you to use a service like this one, or to store or show patient photographs in it, do not sign up and do not use it. See section 4.</li>
 <li>What you say about yourself must be true. Use only titles, specialties and qualifications you really hold and may use where you practise.</li>
 ${noUS ? '<li>The service is not offered to professionals who practise in the United States. Do not upload information protected by the United States health privacy law HIPAA.</li>' : ''}
+<li>You must not be on a sanctions list, or act for someone who is, and you must not use the service where the law of your country or ours forbids it.</li>
 <li>Keep your password, passphrase and recovery key private. You are responsible for what is done with your account, unless we caused the misuse. Tell us at once if someone else has got in.</li>
 </ul>
 
@@ -118,7 +120,7 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 <ul>
 <li>It stays yours. You allow us to store it, copy it technically and deliver it to the people you choose, only to provide the service.</li>
 <li>You must have the right to use everything you add, including photographs taken by others, logos and texts.</li>
-<li>We do not check content before it is published. We usually cannot, because it is encrypted.</li>
+<li>We do not check content before it is published. We usually cannot, because it is encrypted. We also do not check your qualifications, your titles, your patients' consent or your permissions: you alone answer for them.</li>
 </ul>
 
 <h2>6. What is not allowed</h2>
@@ -126,10 +128,22 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 <li>Content that is unlawful, invades privacy, is sexual, misleads, hates, or infringes someone's rights.</li>
 <li>Using the service as the medical record, as the only copy of clinical photographs, or for diagnosis.</li>
 <li>Breaking, overloading or getting around the security, limits or plans; entering other people's accounts; sending spam or malware.</li>
+<li>Copying the service or its books in bulk, or using them to build a competing product.</li>
+<li>Content showing the sexual abuse of a child. We report it to the authorities.</li>
 </ul>
+<p>If a portfolio is opened far more than the plan allows, for example because a link went viral, we may slow it, show an error or switch it off for a while to protect the service and the other users. We do not promise unlimited traffic.</p>
 
 <h2>7. Reports, take-downs and suspension</h2>
-<p>Anyone can <a href="/report">report a portfolio</a>. When a report gives us good reason to think that content is unlawful or breaks these terms, or when an authority orders it, we may take the portfolio offline or suspend the account. A person decides, not a program. We tell you the reason in the app, unless the law forbids it. If you disagree, write to ${contact}: we look at it again and answer. In urgent cases we act first and explain after. We may close an account that repeatedly infringes the rights of others.</p>
+<p>Anyone can <a href="/report">report a portfolio</a>: a patient, a rights holder, a colleague, an employer or clinic, or an authority.</p>
+<ul>
+<li><strong>When we act.</strong> When a report or an order gives us good reason to think that content is unlawful, shows a patient who did not agree, infringes someone's rights, or breaks these terms, we may take the portfolio offline, or suspend the account. A person decides, not a program. In urgent cases we act first and explain after. A claim by a patient, or by a clinic, hospital or university that the photographs belong to it or may not be used, is enough for us to take a portfolio offline while it is looked into.</li>
+<li><strong>What you are told.</strong> We tell you the reason in the app, unless the law forbids it. A portfolio that we took down cannot be published again until we restore it.</li>
+<li><strong>If you disagree.</strong> Write to ${contact}, with your reasons and, for a patient, the signed consent. We look at it again with fresh eyes, aim to answer within 14 days, and restore the portfolio if we were wrong. If someone reported work that is yours, you can send a counter-notice, as explained on the <a href="/report">report page</a>.</li>
+<li><strong>Repeat cases.</strong> We close the account of someone who repeatedly shows patients without consent or infringes the rights of others.</li>
+<li><strong>Evidence.</strong> We record reports, decisions and the confirmations you gave. If a portfolio was reported or taken down, we keep that proof for 3 years even if you delete your account, as the <a href="/privacy">Privacy Policy</a> says.</li>
+<li><strong>Authorities.</strong> We answer valid orders and requests of courts and regulators with the data the Privacy Policy describes. You agree that we may do so, and that we owe you nothing for acting in good faith.</li>
+</ul>
+<p>A report that is made knowingly false, to hurt a colleague or a competitor, is a reason for us to ignore it and may make the person liable.</p>
 
 <h2>8. Encryption and your keys</h2>
 <p>Your cases are encrypted with keys only you hold. <strong>If you lose both your passphrase and your recovery key, nobody can open them again, including us.</strong> Keep the recovery key safe, and keep your own copies of important photographs.</p>
@@ -146,6 +160,8 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 <h2>12. Our responsibility</h2>
 <ul>
 <li>We work with reasonable care to keep the service running and your data safe. We do not promise that it is always available or free of errors.</li>
+<li><strong>The service is not a backup.</strong> Keep your own copies of important photographs and notes: download them often (Settings). Nobody can restore what you or your device delete, or what you cannot open because you lost your keys.</li>
+<li>We are not responsible for a failure or a change by Google or another provider, a failure of the internet, a government order or block, or any other event outside our control, as far as the law allows.</li>
 <li>Nothing in these terms limits liability for intent, gross negligence, death or personal injury, fraud, or anything else that cannot be limited by law. If you are a consumer, your legal rights stay as they are.</li>
 <li>Otherwise, we are not liable for lost profit, lost business or indirect loss, for content you publish, or for data you can no longer open because you lost your keys. Our total liability for all claims in any 12 months is limited to the larger of what you paid us in those 12 months and 100 US dollars.</li>
 </ul>
@@ -155,9 +171,11 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 
 <h2>14. Leaving, and moving elsewhere</h2>
 <p>You can download your data and delete your account at any time in Settings. We may end the service or your account with at least 60 days' notice, or at once for a serious breach. You can download your data during the notice period, and we refund any prepaid time you cannot use, unless you seriously broke these terms.</p>
+<p><strong>Accounts nobody uses.</strong> If you have not signed in for 24 months, we write to you first, and if there is no answer after a further 60 days, we may unpublish your portfolios and delete the account.</p>
+<p><strong>If you die or cannot act.</strong> We cannot open your cases, and nobody can without your passphrase or recovery key, so a person who is allowed to act for you should be told where they are kept. We cannot give someone else access to your account or your content. On proof of their authority, we will unpublish your portfolios, close the account and delete its data, and we will give them the information about the account that the law requires.</p>
 
 <h2>15. Changes, law and disputes</h2>
-<p>If we change these terms in a way that matters, we tell you in the app at least 30 days before, and ask you to accept them, unless the law or an urgent security reason needs it sooner. If you do not agree you can leave. These terms are governed by ${law}. If you are a consumer, you also keep the protection of the mandatory law of the country where you live, and you may go to the courts there. Please write to ${contact} first: most problems can be solved that way.</p>
+<p>If we change these terms in a way that matters, we tell you in the app at least 30 days before, and ask you to accept them, unless the law or an urgent security reason needs it sooner. If you do not agree you can leave. We may also change or switch off a feature, or stop serving a country, when the law or an authority requires it, and tell you as soon as we can. We may transfer the service and these terms to another company, for example one set up to run it, and tell you in the app. You may not transfer your account without our written agreement. Notices to you may be given in the app or by email, and notices to us at ${contact}. These terms are governed by ${law}. If you are a consumer, you also keep the protection of the mandatory law of the country where you live, and you may go to the courts there. Please write to ${contact} first: most problems can be solved that way.</p>
 <p>If one part of these terms is not valid, the rest stays in force.</p>`;
 
 const dpa = `
@@ -231,10 +249,19 @@ const report = `
 </ul>
 
 <h2>If you are the patient</h2>
-<p>Say so. You do not have to prove anything medical. We treat these reports first, and may take the portfolio offline while we ask the dentist for your written consent. We do not pass on your name or email unless you say we may.</p>
+<p>Say so. You do not have to prove anything medical. We treat these reports first, and may take the portfolio offline while we ask the dentist for your written consent. If it is unclear that you are the person shown, we may ask you to confirm it in a simple way, for example by describing the photograph. We do not pass on your name or email unless you say we may.</p>
+
+<h2>If a clinic, hospital or university objects</h2>
+<p>Write to us in the name of the institution, say what it claims and why, and attach nothing that shows patients. We may take the portfolio offline while the dentist shows permission.</p>
 
 <h2>Copyright</h2>
 <p>Also name the work, say that you own the right or act for the owner, and sign with your full name. For notices under United States law (DMCA), our designated agent is ${todo('DMCA agent, once registered with the US Copyright Office')}. If your content was removed by mistake you can send us a counter-notice.</p>
+
+<h2>If your portfolio was taken down, or someone reported your work</h2>
+<p>Write to ${contact} with the address of the portfolio and your reasons. A dentist should attach the signed patient consent. If you say that a copyright notice was wrong, say so, give your name and address, and say that you believe in good faith that the removal was a mistake. We pass the notice on to the person who made the report, and restore the work if they do not start legal action within 10 working days.</p>
+
+<h2>Security problems</h2>
+<p>If you find a weakness in the service, write to ${contact} and give us reasonable time to fix it before you tell anyone. Do not open other people's data, change anything, or overload the service. If you act in good faith like this, we will not take action against you.</p>
 
 <h2>What happens next</h2>
 <p>We confirm that we received your message, a person looks at it, and we tell you what we decided and how to object. The owner of the portfolio is told the reason for a removal. We cannot open a portfolio shared by a private or password link, so a page number and a description help. Knowingly false reports can make you liable.</p>

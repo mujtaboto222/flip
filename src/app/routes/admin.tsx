@@ -12,6 +12,12 @@ type Report = { id: string; pid: string; slug: string; reason: string; detail: s
 type Entry = { actor: string; action: string; target: string; reason: string; at: number | null };
 
 const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
+/** How long a report has waited. Patient-privacy and no-consent reports are marked late after 3 days (Terms §7, docs/COMPLIANCE.md §6). */
+const waiting = (t: number | null, reason: string) => {
+  if (!t) return '–';
+  const days = Math.floor((Date.now() - t) / 86400_000), late = days >= 3 && (reason === 'patient-privacy' || reason === 'no-consent');
+  return late ? <span className="ad-flag">{days} days, late</span> : days < 1 ? 'today' : `${days} day${days === 1 ? '' : 's'}`;
+};
 const when = (t: number | string | null) => t ? new Date(t).toLocaleString() : '–';
 const REASONS: Record<string, string> = { 'patient-privacy': 'Patient privacy', 'no-consent': 'No consent', copyright: 'Copyright', misleading: 'Misleading', other: 'Other' };
 
@@ -105,8 +111,8 @@ export function Admin() {
 
     {tab === 'reports' && <div className="card">
       {!reports ? <p className="muted">Loading…</p> : !reports.length ? <p className="muted">No open reports.</p> : (
-        <table className="ad-table"><thead><tr><th>Received</th><th>Address</th><th>Reason</th><th>Details</th><th /></tr></thead><tbody>
-          {reports.map(r => <tr key={r.id}><td className="small">{when(r.at)}</td><td className="mono small">{r.slug}</td><td>{REASONS[r.reason] ?? r.reason}</td><td className="small">{r.detail || '–'}{r.email && <><br /><a href={`mailto:${r.email}`}>{r.email}</a></>}</td>
+        <table className="ad-table"><thead><tr><th>Received</th><th>Waiting</th><th>Address</th><th>Reason</th><th>Details</th><th /></tr></thead><tbody>
+          {reports.map(r => <tr key={r.id}><td className="small">{when(r.at)}</td><td className="small">{waiting(r.at, r.reason)}</td><td className="mono small">{r.slug}</td><td>{REASONS[r.reason] ?? r.reason}</td><td className="small">{r.detail || '–'}{r.email && <><br /><a href={`mailto:${r.email}`}>{r.email}</a></>}</td>
             <td className="row" style={{ gap: 6 }}>
               <button className="btn small" onClick={async () => { const reason = await ask('Reason for taking this portfolio down:'); if (!reason) return;
                 try { await call('adminTakeDown', { portfolioId: r.pid, takeDown: true, reason }); await call('adminCloseReport', { reportId: r.id, note: `Taken down: ${reason}` }); done('Portfolio taken down and report closed.'); } catch (e) { setNote(fnMessage(e, 'Failed.')); } }}>Take down</button>
@@ -117,6 +123,9 @@ export function Admin() {
     </div>}
 
     {tab === 'audit' && <div className="card">
+      <p className="small muted" style={{ marginBottom: 10 }}>Also write down what happens outside the app: an authority's request, an email or call from a patient, a decision to keep or remove something.
+        <button className="btn small" style={{ marginLeft: 10 }} onClick={async () => { const text = await ask('What to record:'); if (!text) return;
+          try { await call('adminNote', { text }); done('Note recorded.'); } catch (e) { setNote(fnMessage(e, 'Failed.')); } }}>Add a note</button></p>
       {!audit ? <p className="muted">Loading…</p> : !audit.length ? <p className="muted">Nothing recorded yet.</p> : (
         <table className="ad-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
           {audit.map((a, i) => <tr key={i}><td className="small">{when(a.at)}</td><td className="small">{a.actor}</td><td>{a.action}</td><td className="mono small">{a.target}</td><td className="small">{a.reason || '–'}</td></tr>)}

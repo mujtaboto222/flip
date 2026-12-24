@@ -19,6 +19,7 @@ Tests: `npm test` (unit), `npm run test:rules` (rules and Functions on emulators
 - The Admin page shows counts, accounts, published portfolios, reader reports and the audit log. Admins can suspend an account or take a shared portfolio down, with a reason; every action is logged in auditLogs.
 - Admins cannot open cases or books shared by a private or password link. Books made Public can be opened by anyone, so by admins too, and our servers hold their key.
 - A take-down stays until an admin lifts it: the owner sees the reason and cannot publish again meanwhile.
+- Audit log, "Add a note": records requests and decisions that happen outside the app. After an account with a complaint is deleted, the proof stays in the `evidence` collection (3 years).
 - Reports, take-downs and breaches: follow docs/COMPLIANCE.md, sections 5 and 6.
 - Plans and limits: the `plans/{id}` documents (placeholders until pricing).
 

@@ -2,11 +2,11 @@
 // Runs the app's own publish and viewer code against the emulators, with synthetic bytes only.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, signOut } from 'firebase/auth';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, getFirestore, updateDoc } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import { getStorage, ref, uploadBytes } from 'firebase/storage';
-import { adminExists, adminList, adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
+import { adminDocs, adminExists, adminList, adminSet, callFn, code, emulatorApp, newDentist } from './helpers';
 import { uploadEncrypted, type AssetRecord } from '../../src/shared/assets';
 import { createPortfolio } from '../../src/shared/portfolio';
 import { manifestPath, newShareState, openManifest, openPhoto, photoKey, publishVersion, type ManifestBody, type ShareState } from '../../src/shared/publish';
@@ -16,6 +16,7 @@ import type { BookPage } from '../../src/shared/book';
 let owner: FirebaseApp, viewer: FirebaseApp;
 beforeAll(() => { owner = emulatorApp('pub-owner'); viewer = emulatorApp('pub-viewer'); });
 afterAll(async () => { await deleteApp(owner); await deleteApp(viewer); });
+const signInAgain = (a: FirebaseApp, email: string) => signInWithEmailAndPassword(getAuth(a), email, 'smile-2026-portfolio');
 const deps = (a: FirebaseApp) => ({ functions: getFunctions(a, 'europe-west1'), storage: getStorage(a) });
 
 const bytes = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) & 255);
@@ -117,6 +118,38 @@ describe('publishing and opening', () => {
       expect((await visit(slug, share.linkSecret)).m.title).toBe('Synthetic cases');
     } finally { await deleteApp(adminApp); }
   }, 60000);
+
+  it('deleting the account keeps the proof of a complaint, and nothing when there was none (Privacy §2)', async () => {
+    const a = await setup();
+    const { slug } = await a.pub(await newShareState('unlisted'));
+    const b = await setup();   // signs in as a second dentist, who is never reported
+    await b.pub(await newShareState('unlisted'));
+    await callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', detail: 'I am the patient' });
+    const adminApp = emulatorApp('admin-ev');
+    try {
+      const admin = await newDentist(adminApp);
+      await adminSet(`roles/${admin.uid}`, { admin: true });
+      await callFn(adminApp, 'adminSync', {}); await admin.getIdToken(true);
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: a.pid, reason: 'Patient did not agree' });
+      expect(await code(callFn(owner, 'adminNote', { text: 'x y z' }))).toBe('functions/permission-denied');
+      await callFn(adminApp, 'adminNote', { text: 'Email from the patient, answered by hand' });
+      const log = await callFn<{ entries: { action: string; reason: string }[] }>(adminApp, 'adminAudit', {});
+      expect(log.entries.some(e => e.action === 'note' && e.reason.includes('patient'))).toBe(true);
+    } finally { await deleteApp(adminApp); }
+    // Both accounts delete themselves (the emulator accepts a fresh sign-in).
+    const evidenceFor = async (uid: string) => (await adminDocs('evidence')).filter(d => d.fields.uid?.stringValue === uid);
+    const del = async (app: FirebaseApp, user: Awaited<ReturnType<typeof newDentist>>) => { await signInAgain(app, user.email!); expect(await code(callFn(app, 'deleteMyAccount', {}))).toBe('ok'); };
+    const bUser = b.user, aUser = a.user;
+    await del(owner, aUser);
+    const kept = await evidenceFor(aUser.uid);
+    expect(kept).toHaveLength(1);
+    expect(JSON.stringify(kept[0]!.fields)).toContain('no-consent');
+    expect(JSON.stringify(kept[0]!.fields)).toContain('Patient did not agree');
+    expect(JSON.stringify(kept[0]!.fields)).not.toContain('wrapped');
+    expect(await adminExists(`portfolios/${a.pid}`)).toBe(false);
+    await del(owner, bUser);
+    expect(await evidenceFor(bUser.uid)).toHaveLength(0);
+  }, 120000);
 
   it('a report can carry an email to answer to, and refuses a bad one', async () => {
     const s = await setup();

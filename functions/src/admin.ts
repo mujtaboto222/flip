@@ -145,6 +145,14 @@ export const adminCloseReport = onCall(opts, async req => {
   return { ok: true };
 });
 
+/** A line in the audit log for something decided or received outside the app: an authority's request, an email from a patient, a call. */
+export const adminNote = onCall(opts, async req => {
+  const actor = requireAdmin(req);
+  const d = data(req), reason = reasonArg(d.text), target = typeof d.target === 'string' ? d.target.replace(/[^\w:.@ -]/g, '').slice(0, 80) : '';
+  await audit(actor, 'note', target || 'general', reason);
+  return { ok: true };
+});
+
 export const adminAudit = onCall(opts, async req => {
   requireAdmin(req);
   const snap = await getFirestore().collection('auditLogs').orderBy('at', 'desc').limit(100).get();

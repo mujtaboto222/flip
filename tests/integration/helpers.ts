@@ -56,3 +56,10 @@ export async function adminList(prefix: string): Promise<string[]> {
   const j = await r.json() as { items?: { name: string }[] };
   return (j.items ?? []).map(i => i.name);
 }
+
+/** All documents of a collection (raw Firestore REST JSON), read through the emulator's owner bypass. */
+export async function adminDocs(collection: string): Promise<{ fields: Record<string, any> }[]> {
+  const r = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/${collection}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } });
+  expect(r.ok).toBe(true);
+  return ((await r.json()) as { documents?: { fields: Record<string, any> }[] }).documents ?? [];
+}

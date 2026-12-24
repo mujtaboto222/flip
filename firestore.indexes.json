@@ -8,6 +8,7 @@
     { "collectionGroup": "analyticsSeen", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "auditLogs", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "reports", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "evidence", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "bandwidth", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "throttle", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
