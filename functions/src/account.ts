@@ -66,6 +66,14 @@ export async function deleteAllFor(uid: string) {
   await Promise.all([db.doc(`profiles/${uid}`).delete(), db.doc(`usage/${uid}`).delete()]);
 }
 
+/** For a lost device or a leaked password: every sign-in of the account stops working (the next refresh fails), so a stolen
+ * computer can no longer fetch anything from us. The caller signs out too and signs in again. */
+export const signOutEverywhere = onCall(opts, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  await getAuth().revokeRefreshTokens(req.auth.uid);
+  return { ok: true };
+});
+
 /** Needs a sign-in within the last 5 minutes (the app asks for the password or Google again first). */
 export const deleteMyAccount = onCall({ ...opts, timeoutSeconds: 300 }, async req => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');

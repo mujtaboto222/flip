@@ -89,6 +89,7 @@ const terms = `
 <ul>
 <li>You must be at least 18 and a dental professional, or a dental student or graduate in training, or act for one with their permission.</li>
 <li><strong>Check the law where you practise before you sign up.</strong> If your country, regulator or employer does not allow you to use a service like this one, or to store or show patient photographs in it, do not sign up and do not use it. See section 4.</li>
+<li>We may ask you for proof of your qualification or registration, and suspend an account that does not give it.</li>
 <li>What you say about yourself must be true. Use only titles, specialties and qualifications you really hold and may use where you practise.</li>
 <li>You must not be on a sanctions list, or act for someone who is, and you must not use the service where the law of your country or ours forbids it.</li>
 <li>Keep your password, passphrase and recovery key private. You are responsible for what is done with your account, unless we caused the misuse. Tell us at once if someone else has got in.</li>
@@ -99,9 +100,11 @@ const terms = `
 <ul>
 <li><strong>The patient's written consent</strong> to being shown in a portfolio, given freely, for the way you will use it: private links, a password, the open internet, print, teaching, or anything you are paid for. For a child or an adult who cannot decide, a parent, guardian or other lawful representative must consent.</li>
 <li><strong>Permission from the clinic, hospital or university</strong> where the photographs were taken, when they or the law require it. Being the treating dentist, or having taken the photograph, does not by itself give you the right to use it.</li>
-<li><strong>Removed or covered whatever identifies the patient,</strong> such as names, dates of birth, file numbers, eyes and faces, unless the patient agreed to be recognisable.</li>
+<li><strong>Removed or covered whatever identifies the patient,</strong> such as names, dates of birth, file numbers, eyes and faces, unless the patient agreed to be recognisable. Covering the eyes does not always hide who someone is: a rare condition, a scar, a tattoo, jewellery or a distinctive face can identify a person to people who know them. Treat children with extra care.</li>
+<li><strong>The permission of the other dentist,</strong> if another dentist treated the patient or took the photographs, for example in a joint case. The patient's consent must also cover your use.</li>
 </ul>
 <p>Treatment must not depend on the patient saying yes. Keep the signed consent yourself, and show it to us or an authority when asked for a good reason. Do not upload the signed form to the service. If a patient withdraws consent, remove them from every portfolio without delay. We record each confirmation you make in the app. A <a href="/patient-consent">sample consent form</a> is available.</p>
+<p><strong>If a patient withdraws consent,</strong> remove them at once: delete their case or photographs, then press Publish changes in every portfolio that showed them, or unpublish the portfolio to stop all access. Nobody can recall copies that others have already saved.
 
 <h2>4. Your local law is your responsibility</h2>
 <p>The service can be reached from many countries. We do not check the laws of each one, and being able to sign up does not mean that your use is allowed where you are. <strong>You alone are responsible for finding out and following the rules that apply to you</strong>, in every country where you practise, where your patients are, or that your portfolio is aimed at. This includes the rules on:</p>
@@ -118,7 +121,7 @@ const terms = `
 <h2>5. Your content</h2>
 <ul>
 <li>It stays yours. You allow us to store it, copy it technically and deliver it to the people you choose, only to provide the service.</li>
-<li>You must have the right to use everything you add, including photographs taken by others, logos and texts.</li>
+<li>You must have the right to use everything you add, including photographs taken by others, other people's cases and lecture slides, logos and texts. Never present someone else's work as your own.</li>
 <li>We do not check content before it is published. We usually cannot, because it is encrypted. We also do not check your qualifications, your titles, your patients' consent or your permissions: you alone answer for them.</li>
 </ul>
 
@@ -138,6 +141,7 @@ const terms = `
 <li><strong>When we act.</strong> When a report or an order gives us good reason to think that content is unlawful, shows a patient who did not agree, infringes someone's rights, or breaks these terms, we may take the portfolio offline, or suspend the account. A person decides, not a program. In urgent cases we act first and explain after. A claim by a patient, or by a clinic, hospital or university that the photographs belong to it or may not be used, is enough for us to take a portfolio offline while it is looked into.</li>
 <li><strong>What you are told.</strong> We tell you the reason in the app, unless the law forbids it. A portfolio that we took down cannot be published again until we restore it.</li>
 <li><strong>If you disagree.</strong> Write to ${contact}, with your reasons and, for a patient, the signed consent. We look at it again with fresh eyes, aim to answer within 14 days, and restore the portfolio if we were wrong. If someone reported work that is yours, you can send a counter-notice, as explained on the <a href="/report">report page</a>.</li>
+<li><strong>Disputes between people.</strong> We do not decide who owns a portfolio, or who may use an account: a former partner, employer or colleague must settle that with you, or in court. We deal with the person who holds the account. We may freeze a portfolio when a court or authority orders it, or when two people credibly claim the same work, until they agree.</li>
 <li><strong>Repeat cases.</strong> We close the account of someone who repeatedly shows patients without consent or infringes the rights of others.</li>
 <li><strong>Evidence.</strong> We record reports, decisions and the confirmations you gave. If a portfolio was reported or taken down, we keep that proof for 3 years even if you delete your account, as the <a href="/privacy">Privacy Policy</a> says.</li>
 <li><strong>Authorities.</strong> We answer valid orders and requests of courts and regulators with the data the Privacy Policy describes. You agree that we may do so, and that we owe you nothing for acting in good faith.</li>
@@ -148,7 +152,7 @@ const terms = `
 <p>Your cases are encrypted with keys only you hold. <strong>If you lose both your passphrase and your recovery key, nobody can open them again, including us.</strong> Keep the recovery key safe, and keep your own copies of important photographs.</p>
 
 <h2>9. Sharing</h2>
-<p>A private link contains the key to its portfolio. Anyone who has the link, and the password if you set one, can open it and pass it on. You can replace or withdraw a link at any time, but not what someone has already saved or photographed from their screen. A Public portfolio is not confidential.</p>
+<p>A private link contains the key to its portfolio. Anyone who has the link, and the password if you set one, can open it and pass it on. You can replace or withdraw a link at any time, but not what someone has already saved or photographed from their screen. A Public portfolio is not confidential. Someone you send a private link to, such as an employer, a school or a colleague, receives patients' photographs in confidence: tell them not to save, copy or pass them on. The reader shows them a reminder.</p>
 
 <h2>10. Plans and payment</h2>
 <p>The service is free at the moment. If paid plans are offered, we show the full price with taxes, the billing period, how renewal works and how to cancel before you pay. You will be able to cancel online. Any legal right to change your mind is explained at that point. Paid plans are not turned on without your agreement.</p>
@@ -170,6 +174,7 @@ const terms = `
 
 <h2>14. Leaving, and moving elsewhere</h2>
 <p>You can download your data and delete your account at any time in Settings. We may end the service or your account with at least 60 days' notice, or at once for a serious breach. You can download your data during the notice period, and we refund any prepaid time you cannot use, unless you seriously broke these terms.</p>
+<p>If we cannot give notice because something outside our control stops us, for example illness or a failure of our provider, we give as much notice as we can, and you can still download your data for as long as the service runs.</p>
 <p><strong>Accounts nobody uses.</strong> If you have not signed in for 24 months, we write to you first, and if there is no answer after a further 60 days, we may unpublish your portfolios and delete the account.</p>
 <p><strong>If you die or cannot act.</strong> We cannot open your cases, and nobody can without your passphrase or recovery key, so a person who is allowed to act for you should be told where they are kept. We cannot give someone else access to your account or your content. On proof of their authority, we will unpublish your portfolios, close the account and delete its data, and we will give them the information about the account that the law requires.</p>
 
@@ -278,12 +283,13 @@ const patientConsent = `
 <p><strong>What may be shown</strong> (tick each one you accept)</p>
 <ul>${tick('Teeth and mouth only')}${tick('X-rays')}${tick('My face with the eyes covered. I understand that someone who knows me may still recognise me.')}${tick('My full face, so that I can be recognised')}${tick('A description of my problem, treatment and result, without my name')}</ul>
 <p><strong>Where it may be shown</strong> (tick each one you accept)</p>
-<ul>${tick('A private link or password, given to employers, teachers and colleagues')}${tick('The open internet, where anyone can see it')}${tick('Printed or PDF copies')}${tick('Teaching and conferences')}${tick('A portfolio that people pay to see')}</ul>
+<ul>${tick('A private link or password, given to employers, teachers and colleagues')}${tick('The open internet, where anyone can see it')}${tick('On my dentist\'s own website or social media, or embedded in other websites')}${tick('Printed or PDF copies')}${tick('Teaching and conferences')}${tick('A portfolio that people pay to see')}</ul>
 <p><strong>I understand that:</strong></p>
 <ul>
 <li>My dentist is responsible for these photographs. They are stored by a service called ${name} in the European Union, encrypted, and are kept until ${line}.</li>
 <li>I can change my mind at any time, without giving a reason, by contacting my dentist. They will then remove my photographs from the portfolio. Copies that others have already saved or printed cannot be called back.</li>
 <li>I can ask to see, correct or delete my data, and complain to the data protection authority: ${line}.</li>
+<li>Even with my eyes covered, people who know me may recognise me, for example because of my condition or a distinctive feature.</li>
 <li>I will not be paid, unless we agree otherwise in writing.</li>
 </ul>
 <p>Signature: ${line} Date: ${line}</p>
@@ -296,12 +302,13 @@ const patientConsent = `
 <p><strong>ما الذي يمكن عرضه</strong> (ضع علامة أمام كل ما توافق عليه)</p>
 <ul>${tick('الأسنان والفم فقط')}${tick('صور الأشعة')}${tick('وجهي مع تغطية العينين، وأدرك أن من يعرفني قد يتعرف عليّ')}${tick('وجهي كاملاً بحيث يمكن التعرف عليّ')}${tick('وصف المشكلة والعلاج والنتيجة دون ذكر اسمي')}</ul>
 <p><strong>أين يمكن عرضه</strong> (ضع علامة أمام كل ما توافق عليه)</p>
-<ul>${tick('رابط خاص أو محمي بكلمة مرور يُعطى لجهات التوظيف والأساتذة والزملاء')}${tick('الإنترنت المفتوح حيث يمكن لأي شخص مشاهدته')}${tick('نسخ مطبوعة أو ملفات PDF')}${tick('التعليم والمؤتمرات')}${tick('ملف أعمال يُعرض مقابل مبلغ مالي')}</ul>
+<ul>${tick('رابط خاص أو محمي بكلمة مرور يُعطى لجهات التوظيف والأساتذة والزملاء')}${tick('الإنترنت المفتوح حيث يمكن لأي شخص مشاهدته')}${tick('موقع طبيبي الإلكتروني أو وسائل التواصل الاجتماعي أو مضمّنة في مواقع أخرى')}${tick('نسخ مطبوعة أو ملفات PDF')}${tick('التعليم والمؤتمرات')}${tick('ملف أعمال يُعرض مقابل مبلغ مالي')}</ul>
 <p><strong>أفهم ما يلي:</strong></p>
 <ul>
 <li>طبيبي هو المسؤول عن هذه الصور، وتُحفظ مشفّرة في الاتحاد الأوروبي لدى خدمة اسمها ${name} حتى تاريخ ${line}.</li>
 <li>يمكنني التراجع عن موافقتي في أي وقت ودون إبداء سبب بالتواصل مع طبيبي، وعندها يزيل صوري من ملف الأعمال. ولا يمكن استرجاع النسخ التي حفظها الآخرون أو طبعوها.</li>
 <li>يمكنني طلب الاطلاع على بياناتي أو تصحيحها أو حذفها، وتقديم شكوى إلى الجهة المختصة بحماية البيانات: ${line}.</li>
+<li>حتى مع تغطية عيني، قد يتعرف عليّ من يعرفني، مثلاً بسبب حالتي أو ميزة مميزة فيّ.</li>
 <li>لن أتقاضى مقابلاً مالياً ما لم نتفق كتابةً على غير ذلك.</li>
 </ul>
 <p>التوقيع: ${line} التاريخ: ${line}</p>

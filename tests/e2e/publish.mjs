@@ -77,6 +77,8 @@ async function openViewer(url, viewport, label) {
 }
 const { v, ctx: vctx, errs } = await openViewer(link, { width: 1400, height: 900 });
 await v.locator('.book.curl').waitFor({ timeout: 20000 });
+await v.getByText('shared with you in confidence').waitFor({ timeout: 5000 });
+console.log('5b a private link shows the confidentiality reminder');
 console.log('5 viewer address bar after load:', v.url().includes('#') ? 'STILL HAS FRAGMENT' : 'fragment removed');
 await v.screenshot({ path: OUT + 'v1-cover.png' });
 await v.locator('.next').click(); await v.waitForTimeout(1300);

@@ -7,7 +7,7 @@ import { bookZoom } from './book-zoom';
 import { applyBackdrop } from './background';
 
 export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource, watermark: string | null,
-  o: { embedded?: boolean; fullHref?: string; badgeHref?: string; onPages?: (pages: number[], nearEnd: boolean) => void; report?: Report; privacyHref?: string } = {}) {
+  o: { embedded?: boolean; fullHref?: string; badgeHref?: string; onPages?: (pages: number[], nearEnd: boolean) => void; report?: Report; privacyHref?: string; confidential?: boolean } = {}) {
   const embedded = !!o.embedded;
   root.className = 'reader';
   root.innerHTML = `
@@ -16,9 +16,11 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
       ${m.cases.length > 1 ? '<button class="toc-btn" type="button">Contents</button>' : ''}
       ${embedded ? '<a class="full" target="_blank" rel="noopener noreferrer">Open</a>' : ''}
       <button class="fs" type="button" aria-label="Full screen">Full screen</button>${o.report ? '<button class="rep" type="button" title="Report this portfolio">Report</button>' : ''}${o.privacyHref ? '<a class="priv" target="_blank" rel="noopener noreferrer">Privacy</a>' : ''}</header>
+    ${o.confidential ? '<p class="conf" role="note"><span>This book shows patients, shared with you in confidence. Please do not save, copy or pass on their photographs.</span><button type="button" aria-label="Dismiss">×</button></p>' : ''}
     <div class="stage"><div class="book-wrap"><div class="book"></div></div></div>
     <nav class="nav"><button class="prev" type="button" aria-label="Previous page">‹</button><span class="count" aria-live="polite"></span><button class="next" type="button" aria-label="Next page">›</button></nav>`;
   root.querySelector('.t')!.textContent = m.title;
+  root.querySelector('.conf button')?.addEventListener('click', () => root.querySelector('.conf')?.remove());
   if (watermark) root.querySelector('.badge')!.textContent = watermark;
   if (o.privacyHref) root.querySelector<HTMLAnchorElement>('.priv')!.href = o.privacyHref;
   const full = root.querySelector<HTMLAnchorElement>('.full');
@@ -65,7 +67,7 @@ export function renderReader(root: HTMLElement, m: Manifest, photos: PhotoSource
 }
 
 
-const REASONS: [string, string][] = [['patient-privacy', 'It shows a patient who can be identified'], ['no-consent', 'I am the patient and did not agree to this'], ['copyright', 'It uses my work without permission'], ['misleading', 'It is false or misleading'], ['other', 'Something else']];
+const REASONS: [string, string][] = [['patient-privacy', 'It shows a patient who can be identified'], ['no-consent', 'I am the patient and did not agree to this'], ['copyright', 'It uses my work without permission'], ['misleading', 'It is false or misleading'], ['illegal', 'It shows something illegal or harmful that is not clinical (abuse, violence, nudity)'], ['other', 'Something else']];
 
 type Report = (reason: string, detail: string, email: string) => Promise<void>;
 /** A reader's report goes to the administrators with the portfolio's address only, never its key. */

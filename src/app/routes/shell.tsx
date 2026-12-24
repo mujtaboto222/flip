@@ -164,7 +164,9 @@ function Account({ session }: { session: SignedIn }) {
       <div className="card stack">
         <h2 className="h3">Account</h2>
         <p className="small muted">Signed in as {session.user.email}</p>
-        <div><button className="btn" onClick={() => signOutNow()}>Sign out</button></div>
+        <div className="row"><button className="btn" onClick={() => signOutNow()}>Sign out</button>
+          <button className="btn ghost" title="Use this after losing a device, or if someone else may have your password" onClick={async () => { try { await httpsCallable(functions, 'signOutEverywhere')({}); } finally { await signOutNow(); } }}>Sign out on all devices</button></div>
+        <p className="small faint">After losing a computer or phone, or if someone may know your password: sign out on all devices, then reset your password from the sign-in page.</p>
       </div>
       <div className="card stack">
         <h2 className="h3">Encryption</h2>

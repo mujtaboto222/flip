@@ -70,6 +70,10 @@ const reader = await (await browser.newContext({ viewport: { width: 1300, height
 await reader.goto(await link.inputValue());
 await reader.locator('.book.curl').waitFor({ timeout: 20000 });
 must(await reader.locator('.priv').getAttribute('href') === '/privacy', 'the reader links to the privacy policy');
+must(await reader.locator('.conf').count() === 0, 'a public book shows no confidentiality reminder');
+await reader.locator('.rep').click();
+must(await reader.getByText('illegal or harmful that is not clinical').count() === 1, 'the report form has a reason for illegal or harmful content');
+await reader.getByRole('button', { name: 'Cancel' }).click();
 await reader.getByRole('button', { name: 'Report' }).click();
 await reader.getByLabel('Your email').fill('patient@example.com');
 await reader.screenshot({ path: `${OUT}legal-report.png` });

@@ -71,6 +71,15 @@ Replies are sent by hand from the support mailbox, which does not exist yet.
 - **Late reports.** The Reports tab marks patient and consent reports "late" after 3 days.
 - **Legal versions.** `src/site/legal.test.ts` archives each accepted text in docs/legal-archive. Before launch the files may be regenerated (`npx vitest run src/site -u`). After launch never edit one: change the text, raise the version in config.ts, and let the test write the new file.
 
+### Second round of scenarios: procedures
+- **A patient withdraws consent.** Ask the dentist to delete the case or photos and press Publish changes (or unpublish). If they do not answer, take the portfolio down (reason: consent withdrawn) and note it in the log. Copies others saved cannot be recalled; say so to the patient.
+- **Two people claim the same portfolio or account** (partners, ex-employee, employer). Do not decide ownership. Deal with the account holder, ask both for written statements, freeze (take down) only if a court orders it or both credible claims conflict, and send them to a court or a lawyer (Terms 7).
+- **Lost or stolen device, or leaked password.** The dentist uses Settings, Account, "Sign out on all devices", then resets the password. If they cannot, suspend the account (Admin) until they can. Cached encrypted photos stay on the device until its browser data is cleared; without the passphrase they cannot be opened.
+- **Illegal or harmful, non-clinical content** (report reason "illegal"). Look at the report the same day. For a Public book, look at the book. Child sexual abuse material: do not copy or share it; take the book down, note it in the log, and report it to the authorities through the lawyer's route.
+- **Someone claims to be a dentist but is not** (Terms 2). Ask for proof of registration; suspend the account if it is not given within 14 days.
+- **Owner unreachable or ill (continuity).** Keep, outside the project, a sealed note for a trusted person: access to the Google account (with its recovery options), the domain, the PayPal account and the support mailbox; what to tell users; and the order of steps: switch off new sign-ups, email all users that the service ends, give 60 days, let them download their data (Settings), then delete. Keep billing healthy: if the Google bill fails, Google may suspend the project. Review this note every six months.
+- **Google closes the project or raises prices.** The service is not a backup (Terms 12) and users can download their data, which is the only copy we can offer, because we cannot read their cases. Keep the budget alert real, keep the code in the private repository, and keep a recent list of user emails (the Admin page) outside Firebase for notices.
+
 ## 7. When payments start (not built)
 - Saudi E-Commerce Law: show name, address, contact and commercial registration; total price and terms before paying; invoice; 7-day cancellation if unused.
 - EU: withdrawal button for consumers; clear order button. EU and UK VAT on digital services may be due from the first consumer sale. **Accountant.**
@@ -90,6 +99,8 @@ Replies are sent by hand from the support mailbox, which does not exist yet.
 
 ## 10. Scenarios that could cause problems, and what covers them
 Plain-language table in the risk report (Claude Doc "Legal risk report for launch"). Summary of what was added for them: Terms sections 2, 5, 6, 7, 12, 14, 15; Privacy sections 2 and 5; report page (clinic or university objections, counter-notice, security reports, identity check); evidence kept after deletion; audit notes; late-report flag; legal text archive.
+
+Second round (2026-12-24): rare-condition and child identification, other people's work and lecture slides, a joint case with another dentist, withdrawal after publishing, ex-partner claims, lost devices (new "Sign out on all devices"), continuity, provider changes, fake dentists, illegal non-clinical content (new report reason), AI sorting mistakes, misleading before/after (retouching warning in the photo editor), recipients passing a private link on (reminder in the reader), embedding, analytics. Added: Terms 2, 3, 5, 7, 9, 14, consent form ticks (own website or social media; rare condition), the procedures in section 6.
 
 Things a website cannot fix, all for the owner and the lawyers:
 - **The operator is, for now, a person living in Saudi Arabia with no company (owner, 2026-12-24: launch small first; a UAE company is a later plan, nothing of it is applied to the app or pages).** See section 12 for the small launch and section 13 for the UAE research. Without a company, the Saudi E-Commerce Law asks the provider to show a commercial registration, with fines up to SAR 1M; a Saudi freelance document is for citizens only (about 80 listed professions, no premises; whether it covers running software is **unverified**: [Salla's FAQ](https://help.salla.sa/en/article/freelance-certificate-productive-families-document-faq/k84an3n6swow9upry8xoa0xl.md)).

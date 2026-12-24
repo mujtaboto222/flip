@@ -423,6 +423,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       <span className="small muted" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' && !dirty ? 'Saved' : dirty ? 'Unsaved changes' : ''}</span>
       <button className="btn primary" disabled={!dirty || state === 'saving' || busyUploading} onClick={() => save(false)} title={busyUploading ? 'Wait for uploads to finish' : undefined}>Save case</button>
     </header>
+    <p className="small faint" style={{ margin: '-8px 0 14px' }}>One patient per case. Check every photograph, and the views that automatic sorting chose, before you save: it can get a view or a tooth wrong.</p>
 
     {state === 'consent' && (
       <div className="card stack consent" role="dialog" aria-label="Patient consent">

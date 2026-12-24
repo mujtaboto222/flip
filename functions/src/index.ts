@@ -10,7 +10,7 @@ initializeApp(bucket ? { storageBucket: bucket } : undefined);
 export { createCase, deleteCase, createPortfolio, deletePortfolio } from './limits.js';
 export { registerAsset } from './assets.js';
 export { viewEnd } from './analytics.js';
-export { deleteMyAccount } from './account.js';
+export { deleteMyAccount, signOutEverywhere } from './account.js';
 export { onCaseWritten, onPortfolioWritten, sweepAssets } from './gc.js';
 export { adminSync, adminOverview, adminUsers, adminPortfolios, adminSuspend, adminTakeDown, adminReports, adminCloseReport, adminNote, adminAudit, reportPortfolio } from './admin.js';
 export { publish, unpublish, openPortfolio, photoUrls, claimSlug, myPlan } from './publish.js';

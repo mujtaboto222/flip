@@ -15,11 +15,11 @@ const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
 /** How long a report has waited. Patient-privacy and no-consent reports are marked late after 3 days (Terms §7, docs/COMPLIANCE.md §6). */
 const waiting = (t: number | null, reason: string) => {
   if (!t) return '–';
-  const days = Math.floor((Date.now() - t) / 86400_000), late = days >= 3 && (reason === 'patient-privacy' || reason === 'no-consent');
+  const days = Math.floor((Date.now() - t) / 86400_000), late = days >= 3 && (reason === 'patient-privacy' || reason === 'no-consent' || reason === 'illegal');
   return late ? <span className="ad-flag">{days} days, late</span> : days < 1 ? 'today' : `${days} day${days === 1 ? '' : 's'}`;
 };
 const when = (t: number | string | null) => t ? new Date(t).toLocaleString() : '–';
-const REASONS: Record<string, string> = { 'patient-privacy': 'Patient privacy', 'no-consent': 'No consent', copyright: 'Copyright', misleading: 'Misleading', other: 'Other' };
+const REASONS: Record<string, string> = { 'patient-privacy': 'Patient privacy', 'no-consent': 'No consent', copyright: 'Copyright', misleading: 'Misleading', illegal: 'Illegal or harmful', other: 'Other' };
 
 // A reason is asked in a small dialog (rendered by Admin) rather than window.prompt.
 let openAsk: ((label: string, done: (r: string | null) => void) => void) | null = null;

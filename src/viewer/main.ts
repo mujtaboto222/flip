@@ -154,7 +154,7 @@ async function start() {
   startVisit(opened.viewToken, viewEndUrl);
   renderReader(root, m, photoSource(m, keys.psk, opened.mode === 'public' ? undefined : keys.accessProof), opened.watermark ? BRAND.watermark : null,
     { embedded, fullHref: location.pathname + (linkSecret ? `#k=${linkSecret}` : ''), onPages: seePages,
-      privacyHref: `${env.DEV ? '' : APP_ORIGINS[target]}/privacy`,
+      privacyHref: `${env.DEV ? '' : APP_ORIGINS[target]}/privacy`, confidential: opened.mode !== 'public',
       report: (reason, detail, email) => httpsCallable(functions, 'reportPortfolio')({ slug, reason, detail, ...(email ? { email } : {}) }).then(() => undefined) });
 }
 

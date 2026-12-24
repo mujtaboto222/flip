@@ -156,6 +156,7 @@ export function PhotoEditor({ uid, assetId, edit, masked, covers, blur, onReset,
           {slider('light', 'Light')}
           {slider('contrast', 'Contrast')}
           {slider('color', 'Colour')}
+          <p className="small faint">Advertising rules in many countries forbid retouching a result. Use these only to correct a poor photograph, never to make a result look better.</p>
           <div className="row pe-row">
             <button className="btn ghost" onClick={() => { setE({ ...NO_EDIT }); setMasks([]); }}>Reset all</button>
             <div className="spacer" />

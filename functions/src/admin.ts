@@ -164,7 +164,7 @@ export const adminAudit = onCall(opts, async req => {
 
 // ---------- reports from readers (no sign-in) ----------
 
-export const REPORT_REASONS = ['patient-privacy', 'no-consent', 'copyright', 'misleading', 'other'] as const;
+export const REPORT_REASONS = ['patient-privacy', 'no-consent', 'copyright', 'misleading', 'illegal', 'other'] as const;
 
 /** A reader reports a shared portfolio. Limited to 5 reports per network address per day (kept as a hash). */
 export const reportPortfolio = onCall(opts, async req => {
