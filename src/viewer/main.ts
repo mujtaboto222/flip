@@ -4,7 +4,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { deriveShareKeys } from '../crypto';
-import { FIREBASE_PROJECTS, type FirebaseEnv } from '../shared/firebase-projects';
+import { APP_ORIGINS, FIREBASE_PROJECTS, type FirebaseEnv } from '../shared/firebase-projects';
 import { BRAND } from '../shared/config';
 import { startAppCheck } from '../shared/app-check';
 import { openManifest, openPhoto, photoKey, type Manifest } from '../shared/publish';
@@ -154,7 +154,8 @@ async function start() {
   startVisit(opened.viewToken, viewEndUrl);
   renderReader(root, m, photoSource(m, keys.psk, opened.mode === 'public' ? undefined : keys.accessProof), opened.watermark ? BRAND.watermark : null,
     { embedded, fullHref: location.pathname + (linkSecret ? `#k=${linkSecret}` : ''), onPages: seePages,
-      report: (reason, detail) => httpsCallable(functions, 'reportPortfolio')({ slug, reason, detail }).then(() => undefined) });
+      privacyHref: `${env.DEV ? '' : APP_ORIGINS[target]}/privacy`,
+      report: (reason, detail, email) => httpsCallable(functions, 'reportPortfolio')({ slug, reason, detail, ...(email ? { email } : {}) }).then(() => undefined) });
 }
 
 void start();

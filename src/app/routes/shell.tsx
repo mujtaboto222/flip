@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../shared/firebase';
-import { BRAND, LEGAL } from '../../shared/config';
-import { LegalCheck, legalAcceptance } from './onboarding';
+import { BLOCKED_COUNTRIES, BRAND, LEGAL } from '../../shared/config';
+import { BLOCKED_NOTE, CountryField, LegalCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
+import { exportMyData } from '../lib/export';
 import { lockVault } from '../lib/vault';
 import { fnMessage } from '../lib/errors';
 import { authMessage } from '../lib/validate';
@@ -53,6 +54,7 @@ export function Shell({ session }: { session: SignedIn }) {
         <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
       </aside>}
       <main className="main">
+        <Suspended uid={session.user.uid} />
         {page === 'Overview' ? <Overview uid={session.user.uid} />
           : page === 'Settings' ? <Settings session={session} account={path === '/app/settings/account'} />
           : caseId ? <CaseBuilder key={caseId} session={session} caseId={caseId} />
@@ -69,13 +71,24 @@ export function Shell({ session }: { session: SignedIn }) {
   );
 }
 
+/** A suspended account sees why, and where to object (Terms §7). */
+function Suspended({ uid }: { uid: string }) {
+  const [reason, setReason] = useState<string | null>(null);
+  useEffect(() => onSnapshot(doc(db, 'suspensions', uid), d => setReason(d.exists() ? String(d.get('reason') ?? '') : null), () => undefined), [uid]);
+  if (reason === null) return null;
+  return <p className="notice error" role="alert" style={{ marginBottom: 20 }}><strong>Your account is suspended.</strong> Reason: {reason || 'not given'}. Your portfolios are offline and you cannot make changes. {BRAND.supportEmail ? `If you disagree, write to ${BRAND.supportEmail}.` : ''} You can still download your data or delete your account in Settings.</p>;
+}
+
 /** Asks once to accept the Terms and Privacy Policy again after either changes (LEGAL versions). */
 function LegalUpdate({ uid }: { uid: string }) {
-  const [due, setDue] = useState(false), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(false);
+  const [country, setCountry] = useState(''), [askCountry, setAskCountry] = useState(false);
+  const [due, setDue] = useState(false), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   useEffect(() => {
     getDoc(doc(db, 'users', uid)).then(d => {
       const l = d.data()?.legal as { terms?: number; privacy?: number } | undefined;
-      setDue(!l || (l.terms ?? 0) < LEGAL.terms.version || (l.privacy ?? 0) < LEGAL.privacy.version);
+      const noCountry = !d.data()?.country;
+      setAskCountry(noCountry);
+      setDue(noCountry || !l || (l.terms ?? 0) < LEGAL.terms.version || (l.privacy ?? 0) < LEGAL.privacy.version);
     }, () => undefined);
   }, [uid]);
   if (!due) return null;
@@ -84,12 +97,14 @@ function LegalUpdate({ uid }: { uid: string }) {
       <div className="card stack" style={{ maxWidth: 460, margin: 'auto' }}>
         <h2 className="h3">Please review our terms</h2>
         <p className="small muted">Our Terms of Service and Privacy Policy were updated on {LEGAL.terms.updated}. Please read and accept them to keep using {BRAND.name}.</p>
+        {askCountry && <CountryField value={country} onChange={setCountry} />}
         <LegalCheck checked={agree} onChange={setAgree} />
-        {err && <p className="small error-text">Could not save. Check your connection and try again.</p>}
+        {err && <p className="small error-text" role="alert">{err}</p>}
         <div className="row"><div className="spacer" /><button className="btn ghost" onClick={() => void signOutNow()}>Sign out</button>
-          <button className="btn primary" disabled={!agree || busy} onClick={async () => {
-            setBusy(true); setErr(false);
-            try { await updateDoc(doc(db, 'users', uid), { legal: legalAcceptance(), updatedAt: serverTimestamp() }); setDue(false); } catch { setErr(true); } finally { setBusy(false); }
+          <button className="btn primary" disabled={!agree || busy || (askCountry && !country)} onClick={async () => {
+            if (askCountry && BLOCKED_COUNTRIES.includes(country)) return setErr(BLOCKED_NOTE);
+            setBusy(true); setErr('');
+            try { await updateDoc(doc(db, 'users', uid), { legal: legalAcceptance(), ...(askCountry ? { country } : {}), updatedAt: serverTimestamp() }); setDue(false); } catch { setErr('Could not save. Check your connection and try again.'); } finally { setBusy(false); }
           }}>Accept</button></div>
       </div>
     </div>
@@ -119,6 +134,27 @@ function Settings({ session, account }: { session: SignedIn; account: boolean })
   </>);
 }
 
+/** The right to a copy of one's data (Privacy Policy §6): made on this computer, since only it can decrypt the cases. */
+function DownloadData({ session }: { session: SignedIn }) {
+  const [state, setState] = useState<{ done: number; total: number } | null>(null), [note, setNote] = useState<string | null>(null);
+  const run = async () => {
+    setNote(null); setState({ done: 0, total: 0 });
+    try {
+      const missing = await exportMyData(session.user, (done, total) => setState({ done, total }));
+      setNote(missing ? `Downloaded, but ${missing} photo${missing === 1 ? '' : 's'} could not be read. They are listed in data.json.` : 'Downloaded.');
+    } catch { setNote('Could not finish the download. Check your connection and try again.'); }
+    finally { setState(null); }
+  };
+  return (
+    <div className="card stack">
+      <h2 className="h3">Download my data</h2>
+      <p className="small muted">A zip file with your account, profile, cases, portfolios and full-size photos. It is not encrypted and holds patient photographs, so keep it somewhere safe.</p>
+      <div className="row"><button className="btn" disabled={!!state} onClick={() => void run()}>{state ? state.total ? `Photo ${state.done} of ${state.total}…` : 'Preparing…' : 'Download my data'}</button>
+        {note && <span className="small muted" role="status">{note}</span>}</div>
+    </div>
+  );
+}
+
 function Account({ session }: { session: SignedIn }) {
   const [confirming, setConfirming] = useState(false), [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
@@ -135,6 +171,7 @@ function Account({ session }: { session: SignedIn }) {
         <p className="small muted">Your cases are unlocked on this computer. Lock them when you step away; you will need your passphrase or recovery key to unlock again.</p>
         <div><button className="btn" onClick={() => void lockVault(session.user.uid, true)}>Lock and forget this computer</button></div>
       </div>
+      <DownloadData session={session} />
       <div className="card stack">
         <h2 className="h3">Delete account</h2>
         <p className="small muted">Permanently deletes your account: every case, photo, portfolio and shared link, your profile and your keys. Shared links stop working at once. This cannot be undone.</p>

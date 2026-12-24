@@ -55,9 +55,11 @@ button { font: inherit; }
 .report h2 { font: 400 22px/1.2 var(--serif); margin: 0; }
 .report p { margin: 0 0 4px; color: var(--ink-2); font-size: 14px; }
 .report label { font-size: 14px; display: flex; gap: 8px; align-items: center; }
-.report textarea { font: inherit; font-size: 14px; padding: 8px; border: 1px solid #d6d3cf; border-radius: 6px; resize: vertical; }
+.report textarea, .report input[type=email] { font: inherit; font-size: 14px; padding: 8px; border: 1px solid #d6d3cf; border-radius: 6px; resize: vertical; }
 .report .row { display: flex; justify-content: flex-end; gap: 8px; }
 .report button { padding: 8px 14px; border-radius: 6px; border: 1px solid #d6d3cf; background: #fff; cursor: pointer; }
 .report .send { background: var(--ink); color: #fff; border-color: var(--ink); }
 .report .out { color: #9f1d1d; min-height: 1.2em; }
-.bar .rep { font-size: 13px; color: var(--ink-3); }
+.bar .rep, .bar .priv { font-size: 13px; color: var(--ink-3); }
+.bar .priv { text-decoration: none; padding: 6px 10px; }
+.bar .priv:hover { text-decoration: underline; }

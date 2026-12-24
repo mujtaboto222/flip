@@ -94,6 +94,37 @@ describe('publishing and opening', () => {
     expect((await visit(first.slug, share.linkSecret)).o.vid).toBe(second.versionId);
   }, 60000);
 
+  it('a take-down keeps readers out, tells the owner why, and cannot be undone by publishing again', async () => {
+    const s = await setup();
+    const share = await newShareState('unlisted');
+    const { slug } = await s.pub(share);
+    const adminApp = emulatorApp('admin');
+    try {
+      const admin = await newDentist(adminApp);
+      await adminSet(`roles/${admin.uid}`, { admin: true });
+      await callFn(adminApp, 'adminSync', {});
+      await admin.getIdToken(true);
+      expect(await code(callFn(owner, 'adminTakeDown', { portfolioId: s.pid, reason: 'mine' }))).toBe('functions/permission-denied');
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: s.pid, reason: 'No consent shown' });
+      const row = () => getDoc(doc(getFirestore(owner), 'portfolios', s.pid)).then(d => d.data()!);
+      expect((await row()).takenDown).toBe('No consent shown');
+      expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');
+      expect(await code(s.pub(share))).toBe('functions/failed-precondition');
+      expect(await code(updateDoc(doc(getFirestore(owner), 'portfolios', s.pid), { takenDown: null }))).toBe('permission-denied');
+      expect(await code(callFn(viewer, 'openPortfolio', { slug }))).toBe('functions/not-found');
+      await callFn(adminApp, 'adminTakeDown', { portfolioId: s.pid, takeDown: false });
+      expect((await row()).takenDown).toBeUndefined();
+      expect((await visit(slug, share.linkSecret)).m.title).toBe('Synthetic cases');
+    } finally { await deleteApp(adminApp); }
+  }, 60000);
+
+  it('a report can carry an email to answer to, and refuses a bad one', async () => {
+    const s = await setup();
+    const { slug } = await s.pub(await newShareState('unlisted'));
+    expect(await code(callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', email: 'not an email' }))).toBe('functions/invalid-argument');
+    expect(await code(callFn(viewer, 'reportPortfolio', { slug, reason: 'no-consent', email: 'patient@example.com' }))).toBe('ok');
+  }, 60000);
+
   it('draft edits never reach the live version until Publish Changes (spec 43)', async () => {
     const s = await setup();
     const share = await newShareState('unlisted');

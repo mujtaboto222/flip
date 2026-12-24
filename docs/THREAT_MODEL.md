@@ -22,7 +22,7 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
 2. **Reader:** holds a link, plus the password when one is set. They should see that one published version and nothing else.
 3. **Anonymous internet:** no link. They may guess addresses, call public endpoints and scrape.
 4. **Another signed-in user:** an attacker with a normal account.
-5. **Administrator:** has the `admin` custom claim. Must not be able to read clinical content.
+5. **Administrator:** has the `admin` custom claim. Must not be able to read clinical content, except books their owner made public.
 6. **Operator or cloud insider:** has Firebase project access (console, Admin SDK).
 7. **Supply chain:** npm packages, vendored libraries, Google scripts (sign-in, reCAPTCHA).
 
@@ -68,7 +68,7 @@ Out of scope for confidentiality: portfolio titles, addresses (slugs), sharing m
 ### 3.6 Administrator and insider access
 - The admin claim is granted only by `functions/scripts/grant-admin.mjs`, run with the owner's own Google credentials. There is no self-service path.
 - Admin functions return accounts, usage, plan, portfolio titles and slugs, reports and the audit log. None of them return ciphertext or wrapped keys, so there is no decryption path. Every admin action writes `auditLogs`. Take-downs survive republishing.
-- A cloud insider with Admin SDK access can read ciphertext and wrapped keys. Without the recovery key, the passphrase or a link secret, they cannot decrypt.
+- A cloud insider with Admin SDK access can read ciphertext and wrapped keys. Without the recovery key, the passphrase or a link secret, they cannot decrypt. Public books are the exception: the server stores their link secret, so an insider can open them.
 - **Residual risk:** an insider could ship malicious frontend code that captures keys on the next unlock. Every browser-based E2EE system shares this limit. Mitigations: protected deploys (two-person review), Hosting release history, and, later, publishing build hashes.
 
 ### 3.7 Frontend supply chain

@@ -13,16 +13,19 @@ service cloud.firestore {
       let l = request.resource.data.get('legal', null);
       return l == null || (l is map && l.keys().hasOnly(['terms', 'privacy', 'acceptedAt']) && l.terms is int && l.privacy is int && l.acceptedAt == request.time);
     }
+    function countryOk() { return !('country' in request.resource.data) || request.resource.data.country.matches('[A-Z]{2}'); }
     function notSuspended() { return !exists(/databases/$(database)/documents/suspensions/$(request.auth.uid)); }
 
     // Account basics. Plan and role are never written here (subscriptions/, custom claims).
     match /users/{uid} {
       allow read: if isUser(uid);
       allow create: if isUser(uid)
-        && request.resource.data.keys().hasOnly(['specialty', 'onboarded', 'legal', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['specialty', 'country', 'onboarded', 'legal', 'createdAt', 'updatedAt'])
+        && countryOk()
         && request.resource.data.createdAt == request.time
         && legalOk();
-      allow update: if isUser(uid) && changedOnly(['specialty', 'onboarded', 'legal', 'updatedAt'])
+      allow update: if isUser(uid) && changedOnly(['specialty', 'country', 'onboarded', 'legal', 'updatedAt'])
+        && countryOk()
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['legal']) || legalOk());
 
       // Wrapped master key blobs only. The server cannot unwrap them.
@@ -78,7 +81,8 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if signedIn() && verified()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'caseId', 'declarationVersion', 'contentVersion', 'accepted', 'acceptedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'kind', 'caseId', 'declarationVersion', 'contentVersion', 'accepted', 'acceptedAt'])
+        && request.resource.data.get('kind', 'case') in ['case', 'pdf', 'public']
         && request.resource.data.accepted == true
         && request.resource.data.acceptedAt == request.time;
     }
@@ -94,6 +98,9 @@ service cloud.firestore {
       allow read: if signedIn() && get(/databases/$(database)/documents/portfolios/$(pid)).data.ownerId == request.auth.uid;
     }
 
-    // shares, slugs, paypalEvents, reports, auditLogs, suspensions: Functions only (no rule = denied).
+    // A suspended owner may read why (Terms §7).
+    match /suspensions/{uid} { allow get: if isUser(uid); }
+
+    // shares, slugs, paypalEvents, reports, auditLogs: Functions only (no rule = denied).
   }
 }

@@ -24,3 +24,7 @@ export const APP_CHECK_SITE_KEYS: Record<FirebaseEnv, string> = {
 export const VIEWER_ORIGINS: Record<FirebaseEnv, string> = {
   dev: 'https://dental-portfolio-dev-view.web.app',
 };
+/** Where the public site and the app are, for links from the viewer. */
+export const APP_ORIGINS: Record<FirebaseEnv, string> = {
+  dev: 'https://dental-portfolio-dev.web.app',
+};

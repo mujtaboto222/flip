@@ -67,6 +67,7 @@ export const publish = onCall(opts, async req => {
     const p = await tx.get(pRef);
     if (!p.exists || p.get('ownerId') !== uid) throw new HttpsError('not-found', 'Portfolio not found.');
     await planFor(tx, uid);                                        // refuses suspended accounts
+    if ((await tx.get(sRef)).get('takenDown')) throw new HttpsError('failed-precondition', 'We took this portfolio offline, so it cannot be published. Open Share to see why.');
     let slug = p.get('slug') as string | null;
     if (!slug) {
       for (let tries = 0; tries < 5 && !slug; tries++) {

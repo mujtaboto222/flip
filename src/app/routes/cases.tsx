@@ -380,7 +380,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
       let { contentVersion, consentId } = loaded.row;
       if (needsConsent) {
         contentVersion += 1;
-        const ref = await addDoc(collection(db, 'consents'), { uid, caseId, declarationVersion: CONSENT_DECLARATION.version, contentVersion, accepted: true, acceptedAt: serverTimestamp() });
+        const ref = await addDoc(collection(db, 'consents'), { uid, kind: 'case', caseId, declarationVersion: CONSENT_DECLARATION.version, contentVersion, accepted: true, acceptedAt: serverTimestamp() });
         consentId = ref.id;
       }
       const enc = await sealCase(loaded.ck, caseId, c);
@@ -429,6 +429,7 @@ export function CaseBuilder({ session, caseId }: { session: SignedIn; caseId: st
         <h2 className="h3">Confirm patient consent</h2>
         <p className="small muted">{addedSinceSave.length} new photo{addedSinceSave.length === 1 ? '' : 's'} in this case. Your confirmation is recorded with this version of the case.</p>
         <label className="check"><input type="checkbox" checked={consentTicked} onChange={e => setConsentTicked(e.target.checked)} /><span>{CONSENT_DECLARATION.text}</span></label>
+        <p className="small muted">No form yet? Print the <a href="/patient-consent" target="_blank" rel="noopener">sample patient consent form</a>, in English and Arabic.</p>
         <div className="row"><button className="btn primary" disabled={!consentTicked} onClick={() => save(true)}>Confirm and save</button><button className="btn ghost" onClick={() => setState('idle')}>Cancel</button></div>
       </div>
     )}

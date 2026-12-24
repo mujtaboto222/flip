@@ -11,6 +11,8 @@ import { clientIp } from './net.js';
 
 const ID = /^[A-Za-z0-9]{20,40}$/;
 const REASON_MAX = 500;
+// How long records are kept, as the Privacy Policy §2 says (TTL policies in firestore.indexes.json).
+const YEAR_MS = 365 * 86400_000, AUDIT_LIFE_MS = 3 * YEAR_MS, REPORT_LIFE_MS = 2 * YEAR_MS;
 
 export function requireAdmin(req: CallableRequest): string {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
@@ -27,7 +29,7 @@ export const reasonArg = (v: unknown, required = true) => {
 };
 
 async function audit(actor: string, action: string, target: string, reason = '') {
-  await getFirestore().collection('auditLogs').add({ actor, action, target, reason, at: FieldValue.serverTimestamp() });
+  await getFirestore().collection('auditLogs').add({ actor, action, target, reason, at: FieldValue.serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + AUDIT_LIFE_MS) });
 }
 const ms = (t: unknown) => (t instanceof Timestamp ? t.toMillis() : null);
 
@@ -110,13 +112,18 @@ export const adminSuspend = onCall(opts, async req => {
   return { ok: true };
 });
 
-/** Take a shared portfolio down (or restore it). Publishing again does not undo a take-down. */
+/** Take a shared portfolio down (or restore it). It cannot be published again until restored; the owner sees the reason. */
 export const adminTakeDown = onCall(opts, async req => {
   const actor = requireAdmin(req);
   const d = data(req), pid = pidArg(d.portfolioId), on = d.takeDown !== false, reason = reasonArg(d.reason, on);
   const ref = getFirestore().doc(`shares/${pid}`);
   if (!(await ref.get()).exists) throw new HttpsError('not-found', 'This portfolio has never been shared.');
-  await ref.set({ takenDown: on ? reason : FieldValue.delete() }, { merge: true });
+  const change = { takenDown: on ? reason : FieldValue.delete() }, owned = getFirestore().doc(`portfolios/${pid}`);
+  await getFirestore().runTransaction(async tx => {
+    const p = await tx.get(owned);
+    tx.set(ref, change, { merge: true });
+    if (p.exists) tx.update(owned, change);
+  });
   await audit(actor, on ? 'take-down' : 'restore', `portfolio:${pid}`, reason);
   return { ok: true };
 });
@@ -125,7 +132,7 @@ export const adminReports = onCall(opts, async req => {
   requireAdmin(req);
   const status = data(req).status === 'closed' ? 'closed' : 'open';
   const snap = await getFirestore().collection('reports').where('status', '==', status).orderBy('at', 'desc').limit(100).get();
-  return { reports: snap.docs.map(d => ({ id: d.id, pid: String(d.get('pid')), slug: String(d.get('slug')), reason: String(d.get('reason')), detail: String(d.get('detail') ?? ''), at: ms(d.get('at')), note: String(d.get('note') ?? '') })) };
+  return { reports: snap.docs.map(d => ({ id: d.id, pid: String(d.get('pid')), slug: String(d.get('slug')), reason: String(d.get('reason')), detail: String(d.get('detail') ?? ''), email: String(d.get('email') ?? ''), at: ms(d.get('at')), note: String(d.get('note') ?? '') })) };
 });
 
 export const adminCloseReport = onCall(opts, async req => {
@@ -133,7 +140,7 @@ export const adminCloseReport = onCall(opts, async req => {
   const d = data(req);
   if (typeof d.reportId !== 'string' || !ID.test(d.reportId)) throw new HttpsError('invalid-argument', 'Bad report.');
   const note = reasonArg(d.note, false);
-  await getFirestore().doc(`reports/${d.reportId}`).update({ status: 'closed', note, closedBy: actor, closedAt: FieldValue.serverTimestamp() });
+  await getFirestore().doc(`reports/${d.reportId}`).update({ status: 'closed', note, closedBy: actor, closedAt: FieldValue.serverTimestamp(), expireAt: Timestamp.fromMillis(Date.now() + REPORT_LIFE_MS) });
   await audit(actor, 'close-report', `report:${d.reportId}`, note);
   return { ok: true };
 });
@@ -158,6 +165,8 @@ export const reportPortfolio = onCall(opts, async req => {
   const reason = REPORT_REASONS.includes(d.reason as typeof REPORT_REASONS[number]) ? d.reason as string : null;
   if (!reason) throw new HttpsError('invalid-argument', 'Choose a reason.');
   const detail = reasonArg(d.detail, false);
+  const email = typeof d.email === 'string' ? d.email.trim() : '';
+  if (email && (email.length > 200 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email))) throw new HttpsError('invalid-argument', 'Check your email address.');
   const db = getFirestore();
   const pid = (await db.doc(`slugs/${d.slug}`).get()).get('pid') as string | undefined;
   if (!pid) throw new HttpsError('not-found', 'This portfolio is not available.');
@@ -168,7 +177,7 @@ export const reportPortfolio = onCall(opts, async req => {
     const n = Number(t.get('n') ?? 0);
     if (n >= 5) throw new HttpsError('resource-exhausted', 'Too many reports today.');
     tx.set(ref, { n: n + 1, since: Date.now(), expireAt: Timestamp.fromMillis(Date.now() + 2 * 86400_000) }, { merge: true });
-    tx.create(db.collection('reports').doc(), { pid, slug: d.slug, reason, detail, status: 'open', at: FieldValue.serverTimestamp() });
+    tx.create(db.collection('reports').doc(), { pid, slug: d.slug, reason, detail, ...(email ? { email } : {}), status: 'open', at: FieldValue.serverTimestamp() });
   });
   return { ok: true };
 });
