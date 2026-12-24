@@ -71,6 +71,9 @@ Replies are sent by hand from the support mailbox, which does not exist yet.
 - **Late reports.** The Reports tab marks patient and consent reports "late" after 3 days.
 - **Legal versions.** `src/site/legal.test.ts` archives each accepted text in docs/legal-archive. Before launch the files may be regenerated (`npx vitest run src/site -u`). After launch never edit one: change the text, raise the version in config.ts, and let the test write the new file.
 
+### What the server enforces (not only the app)
+Publishing is refused unless the account has accepted the Terms, and publishing to everyone (Public) is refused unless the dentist's public confirmation is on record for that portfolio (functions/src/publish.ts, tested). Open reports are counted on the Admin link in the app; there is no email alert yet, so the Admin page must be opened daily.
+
 ### Second round of scenarios: procedures
 - **A patient withdraws consent.** Ask the dentist to delete the case or photos and press Publish changes (or unpublish). If they do not answer, take the portfolio down (reason: consent withdrawn) and note it in the log. Copies others saved cannot be recalled; say so to the patient.
 - **Two people claim the same portfolio or account** (partners, ex-employee, employer). Do not decide ownership. Deal with the account holder, ask both for written statements, freeze (take down) only if a court orders it or both credible claims conflict, and send them to a court or a lawyer (Terms 7).

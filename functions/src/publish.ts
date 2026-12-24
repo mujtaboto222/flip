@@ -62,6 +62,13 @@ export const publish = onCall(opts, async req => {
     if (snaps.some(s => !s.exists || s.get('ownerId') !== uid)) throw new HttpsError('permission-denied', 'A photo in this portfolio is not in your library.');
   }
 
+  // The app asks for these confirmations, and the server checks them too, so nothing can be published by skipping the app's screens.
+  if (!(await db.doc(`users/${uid}`).get()).get('legal.terms')) throw new HttpsError('failed-precondition', 'Accept the Terms and the Privacy Policy before publishing.', { reason: 'legal' });
+  if (mode === 'public') {
+    const c = await db.collection('consents').where('uid', '==', uid).where('kind', '==', 'public').where('caseId', '==', pid).limit(1).get();
+    if (c.empty) throw new HttpsError('failed-precondition', 'Confirm that your patients agreed to a public portfolio before publishing to everyone.', { reason: 'consent' });
+  }
+
   return db.runTransaction(async tx => {
     const pRef = db.doc(`portfolios/${pid}`), sRef = db.doc(`shares/${pid}`), vRef = db.doc(`portfolios/${pid}/versions/${vid}`);
     const p = await tx.get(pRef);

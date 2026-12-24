@@ -34,6 +34,9 @@ function Link({ to, label }: { to: string; label: string }) {
 export function Shell({ session }: { session: SignedIn }) {
   const path = usePath();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [openReports, setOpenReports] = useState(0);
+  // A waiting report is shown on the Admin link, so a patient's complaint is seen on the next visit.
+  useEffect(() => { if (isAdmin) httpsCallable<unknown, { openReports: number }>(functions, 'adminOverview')().then(r => setOpenReports(r.data.openReports), () => undefined); }, [isAdmin]);
   useEffect(() => {
     const u = session.user;
     // roles/{uid} is the source of truth; adminSync brings the token claim in step with it.
@@ -49,7 +52,7 @@ export function Shell({ session }: { session: SignedIn }) {
       {/* The portfolio editor has its own menu in this place; its back arrow leads out. */}
       {!portfolioId && <aside className="side" aria-label="Main menu">
         <div className="brand">{BRAND.name}</div>
-        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to} label={label} />)}{isAdmin && <Link to="/app/admin" label="Admin" />}</nav>
+        <nav className="nav" aria-label="Main">{NAV.map(([to, label]) => <Link key={to} to={to} label={label} />)}{isAdmin && <Link to="/app/admin" label={openReports ? `Admin (${openReports} to review)` : 'Admin'} />}</nav>
         <div className="spacer" />
         <PlanMeter uid={session.user.uid} isAdmin={isAdmin} />
       </aside>}

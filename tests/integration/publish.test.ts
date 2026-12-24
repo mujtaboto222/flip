@@ -32,6 +32,7 @@ function body(assetIds: string[]): ManifestBody {
 
 async function setup() {
   const user = await newDentist(owner);
+  await adminSet(`users/${user.uid}`, { legal: { terms: 3, privacy: 2 } });
   const mk = await newMasterKey();
   const shown = await uploadEncrypted(deps(owner), user.uid, mk, photo(1));
   const unshown = await uploadEncrypted(deps(owner), user.uid, mk, photo(2));
@@ -216,9 +217,18 @@ describe('publishing and opening', () => {
     expect(await code(callFn(viewer, 'openPortfolio', { slug, proof: bad }))).toBe('functions/resource-exhausted');
   }, 60000);
 
+  it('refuses to publish for someone who has not accepted the Terms', async () => {
+    const s = await setup();
+    await adminSet(`users/${s.user.uid}`, { legal: { terms: 0 } });
+    await expect(s.pub(await newShareState('unlisted'))).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+  }, 60000);
+
   it('public portfolios open from the address alone; unpublishing closes them', async () => {
     const s = await setup();
     const share = await newShareState('public');
+    // The server refuses to publish to everyone until the dentist's confirmation is on record.
+    await expect(s.pub(share)).rejects.toMatchObject({ code: 'functions/failed-precondition' });
+    await adminSet('consents/c1', { uid: s.user.uid, kind: 'public', caseId: s.pid, accepted: true });
     const { slug } = await s.pub(share);
     const o = await callFn<{ publicSecret: string }>(viewer, 'openPortfolio', { slug });
     expect(o.publicSecret).toBe(share.linkSecret);
