@@ -88,6 +88,7 @@ const terms = `
 <h2>2. Who may use it</h2>
 <ul>
 <li>You must be at least 18 and a dental professional, or a dental student or graduate in training, or act for one with their permission.</li>
+<li><strong>Check the law where you practise before you sign up.</strong> If your country, regulator or employer does not allow you to use a service like this one, or to store or show patient photographs in it, do not sign up and do not use it. See section 4.</li>
 <li>What you say about yourself must be true. Use only titles, specialties and qualifications you really hold and may use where you practise.</li>
 ${noUS ? '<li>The service is not offered to professionals who practise in the United States. Do not upload information protected by the United States health privacy law HIPAA.</li>' : ''}
 <li>Keep your password, passphrase and recovery key private. You are responsible for what is done with your account, unless we caused the misuse. Tell us at once if someone else has got in.</li>
@@ -102,8 +103,16 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 </ul>
 <p>Treatment must not depend on the patient saying yes. Keep the signed consent yourself, and show it to us or an authority when asked for a good reason. Do not upload the signed form to the service. If a patient withdraws consent, remove them from every portfolio without delay. We record each confirmation you make in the app. A <a href="/patient-consent">sample consent form</a> is available.</p>
 
-<h2>4. Advertising rules for dentists</h2>
-<p>Many countries limit how dentists may advertise, and some forbid before and after pictures or pictures of patients in advertising. Others require proof, warnings or approval. You must check and follow the rules of your regulator, your employer and every country you aim your portfolio at. Your pictures and descriptions must be genuine, not retouched to improve the result, and must not promise an outcome.</p>
+<h2>4. Your local law is your responsibility</h2>
+<p>The service can be reached from many countries. We do not check the laws of each one, and being able to sign up does not mean that your use is allowed where you are. <strong>You alone are responsible for finding out and following the rules that apply to you</strong>, in every country where you practise, where your patients are, or that your portfolio is aimed at. This includes the rules on:</p>
+<ul>
+<li>taking, keeping and showing photographs of patients, and any approval you need first</li>
+<li>patient confidentiality, health data, and storing that data in another country (we store it in the European Union)</li>
+<li>advertising by dentists, and professional titles</li>
+<li>your employer, clinic, hospital or university</li>
+</ul>
+<p>If those rules change so that your use is no longer allowed, stop using the service and remove the content concerned. Our texts, sample forms and tools are not legal advice.</p>
+<p><strong>Advertising.</strong> Many countries limit how dentists may advertise, and some forbid before and after pictures or pictures of patients in advertising. Others require proof, warnings or approval. Your pictures and descriptions must be genuine, not retouched to improve the result, and must not promise an outcome.</p>
 
 <h2>5. Your content</h2>
 <ul>
@@ -142,7 +151,7 @@ ${noUS ? '<li>The service is not offered to professionals who practise in the Un
 </ul>
 
 <h2>13. Your responsibility to us</h2>
-<p>If someone makes a claim against us because you published content without the consent, permission or rights these terms require, or broke your professional rules, you will compensate us for the reasonable cost of that claim, as far as you are at fault. We will tell you promptly and let you take part in the defence. If you are a consumer, this applies only as far as your law allows.</p>
+<p>If someone makes a claim against us because you published content without the consent, permission or rights these terms require, or broke the law or professional rules that apply to you (section 4), you will compensate us for the reasonable cost of that claim, as far as you are at fault. We will tell you promptly and let you take part in the defence. If you are a consumer, this applies only as far as your law allows.</p>
 
 <h2>14. Leaving, and moving elsewhere</h2>
 <p>You can download your data and delete your account at any time in Settings. We may end the service or your account with at least 60 days' notice, or at once for a serious breach. You can download your data during the notice period, and we refund any prepaid time you cannot use, unless you seriously broke these terms.</p>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../../shared/firebase';
-import { BLOCKED_COUNTRIES, LEGAL, SPECIALTIES } from '../../shared/config';
+import { BLOCKED_COUNTRIES, LEGAL, LOCAL_LAW_DECLARATION, SPECIALTIES } from '../../shared/config';
 import { countries } from '../../shared/countries';
 import { AuthLayout, ErrorNote } from '../ui/AuthLayout';
 import { reloadSession, type Session } from '../lib/auth';
@@ -14,6 +14,14 @@ export function LegalCheck({ checked, onChange }: { checked: boolean; onChange: 
   return (
     <label className="row small muted" style={{ alignItems: 'flex-start' }}><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} style={{ marginTop: 3 }} />
       <span>I accept the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> (with the <a href="/dpa" target="_blank" rel="noopener">Data Processing Agreement</a>) and have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+  );
+}
+
+/** The dentist, not the service, answers for the law where they practise (Terms §4). */
+export function LocalLawCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="row small muted" style={{ alignItems: 'flex-start' }}><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+      <span>{LOCAL_LAW_DECLARATION} If they do not allow it, please do not sign up.</span></label>
   );
 }
 
@@ -34,7 +42,7 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
   const [fullName, setFullName] = useState(session.user.displayName ?? '');
   const [title, setTitle] = useState('');
   const [specialty, setSpecialty] = useState('');
-  const [country, setCountry] = useState(''), [agree, setAgree] = useState(false);
+  const [country, setCountry] = useState(''), [agree, setAgree] = useState(false), [lawful, setLawful] = useState(false);
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -44,6 +52,7 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
     if (!specialty) return setError('Choose your specialty.');
     if (!country) return setError('Choose the country where you practise.');
     if (BLOCKED_COUNTRIES.includes(country)) return setError(BLOCKED_NOTE);
+    if (!lawful) return setError('Please confirm that the rules where you practise allow you to use this service.');
     if (!agree) return setError('Please accept the Terms of Service and Privacy Policy to continue.');
     setBusy(true);
     try {
@@ -69,6 +78,7 @@ export function Onboarding({ session }: { session: Extract<Session, { status: 's
             {SPECIALTIES.map(s => <option key={s}>{s}</option>)}
           </select></label>
         <CountryField value={country} onChange={setCountry} />
+        <LocalLawCheck checked={lawful} onChange={setLawful} />
         <LegalCheck checked={agree} onChange={setAgree} />
         <ErrorNote text={error} />
         <button className="btn primary block" disabled={busy}>Continue</button>

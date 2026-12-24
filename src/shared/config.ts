@@ -20,9 +20,12 @@ export const BLOCKED_COUNTRIES: readonly string[] = ['US'];
 
 /** Legal texts (src/site/legal.ts). Raise a version when its text changes in substance: users accept it again. */
 export const LEGAL = {
-  terms: { version: 2, updated: '24 December 2026' },
+  terms: { version: 3, updated: '24 December 2026' },
   privacy: { version: 2, updated: '24 December 2026' },
 } as const;
+
+/** Confirmed at sign-up and with every new version of the Terms, so users/{uid}.legal.terms records it. Change it only together with that version. */
+export const LOCAL_LAW_DECLARATION = 'I have checked that the laws and professional rules where I practise allow me to use this service and to store and show patient photos in it. Following them is my responsibility.';
 
 /** What the dentist confirms, recorded in consents/ with its version. Raise the version when a text changes. */
 export const CONSENT_DECLARATION = {

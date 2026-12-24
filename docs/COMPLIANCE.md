@@ -8,6 +8,8 @@ Working papers, written 2026-12-24 by an AI assistant, not a licensed lawyer. Dr
 - **Google Cloud:** our processor or subprocessor. Named list: /subprocessors. Update that page 30 days before adding anyone who handles patient content.
 - **United States:** left out at launch (owner, 2026-12-24). `BLOCKED_COUNTRIES` in src/shared/config.ts stops onboarding; the Terms exclude US practice. This rests on the dentist's own answer. Switching it on needs a business associate agreement (BAA) with each dentist and with Google, Identity Platform instead of plain Firebase Auth, a state-law check, and a registered DMCA agent. Firebase Hosting and App Check were not named on Google's BAA list when read.
 
+- **Local law:** the dentist confirms at sign-up that the rules where they practise allow their use (Terms §4, recorded through the Terms version; owner's decision, 2026-12-24). This moves the dentist's own duties to the dentist. It does not remove the operator's: data protection as controller and processor, transfers, breach notices, and acting on reports. **Lawyer:** confirm how far each country accepts it.
+
 ## 2. Records of processing (draft)
 | Activity | Role | Data | Basis (EU/UK) | Where | Kept |
 |---|---|---|---|---|---|

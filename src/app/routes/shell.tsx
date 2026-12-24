@@ -3,7 +3,7 @@ import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/fi
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../shared/firebase';
 import { BLOCKED_COUNTRIES, BRAND, LEGAL } from '../../shared/config';
-import { BLOCKED_NOTE, CountryField, LegalCheck, legalAcceptance } from './onboarding';
+import { BLOCKED_NOTE, CountryField, LegalCheck, LocalLawCheck, legalAcceptance } from './onboarding';
 import { navigate, usePath } from '../lib/router';
 import { deleteAccount, signOutNow, type Session } from '../lib/auth';
 import { exportMyData } from '../lib/export';
@@ -82,7 +82,7 @@ function Suspended({ uid }: { uid: string }) {
 /** Asks once to accept the Terms and Privacy Policy again after either changes (LEGAL versions). */
 function LegalUpdate({ uid }: { uid: string }) {
   const [country, setCountry] = useState(''), [askCountry, setAskCountry] = useState(false);
-  const [due, setDue] = useState(false), [agree, setAgree] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const [due, setDue] = useState(false), [agree, setAgree] = useState(false), [lawful, setLawful] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   useEffect(() => {
     getDoc(doc(db, 'users', uid)).then(d => {
       const l = d.data()?.legal as { terms?: number; privacy?: number } | undefined;
@@ -98,10 +98,11 @@ function LegalUpdate({ uid }: { uid: string }) {
         <h2 className="h3">Please review our terms</h2>
         <p className="small muted">Our Terms of Service and Privacy Policy were updated on {LEGAL.terms.updated}. Please read and accept them to keep using {BRAND.name}.</p>
         {askCountry && <CountryField value={country} onChange={setCountry} />}
+        <LocalLawCheck checked={lawful} onChange={setLawful} />
         <LegalCheck checked={agree} onChange={setAgree} />
         {err && <p className="small error-text" role="alert">{err}</p>}
         <div className="row"><div className="spacer" /><button className="btn ghost" onClick={() => void signOutNow()}>Sign out</button>
-          <button className="btn primary" disabled={!agree || busy || (askCountry && !country)} onClick={async () => {
+          <button className="btn primary" disabled={!agree || !lawful || busy || (askCountry && !country)} onClick={async () => {
             if (askCountry && BLOCKED_COUNTRIES.includes(country)) return setErr(BLOCKED_NOTE);
             setBusy(true); setErr('');
             try { await updateDoc(doc(db, 'users', uid), { legal: legalAcceptance(), ...(askCountry ? { country } : {}), updatedAt: serverTimestamp() }); setDue(false); } catch { setErr('Could not save. Check your connection and try again.'); } finally { setBusy(false); }
